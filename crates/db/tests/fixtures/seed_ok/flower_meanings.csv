@@ -1,0 +1,5 @@
+flower_slug,color_slug,culture,meaning,is_caution,source,needs_review,note
+rose,,KR,"사랑, 아름다움",false,테스트,false,색 칸이 비면 꽃 전체 꽃말
+rose,,WEST,"love, beauty",false,테스트,false,
+rose,red,KR,열정,false,테스트,false,
+tulip,yellow,WEST,hopeless love,true,테스트,false,
