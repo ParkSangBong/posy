@@ -10,3 +10,5 @@ publish = false
 # runtime-tokio = 비동기 실행기, postgres = 드라이버, macros = #[sqlx::test] 등,
 # migrate = migrations/ 폴더의 SQL 적용. 로컬 접속뿐이라 TLS는 켜지 않는다.
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
+# thiserror: 에러 열거형에 사람이 읽을 메시지(Display)를 붙이는 derive 매크로
+thiserror = "2.0.21"
