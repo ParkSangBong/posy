@@ -1,0 +1,5 @@
+code,stems_hard_min,stems_recommended_min,stems_recommended_max,stems_hard_max,source,needs_review,note
+SINGLE,1,1,1,3,일반 상식,true,한 송이 모양 전용. 크기 선택을 숨김
+S,3,5,10,15,일반 상식,true,
+M,8,11,20,30,일반 상식,true,
+L,15,21,35,50,일반 상식,true,
