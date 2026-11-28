@@ -14,6 +14,10 @@ check: rust-check web-check
 db-up:
     docker compose up -d --wait
 
+# 로컬 DB에 마이그레이션을 적용하고 시드를 넣는다. 다른 폴더를 넣으려면 `just seed <폴더>`
+seed *dir: db-up
+    cargo run -q -p db --bin seed -- {{dir}}
+
 # Rust: 포맷 확인, clippy(경고도 실패 처리), 테스트. DB 테스트를 위해 DB를 먼저 띄운다
 rust-check: db-up
     cargo fmt --all --check
