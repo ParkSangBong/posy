@@ -3,6 +3,9 @@
 //! `#[sqlx::test]`는 테스트마다 빈 임시 DB를 새로 만들고 `migrations/`를 적용한 뒤,
 //! 그 DB에 연결된 `PgPool`을 인자로 넘겨 준다. 테스트끼리 데이터가 섞이지 않는다.
 
+mod common;
+
+use common::assert_check_violation;
 use sqlx::PgPool;
 
 // 테스트용 꽃 한 행. 테스트마다 필드 하나만 잘못된 값으로 바꿔서,
@@ -46,19 +49,6 @@ async fn insert(pool: &PgPool, f: &Flower) -> Result<(), sqlx::Error> {
     .execute(pool)
     .await?;
     Ok(())
-}
-
-// 저장이 실패했고, 그 이유가 CHECK 제약 위반인지 확인한다.
-// 테이블이 없어서 실패한 경우 등과 구분하려고 에러 종류까지 본다.
-fn assert_check_violation(result: Result<(), sqlx::Error>, case: &str) {
-    let err = result.expect_err(&format!("{case}: 거부되어야 하는데 저장됐다"));
-    let db_err = err
-        .as_database_error()
-        .unwrap_or_else(|| panic!("{case}: DB 에러가 아니다: {err}"));
-    assert!(
-        db_err.is_check_violation(),
-        "{case}: CHECK 위반이어야 한다: {db_err}"
-    );
 }
 
 #[sqlx::test]
