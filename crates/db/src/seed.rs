@@ -1,6 +1,10 @@
 //! 시드 데이터(CSV) 읽기와 DB 적재.
 
+use std::path::Path;
+
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
+use sqlx::PgPool;
 
 /// 시드를 읽거나 넣다가 생기는 에러.
 // enum(열거형): 여러 경우 중 정확히 하나인 값. Rust는 에러 종류를 enum으로 나눠서
@@ -14,6 +18,16 @@ pub enum SeedError {
     // `source`라는 이름의 필드는 thiserror가 "이 에러의 원인"으로 연결해 준다
     #[error("{file}: {source}")]
     Csv { file: String, source: csv::Error },
+
+    #[error("{file} 파일을 열 수 없다: {source}")]
+    Io {
+        file: String,
+        source: std::io::Error,
+    },
+
+    // #[from]: sqlx::Error를 `?`로 반환하면 자동으로 SeedError::Db로 감싸 준다
+    #[error("DB 적재 실패: {0}")]
+    Db(#[from] sqlx::Error),
 }
 
 /// CSV의 구입 가능한 달 칸(예: `"11 12 1 2"`)을 달 목록으로 바꾼다.
@@ -69,6 +83,175 @@ pub fn read_csv<T: DeserializeOwned>(
         .deserialize()
         .collect::<Result<Vec<T>, csv::Error>>()
         .map_err(csv_error)
+}
+
+/// `dir` 안의 시드 CSV 5개를 읽어 DB에 넣는다.
+/// 한 트랜잭션으로 넣어서 하나라도 실패하면 아무것도 바뀌지 않는다.
+/// 이미 있는 행은 CSV 값으로 갱신한다(upsert). 그래서 여러 번 실행해도 결과가 같다.
+pub async fn load_seed(pool: &PgPool, dir: &Path) -> Result<(), SeedError> {
+    // 파일을 모두 먼저 읽는다. CSV에 문제가 있으면 DB를 건드리기 전에 멈춘다
+    let flowers: Vec<FlowerRow> = read_file(dir, "flowers.csv")?;
+    let colors: Vec<ColorRow> = read_file(dir, "flower_colors.csv")?;
+    let meanings: Vec<MeaningRow> = read_file(dir, "flower_meanings.csv")?;
+    let sizes: Vec<SizeRow> = read_file(dir, "bouquet_sizes.csv")?;
+    let wrappings: Vec<WrappingRow> = read_file(dir, "wrappings.csv")?;
+
+    // 트랜잭션을 연다. 아래에서 `?`로 중간에 빠져나가면 tx 변수가 사라지면서(drop)
+    // 자동으로 롤백된다. 끝까지 오면 commit()으로 확정한다
+    let mut tx = pool.begin().await?;
+
+    // 외래 키 때문에 꽃 → 색 → 꽃말 순서로 넣는다
+    for f in &flowers {
+        sqlx::query(
+            "INSERT INTO flowers (slug, name_ko, name_en, role, available_months, head_size_mm)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (slug) DO UPDATE SET
+               name_ko = EXCLUDED.name_ko, name_en = EXCLUDED.name_en, role = EXCLUDED.role,
+               available_months = EXCLUDED.available_months, head_size_mm = EXCLUDED.head_size_mm",
+        )
+        .bind(&f.slug)
+        .bind(&f.name_ko)
+        .bind(&f.name_en)
+        .bind(&f.role)
+        .bind(&f.available_months)
+        .bind(f.head_size_mm)
+        // &mut *tx: 트랜잭션 안의 연결을 빌려서 쿼리를 실행한다
+        .execute(&mut *tx)
+        .await?;
+    }
+    for c in &colors {
+        sqlx::query(
+            "INSERT INTO flower_colors (flower_slug, color_slug, name_ko, name_en, hex)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (flower_slug, color_slug) DO UPDATE SET
+               name_ko = EXCLUDED.name_ko, name_en = EXCLUDED.name_en, hex = EXCLUDED.hex",
+        )
+        .bind(&c.flower_slug)
+        .bind(&c.color_slug)
+        .bind(&c.name_ko)
+        .bind(&c.name_en)
+        .bind(&c.hex)
+        .execute(&mut *tx)
+        .await?;
+    }
+    for m in &meanings {
+        sqlx::query(
+            "INSERT INTO flower_meanings (flower_slug, color_slug, culture, meaning, is_caution)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (flower_slug, color_slug, culture) DO UPDATE SET
+               meaning = EXCLUDED.meaning, is_caution = EXCLUDED.is_caution",
+        )
+        .bind(&m.flower_slug)
+        .bind(&m.color_slug)
+        .bind(&m.culture)
+        .bind(&m.meaning)
+        .bind(m.is_caution)
+        .execute(&mut *tx)
+        .await?;
+    }
+    for s in &sizes {
+        sqlx::query(
+            "INSERT INTO bouquet_sizes
+               (code, stems_hard_min, stems_recommended_min, stems_recommended_max, stems_hard_max)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (code) DO UPDATE SET
+               stems_hard_min = EXCLUDED.stems_hard_min,
+               stems_recommended_min = EXCLUDED.stems_recommended_min,
+               stems_recommended_max = EXCLUDED.stems_recommended_max,
+               stems_hard_max = EXCLUDED.stems_hard_max",
+        )
+        .bind(&s.code)
+        .bind(s.stems_hard_min)
+        .bind(s.stems_recommended_min)
+        .bind(s.stems_recommended_max)
+        .bind(s.stems_hard_max)
+        .execute(&mut *tx)
+        .await?;
+    }
+    for w in &wrappings {
+        sqlx::query(
+            "INSERT INTO wrappings (slug, name_ko, name_en, hex)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (slug) DO UPDATE SET
+               name_ko = EXCLUDED.name_ko, name_en = EXCLUDED.name_en, hex = EXCLUDED.hex",
+        )
+        .bind(&w.slug)
+        .bind(&w.name_ko)
+        .bind(&w.name_en)
+        .bind(&w.hex)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    tx.commit().await?;
+    Ok(())
+}
+
+// dir/file을 열어 read_csv로 읽는다. 파일을 못 열면 어느 파일인지 담아 돌려준다
+fn read_file<T: DeserializeOwned>(dir: &Path, file: &str) -> Result<Vec<T>, SeedError> {
+    let reader = std::fs::File::open(dir.join(file)).map_err(|source| SeedError::Io {
+        file: file.to_string(),
+        source,
+    })?;
+    read_csv(file, reader)
+}
+
+// ---- CSV 한 줄 = 행 구조체 하나. 검수용 열(source, needs_review, note)은 두지 않는다 ----
+
+#[derive(Deserialize)]
+struct FlowerRow {
+    slug: String,
+    name_ko: String,
+    name_en: String,
+    role: String,
+    // 이 칸은 serde 기본 변환 대신 deserialize_months로 읽는다.
+    // 그러면 달 형식 오류도 CSV 에러가 되어 파일 이름과 줄 번호가 함께 나온다
+    #[serde(deserialize_with = "deserialize_months")]
+    available_months: Vec<i16>,
+    head_size_mm: i16,
+}
+
+#[derive(Deserialize)]
+struct ColorRow {
+    flower_slug: String,
+    color_slug: String,
+    name_ko: String,
+    name_en: String,
+    hex: String,
+}
+
+#[derive(Deserialize)]
+struct MeaningRow {
+    flower_slug: String,
+    // 빈 칸이면 None → DB에는 NULL (꽃 전체 꽃말)
+    color_slug: Option<String>,
+    culture: String,
+    meaning: String,
+    is_caution: bool,
+}
+
+#[derive(Deserialize)]
+struct SizeRow {
+    code: String,
+    stems_hard_min: i16,
+    stems_recommended_min: i16,
+    stems_recommended_max: i16,
+    stems_hard_max: i16,
+}
+
+#[derive(Deserialize)]
+struct WrappingRow {
+    slug: String,
+    name_ko: String,
+    name_en: String,
+    hex: String,
+}
+
+// serde가 칸 하나를 읽을 때 부르는 함수. 'de는 라이프타임(빌린 값이 살아 있는 범위)의 이름으로,
+// "입력 데이터를 빌려 읽는 동안"을 뜻한다. 여기서는 String으로 복사해 받아서 신경 쓸 일이 없다
+fn deserialize_months<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<i16>, D::Error> {
+    let cell = String::deserialize(deserializer)?;
+    parse_months(&cell).map_err(serde::de::Error::custom)
 }
 
 // #[cfg(test)]: `cargo test`로 빌드할 때만 이 모듈을 컴파일한다.

@@ -1,0 +1,3 @@
+flower_slug,color_slug,culture,meaning,is_caution,source,needs_review,note
+rose,,KR,"사랑, 아름다움",false,테스트,false,
+rose,blue,KR,기적,false,테스트,false,장미에 blue 색이 없다 → 외래 키 위반
