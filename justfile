@@ -4,11 +4,18 @@
 default:
     @just --list
 
+# DB 테스트(#[sqlx::test])가 접속할 주소. 환경 변수가 있으면 그 값을 쓴다
+export DATABASE_URL := env("DATABASE_URL", "postgres://posy:posy@127.0.0.1:5433/posy")
+
 # 커밋 전 필수 검사: CI와 같은 검사를 로컬에서 한 번에 돌린다
 check: rust-check web-check
 
-# Rust: 포맷 확인, clippy(경고도 실패 처리), 테스트
-rust-check:
+# 로컬 Postgres 실행 (이미 떠 있으면 그대로 두고, 접속 가능할 때까지 기다린다)
+db-up:
+    docker compose up -d --wait
+
+# Rust: 포맷 확인, clippy(경고도 실패 처리), 테스트. DB 테스트를 위해 DB를 먼저 띄운다
+rust-check: db-up
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
     cargo test --workspace
