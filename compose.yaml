@@ -1,0 +1,23 @@
+# 로컬 개발용 PostgreSQL. `docker compose up -d --wait`로 실행한다.
+# 비밀번호는 로컬 전용 값이라 그대로 커밋한다. 배포 환경은 Phase 8에서 따로 정한다.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: posy
+      POSTGRES_PASSWORD: posy
+      POSTGRES_DB: posy
+    # 맥에 설치된 다른 PostgreSQL(기본 5432)과 겹치지 않게 5433으로 연다
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    # `--wait`가 DB가 접속을 받을 때까지 기다리도록 상태 검사를 둔다
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U posy -d posy"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  db-data:
