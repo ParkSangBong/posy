@@ -257,6 +257,46 @@ pub fn place_fillers(
     fillers
 }
 
+/// 잎 밑동을 영역 경계의 몇 배 지점에 둘지. 잎은 밑동에서 바깥으로 뻗어 테두리를 넘는다
+pub const GREENERY_ANCHOR: f64 = 0.8;
+/// 잎 방향을 흔드는 폭 (±8도, 시안과 같은 값)
+pub const GREENERY_JITTER_DEG: f64 = 8.0;
+
+/// 잎을 테두리를 따라 고르게 펼쳐 놓는다. 방향 각도(오른쪽 0도, y가 아래로 커지므로 위쪽 -90도)를
+/// 타원은 -195~15도(위쪽 반원과 양옆), 삼각형은 -160~-20도(위쪽 부채꼴)에 나눠 주고 조금 흔든다.
+/// 위치(x, y)는 잎 밑동, 회전은 "위를 향한 잎 이미지"를 시계 방향으로 돌린 각도라서 잎이 바깥을 향한다.
+pub fn place_greenery(stems: &[Stem], region: &Region, rng: &mut Rng) -> Vec<PlacedFlower> {
+    let (from, to) = match region {
+        Region::Ellipse { .. } => (-195.0, 15.0),
+        Region::Triangle { .. } => (-160.0, -20.0),
+    };
+    let n = stems.len();
+    let mut leaves = Vec::with_capacity(n);
+    // enumerate: (순번, 값)을 함께 준다
+    for (i, stem) in stems.iter().enumerate() {
+        // 첫 잎은 from, 마지막 잎은 to. 한 장뿐이면 가운데
+        let t = if n > 1 {
+            i as f64 / (n - 1) as f64
+        } else {
+            0.5
+        };
+        let angle = from + (to - from) * t + rng.range(-GREENERY_JITTER_DEG, GREENERY_JITTER_DEG);
+        let (dx, dy) = (angle.to_radians().cos(), angle.to_radians().sin());
+        let edge = region.reach(dx, dy);
+        leaves.push(PlacedFlower {
+            flower: stem.flower.clone(),
+            color: stem.color.clone(),
+            role: stem.role,
+            x_mm: dx * edge * GREENERY_ANCHOR,
+            y_mm: dy * edge * GREENERY_ANCHOR,
+            diameter_mm: stem.head_size_mm * rng.range(1.0 - SIZE_JITTER, 1.0 + SIZE_JITTER),
+            // 위를 향한 잎(-90도)을 바깥 방향(angle)으로 돌리는 각도
+            rotation_deg: angle + 90.0,
+        });
+    }
+    leaves
+}
+
 /// 꽃송이를 놓을 수 있는 영역. 좌표는 mm, 원점은 꽃다발 윗면의 중심, y는 아래로 갈수록 커진다
 /// (이미지 좌표와 같은 방향이라 render가 그대로 옮길 수 있다).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -307,6 +347,23 @@ impl Region {
                 return (x, y);
             }
         }
+    }
+
+    // 원점에서 방향 (dx, dy)로 뻗은 선이 경계와 만나는 거리. 이분 탐색으로 찾아서
+    // 타원과 삼각형에 같은 방법을 쓴다 (원점은 항상 영역 안이다)
+    fn reach(&self, dx: f64, dy: f64) -> f64 {
+        let (min_x, min_y, max_x, max_y) = self.bounding_box();
+        let (mut inside, mut outside) = (0.0, (max_x - min_x).hypot(max_y - min_y));
+        // 60번이면 구간이 처음의 2^-60배로 줄어 mm 단위에서는 충분하다
+        for _ in 0..60 {
+            let mid = (inside + outside) / 2.0;
+            if self.contains(dx * mid, dy * mid) {
+                inside = mid;
+            } else {
+                outside = mid;
+            }
+        }
+        inside
     }
 
     // 영역을 감싸는 가장 작은 사각형 (왼쪽, 위, 오른쪽, 아래)
@@ -907,5 +964,97 @@ mod tests {
                 assert!(distance(a, b) > 20.0, "{a:?} / {b:?}");
             }
         }
+    }
+
+    // ---- place_greenery ----
+
+    fn leaf_stem() -> Stem {
+        Stem {
+            flower: "eucalyptus".into(),
+            color: "sage_green".into(),
+            role: Role::Greenery,
+            head_size_mm: 90.0,
+        }
+    }
+
+    #[test]
+    fn places_every_leaf_with_its_length() {
+        let region = region_for(Shape::Round, 10);
+        let leaves = place_greenery(&vec![leaf_stem(); 5], &region, &mut Rng::new(1));
+        assert_eq!(leaves.len(), 5);
+        for l in &leaves {
+            assert_eq!(l.role, Role::Greenery);
+            let ratio = l.diameter_mm / 90.0;
+            assert!(
+                (1.0 - SIZE_JITTER..=1.0 + SIZE_JITTER).contains(&ratio),
+                "{ratio}"
+            );
+        }
+    }
+
+    #[test]
+    fn anchors_sit_inside_near_the_rim() {
+        // 밑동은 경계의 0.8배 지점: 1.2배로 늘려도 안, 1.3배로 늘리면 밖
+        for shape in SHAPES {
+            let region = region_for(shape, 10);
+            for l in place_greenery(&vec![leaf_stem(); 6], &region, &mut Rng::new(2)) {
+                let (x, y) = (l.x_mm, l.y_mm);
+                assert!(
+                    region.contains(x * 1.2, y * 1.2),
+                    "{shape:?} 너무 바깥: {l:?}"
+                );
+                assert!(
+                    !region.contains(x * 1.3, y * 1.3),
+                    "{shape:?} 너무 안쪽: {l:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn leaves_point_away_from_the_centre() {
+        // 회전 - 90 = 중심에서 밑동을 향하는 방향 (잎이 바깥으로 뻗는다)
+        for shape in SHAPES {
+            let region = region_for(shape, 10);
+            for l in place_greenery(&vec![leaf_stem(); 6], &region, &mut Rng::new(3)) {
+                let outward = l.y_mm.atan2(l.x_mm).to_degrees();
+                // rem_euclid: 항상 0 이상인 나머지. 각도 차이를 -180~180으로 맞춘다
+                let diff = (l.rotation_deg - 90.0 - outward + 180.0).rem_euclid(360.0) - 180.0;
+                assert!(diff.abs() < 1e-6, "{shape:?}: {l:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn leaves_spread_from_left_to_right_across_the_top() {
+        let region = region_for(Shape::Round, 10);
+        let leaves = place_greenery(&vec![leaf_stem(); 5], &region, &mut Rng::new(4));
+        // 첫 잎은 왼쪽, 마지막 잎은 오른쪽, 평균은 위쪽(뒤쪽)
+        assert!(leaves[0].x_mm < 0.0, "{:?}", leaves[0]);
+        assert!(leaves[4].x_mm > 0.0, "{:?}", leaves[4]);
+        let mean_y = leaves.iter().map(|l| l.y_mm).sum::<f64>() / 5.0;
+        assert!(mean_y < 0.0, "{mean_y}");
+    }
+
+    #[test]
+    fn a_single_leaf_goes_to_the_top() {
+        let region = region_for(Shape::Round, 10);
+        let leaf = &place_greenery(&[leaf_stem()], &region, &mut Rng::new(5))[0];
+        // 위쪽 가운데(-90도) ± 흔들기 8도
+        let angle = leaf.y_mm.atan2(leaf.x_mm).to_degrees();
+        assert!(
+            (angle + 90.0).abs() <= GREENERY_JITTER_DEG + 1e-9,
+            "{angle}"
+        );
+    }
+
+    #[test]
+    fn same_seed_gives_same_leaves() {
+        let region = region_for(Shape::OneSide, 10);
+        let stems = vec![leaf_stem(); 5];
+        assert_eq!(
+            place_greenery(&stems, &region, &mut Rng::new(6)),
+            place_greenery(&stems, &region, &mut Rng::new(6))
+        );
     }
 }
