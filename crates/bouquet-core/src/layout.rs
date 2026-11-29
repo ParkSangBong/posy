@@ -100,6 +100,117 @@ pub fn expand_stems(input: &BouquetInput, catalog: &Catalog) -> Vec<Stem> {
         .collect()
 }
 
+/// 주인공 꽃 한 송이 자리를 정할 때 뽑아 보는 후보 자리 수 (시안과 같은 값)
+pub const MAIN_TRIES: usize = 12;
+/// 그 안에 심하게 포개지지 않는 자리가 없으면 이만큼까지 더 뽑아 본다
+pub const MAX_MAIN_TRIES: usize = 200;
+/// 꽃 중심끼리 반지름 합의 이 비율보다 가까우면 "심하게 포개짐". AI가 가려진 꽃을 빼먹기 쉽다
+pub const MIN_GAP_RATIO: f64 = 0.5;
+/// 주인공 꽃 지름을 흔드는 폭 (±8%)
+pub const SIZE_JITTER: f64 = 0.08;
+/// 어떤 꽃과도 심하게 포개지지 않는가
+fn is_clear(radius: f64, (x, y): (f64, f64), placed: &[PlacedFlower]) -> bool {
+    placed.iter().all(|q| {
+        let touch = q.diameter_mm / 2.0 + radius;
+        (q.x_mm - x).hypot(q.y_mm - y) > touch * MIN_GAP_RATIO
+    })
+}
+
+// 원사이드 원근감: 꼭짓점의 꽃은 0.82배, 밑변의 꽃은 1.08배 (시안과 같은 값)
+pub const PERSPECTIVE_APEX: f64 = 0.82;
+pub const PERSPECTIVE_BASE: f64 = 1.08;
+/// 꽃 회전 범위 (±20도). 옆모습 꽃(튤립·카라)을 거꾸로 돌리지 않을 만큼만
+pub const MAX_ROTATION_DEG: f64 = 20.0;
+
+/// 주인공 꽃을 한 송이씩 놓는다. 순서를 섞은 뒤, 송이마다 후보 자리를 최소 MAIN_TRIES개 뽑아
+/// "이미 놓인 꽃과 많이 겹치거나, 같은 꽃·색이 바로 옆인" 정도(비용)가 가장 낮은 자리를 고른다.
+/// 그때까지 심하게 포개지지 않는 자리가 없으면 MAX_MAIN_TRIES까지 더 뽑는다.
+/// `inner`: 영역의 몇 배 안쪽까지 쓸지 (라운드 0.88, 내추럴 1.0). 가장자리는 필러와 잎 몫이다.
+/// 원사이드는 꼭짓점(뒤쪽 높은 곳)에 가까울수록 작게 그려 원근감을 준다.
+pub fn place_mains(
+    stems: &[Stem],
+    region: &Region,
+    inner: f64,
+    rng: &mut Rng,
+) -> Vec<PlacedFlower> {
+    // 같은 색이 입력 순서대로 몰려 놓이지 않게 순서를 섞는다
+    let mut order: Vec<&Stem> = stems.iter().collect();
+    shuffle(&mut order, rng);
+
+    let mut placed: Vec<PlacedFlower> = Vec::with_capacity(stems.len());
+    for stem in order {
+        let radius = stem.head_size_mm / 2.0 * rng.range(1.0 - SIZE_JITTER, 1.0 + SIZE_JITTER);
+
+        let mut best = (0.0, 0.0);
+        let mut best_cost = f64::INFINITY;
+        for attempt in 1..=MAX_MAIN_TRIES {
+            // 안쪽 영역(inner배)에서 고르게 뽑는다. 시안은 중심 쪽으로 몰아 뽑아서
+            // 꽃이 많으면 가운데에서 심하게 포개졌다(10송이 배치의 81%)
+            let (x, y) = region.sample(rng);
+            let candidate = (x * inner, y * inner);
+            let cost = placement_cost(stem, radius, candidate, &placed);
+            if cost < best_cost {
+                best_cost = cost;
+                best = candidate;
+            }
+            // 최소 MAIN_TRIES번은 보고, 그 뒤로는 심하게 포개지지 않는 자리를 찾으면 멈춘다
+            if attempt >= MAIN_TRIES && is_clear(radius, best, &placed) {
+                break;
+            }
+        }
+
+        placed.push(PlacedFlower {
+            flower: stem.flower.clone(),
+            color: stem.color.clone(),
+            role: stem.role,
+            x_mm: best.0,
+            y_mm: best.1,
+            diameter_mm: radius * 2.0 * perspective(region, best.1),
+            rotation_deg: rng.range(-MAX_ROTATION_DEG, MAX_ROTATION_DEG),
+        });
+    }
+    placed
+}
+
+// 자리 비용: 이미 놓인 꽃과 반지름 합의 80%보다 가까우면 겹친 만큼, 같은 꽃·색이
+// 반지름 합의 1.35배 안에 있으면 조금 더한다 (시안과 같은 값)
+fn placement_cost(stem: &Stem, radius: f64, (x, y): (f64, f64), placed: &[PlacedFlower]) -> f64 {
+    let mut cost = 0.0;
+    for q in placed {
+        let d = (q.x_mm - x).hypot(q.y_mm - y);
+        let touch = q.diameter_mm / 2.0 + radius;
+        let allowed = touch * 0.8;
+        if d < allowed {
+            cost += (allowed - d) / allowed * 3.0;
+        }
+        if q.flower == stem.flower && q.color == stem.color && d < touch * 1.35 {
+            cost += 0.7;
+        }
+    }
+    cost
+}
+
+// 원사이드 원근감: 꼭짓점(뒤쪽 높은 곳)에서 밑변으로 갈수록 0.82배 → 1.08배
+fn perspective(region: &Region, y: f64) -> f64 {
+    match *region {
+        Region::Ellipse { .. } => 1.0,
+        Region::Triangle { a, b, .. } => {
+            // clamp: 범위 밖 값을 경계로 자른다
+            let t = ((y - a.1) / (b.1 - a.1)).clamp(0.0, 1.0);
+            PERSPECTIVE_APEX + (PERSPECTIVE_BASE - PERSPECTIVE_APEX) * t
+        }
+    }
+}
+
+// 피셔-예이츠 섞기: 뒤에서부터 남은 것 중 하나를 골라 자리를 바꾼다. 모든 순서가 같은 확률
+fn shuffle<T>(items: &mut [T], rng: &mut Rng) {
+    for i in (1..items.len()).rev() {
+        // as usize: 0 이상 i+1 미만 실수를 정수로 자른다
+        let j = (rng.next_f64() * (i + 1) as f64) as usize;
+        items.swap(i, j);
+    }
+}
+
 /// 꽃송이를 놓을 수 있는 영역. 좌표는 mm, 원점은 꽃다발 윗면의 중심, y는 아래로 갈수록 커진다
 /// (이미지 좌표와 같은 방향이라 render가 그대로 옮길 수 있다).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -536,5 +647,122 @@ mod tests {
     #[test]
     fn empty_input_gives_no_stems() {
         assert_eq!(expand_stems(&input(&[]), &catalog()), vec![]);
+    }
+
+    // ---- place_mains ----
+
+    fn main_stem(color: &str) -> Stem {
+        Stem {
+            flower: "rose".into(),
+            color: color.into(),
+            role: Role::Main,
+            head_size_mm: 70.0,
+        }
+    }
+
+    // 장미 n송이가 들어갈 크기의 영역
+    fn region_for(shape: Shape, n: u16) -> Region {
+        Region::for_shape(shape, bouquet_radius(&input(&[("rose", n)]), &catalog()))
+    }
+
+    fn distance(a: &PlacedFlower, b: &PlacedFlower) -> f64 {
+        (a.x_mm - b.x_mm).hypot(a.y_mm - b.y_mm)
+    }
+
+    #[test]
+    fn places_every_stem_exactly_once() {
+        let stems: Vec<Stem> = ["red", "red", "white", "white", "white"]
+            .iter()
+            .map(|c| main_stem(c))
+            .collect();
+        let placed = place_mains(&stems, &region_for(Shape::Round, 5), 0.88, &mut Rng::new(1));
+        assert_eq!(placed.len(), 5);
+        let reds = placed.iter().filter(|p| p.color == "red").count();
+        assert_eq!(reds, 2);
+        assert!(
+            placed
+                .iter()
+                .all(|p| p.flower == "rose" && p.role == Role::Main)
+        );
+    }
+
+    #[test]
+    fn keeps_centres_inside_the_inner_region_with_bounded_size_and_rotation() {
+        for shape in SHAPES {
+            let region = region_for(shape, 10);
+            let stems = vec![main_stem("red"); 10];
+            for seed in 0..20 {
+                for p in place_mains(&stems, &region, 0.88, &mut Rng::new(seed)) {
+                    assert!(
+                        region.contains(p.x_mm / 0.88, p.y_mm / 0.88),
+                        "{shape:?} 안쪽 영역 밖: {p:?}"
+                    );
+                    assert!(p.rotation_deg.abs() <= MAX_ROTATION_DEG, "{p:?}");
+                    // 지름 = 70mm × 흔들기(±8%) × 원근감(원사이드만 0.82~1.08)
+                    let (lo, hi) = if shape == Shape::OneSide {
+                        (PERSPECTIVE_APEX, PERSPECTIVE_BASE)
+                    } else {
+                        (1.0, 1.0)
+                    };
+                    let ratio = p.diameter_mm / 70.0;
+                    assert!(
+                        ratio >= lo * (1.0 - SIZE_JITTER) - 1e-9
+                            && ratio <= hi * (1.0 + SIZE_JITTER) + 1e-9,
+                        "{shape:?} {ratio}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn same_seed_gives_same_placement() {
+        let region = region_for(Shape::Round, 8);
+        let stems = vec![main_stem("red"); 8];
+        assert_eq!(
+            place_mains(&stems, &region, 0.88, &mut Rng::new(4)),
+            place_mains(&stems, &region, 0.88, &mut Rng::new(4))
+        );
+    }
+
+    #[test]
+    fn spreads_flowers_so_none_sits_on_top_of_another() {
+        // 자리 비용 덕분에 꽃 중심끼리 반지름 합의 절반보다 가까이 붙지 않아야 한다
+        // (AI가 가려진 꽃을 빼먹는 문제를 줄이는 첫 단계). 여러 seed에서 확인한다
+        let region = region_for(Shape::Round, 10);
+        let stems = vec![main_stem("red"); 10];
+        for seed in 0..20 {
+            let placed = place_mains(&stems, &region, 0.88, &mut Rng::new(seed));
+            for (i, a) in placed.iter().enumerate() {
+                for b in &placed[i + 1..] {
+                    let touch = (a.diameter_mm + b.diameter_mm) / 2.0;
+                    assert!(distance(a, b) > touch * 0.5, "seed {seed}: {a:?} / {b:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn one_side_draws_flowers_near_the_apex_smaller() {
+        // 꼭짓점 쪽(위쪽 절반) 꽃의 평균 지름이 밑변 쪽(아래쪽 절반)보다 작다
+        let region = region_for(Shape::OneSide, 12);
+        let stems = vec![main_stem("red"); 12];
+        let (mut top, mut bottom) = (Vec::new(), Vec::new());
+        for seed in 0..20 {
+            for p in place_mains(&stems, &region, 0.88, &mut Rng::new(seed)) {
+                if p.y_mm < 0.0 {
+                    top.push(p.diameter_mm)
+                } else {
+                    bottom.push(p.diameter_mm)
+                }
+            }
+        }
+        let mean = |v: &Vec<f64>| v.iter().sum::<f64>() / v.len() as f64;
+        assert!(
+            mean(&top) < mean(&bottom),
+            "위 {} / 아래 {}",
+            mean(&top),
+            mean(&bottom)
+        );
     }
 }
