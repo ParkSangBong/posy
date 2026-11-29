@@ -35,6 +35,46 @@ pub fn bouquet_radius(input: &BouquetInput, catalog: &Catalog) -> f64 {
     (head_area / PACKING_DENSITY / PI).sqrt()
 }
 
+/// 꽃송이를 놓을 수 있는 영역. 좌표는 mm, 원점은 꽃다발 윗면의 중심, y는 아래로 갈수록 커진다
+/// (이미지 좌표와 같은 방향이라 render가 그대로 옮길 수 있다).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Region {
+    /// 라운드·내추럴: 가로 반지름 rx, 세로 반지름 ry인 타원
+    Ellipse { rx: f64, ry: f64 },
+    /// 원사이드: 꼭짓점 세 개로 정한 삼각형
+    Triangle {
+        a: (f64, f64),
+        b: (f64, f64),
+        c: (f64, f64),
+    },
+}
+
+impl Region {
+    /// 점 (x, y)가 영역 안(경계 포함)에 있는가
+    pub fn contains(&self, x: f64, y: f64) -> bool {
+        // match: enum의 경우마다 안의 데이터를 꺼내 다른 계산을 한다
+        match *self {
+            // 타원 방정식 (x/rx)² + (y/ry)² ≤ 1
+            Region::Ellipse { rx, ry } => (x / rx).powi(2) + (y / ry).powi(2) <= 1.0,
+            // 점이 세 변 모두의 같은 쪽에 있으면 안이다. 변마다 외적의 부호를 보고,
+            // 꼭짓점 순서(시계/반시계)와 상관없도록 "부호가 섞였는가"만 확인한다
+            Region::Triangle { a, b, c } => {
+                let d1 = side((x, y), a, b);
+                let d2 = side((x, y), b, c);
+                let d3 = side((x, y), c, a);
+                let has_negative = d1 < 0.0 || d2 < 0.0 || d3 < 0.0;
+                let has_positive = d1 > 0.0 || d2 > 0.0 || d3 > 0.0;
+                !(has_negative && has_positive)
+            }
+        }
+    }
+}
+
+// 점 p가 선분 a→b의 어느 쪽에 있는지 (양수/음수/0 = 선 위)
+fn side(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
+    (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,5 +161,72 @@ mod tests {
         let roses = bouquet_radius(&input(&[("rose", 10)]), &catalog());
         let with_leaves = bouquet_radius(&input(&[("rose", 10), ("eucalyptus", 5)]), &catalog());
         assert_close(with_leaves, roses);
+    }
+
+    // ---- Region::contains ----
+
+    #[test]
+    fn ellipse_contains_points_inside_and_on_the_edge() {
+        let e = Region::Ellipse {
+            rx: 100.0,
+            ry: 50.0,
+        };
+        let cases = [
+            ((0.0, 0.0), true),
+            ((100.0, 0.0), true), // 경계
+            ((99.0, 0.0), true),
+            ((101.0, 0.0), false),
+            ((0.0, -49.0), true),
+            ((0.0, 51.0), false),
+            ((60.0, 30.0), true),  // 0.36 + 0.36 = 0.72
+            ((70.0, 40.0), false), // 0.49 + 0.64 = 1.13
+        ];
+        for ((x, y), inside) in cases {
+            assert_eq!(e.contains(x, y), inside, "({x}, {y})");
+        }
+    }
+
+    // 꼭짓점이 위에 있는 삼각형 (원사이드 모양)
+    fn upright() -> Region {
+        Region::Triangle {
+            a: (0.0, -100.0),
+            b: (-100.0, 100.0),
+            c: (100.0, 100.0),
+        }
+    }
+
+    #[test]
+    fn triangle_contains_points_inside_and_on_the_edge() {
+        let cases = [
+            ((0.0, 33.0), true),   // 무게중심 근처
+            ((0.0, -100.0), true), // 꼭짓점
+            ((0.0, -99.0), true),
+            ((0.0, -101.0), false),
+            ((-99.0, 99.0), true),
+            ((0.0, 101.0), false),
+            // y = -10에서 왼쪽 변은 x = -45
+            ((-40.0, -10.0), true),
+            ((-60.0, -10.0), false),
+        ];
+        for ((x, y), inside) in cases {
+            assert_eq!(upright().contains(x, y), inside, "({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn triangle_result_does_not_depend_on_vertex_order() {
+        // 꼭짓점을 시계 방향으로 줘도 반시계 방향과 같은 결과
+        let reversed = Region::Triangle {
+            a: (0.0, -100.0),
+            b: (100.0, 100.0),
+            c: (-100.0, 100.0),
+        };
+        for (x, y) in [(0.0, 33.0), (-60.0, -10.0), (-40.0, -10.0), (0.0, 101.0)] {
+            assert_eq!(
+                reversed.contains(x, y),
+                upright().contains(x, y),
+                "({x}, {y})"
+            );
+        }
     }
 }
