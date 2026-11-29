@@ -33,6 +33,8 @@ pub struct ColorSpec {
 pub struct FlowerSpec {
     pub slug: String,
     pub role: Role,
+    /// 꽃다발 안에서 한 줄기가 차지하는 크기(mm). 주인공 꽃은 꽃송이 지름,
+    /// 필러는 한 줄기 덩어리(안개꽃 약 45mm), 잎은 잎 줄기 길이
     pub head_size_mm: u16,
     pub available_months: Vec<u8>,
     pub colors: Vec<ColorSpec>,
