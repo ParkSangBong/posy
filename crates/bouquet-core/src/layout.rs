@@ -6,6 +6,7 @@ use std::f64::consts::PI;
 
 use crate::catalog::{Catalog, Role};
 use crate::input::{BouquetInput, Shape};
+use crate::rng::Rng;
 
 /// 꽃송이 면적 합을 영역 면적으로 바꿀 때 나누는 값. 꽃이 원이라 빈틈이 생기므로 1보다 작다.
 /// 값이 작을수록 꽃다발이 크고 성기게, 클수록 작고 빽빽하게 보인다. 디버그 SVG를 보며 다듬는다
@@ -78,6 +79,33 @@ impl Region {
                     c: (h / 2.0, h / 3.0),
                 }
             }
+        }
+    }
+
+    /// 영역 안의 점 하나를 고르게(어느 자리든 같은 확률로) 뽑는다
+    pub fn sample(&self, rng: &mut Rng) -> (f64, f64) {
+        // 거절 샘플링: 영역을 감싸는 사각형에서 고르게 뽑고, 영역 밖이면 다시 뽑는다.
+        // 타원은 약 79%, 삼각형은 50%가 한 번에 들어와서 몇 번 안에 끝난다
+        let (min_x, min_y, max_x, max_y) = self.bounding_box();
+        loop {
+            let x = rng.range(min_x, max_x);
+            let y = rng.range(min_y, max_y);
+            if self.contains(x, y) {
+                return (x, y);
+            }
+        }
+    }
+
+    // 영역을 감싸는 가장 작은 사각형 (왼쪽, 위, 오른쪽, 아래)
+    fn bounding_box(&self) -> (f64, f64, f64, f64) {
+        match *self {
+            Region::Ellipse { rx, ry } => (-rx, -ry, rx, ry),
+            Region::Triangle { a, b, c } => (
+                a.0.min(b.0).min(c.0),
+                a.1.min(b.1).min(c.1),
+                a.0.max(b.0).max(c.0),
+                a.1.max(b.1).max(c.1),
+            ),
         }
     }
 
@@ -340,6 +368,71 @@ mod tests {
             let small = area(Region::for_shape(shape, R));
             let big = area(Region::for_shape(shape, R * 2.0));
             assert_close(big, small * 4.0);
+        }
+    }
+
+    // ---- Region::sample ----
+
+    const SHAPES: [Shape; 4] = [Shape::Round, Shape::OneSide, Shape::Natural, Shape::Single];
+
+    #[test]
+    fn samples_stay_inside_every_shape() {
+        let mut rng = Rng::new(1);
+        for shape in SHAPES {
+            let region = Region::for_shape(shape, R);
+            for _ in 0..1_000 {
+                let (x, y) = region.sample(&mut rng);
+                assert!(region.contains(x, y), "{shape:?}: ({x}, {y})");
+            }
+        }
+    }
+
+    #[test]
+    fn same_seed_gives_same_points() {
+        let region = Region::for_shape(Shape::Round, R);
+        let mut a = Rng::new(9);
+        let mut b = Rng::new(9);
+        for _ in 0..100 {
+            assert_eq!(region.sample(&mut a), region.sample(&mut b));
+        }
+    }
+
+    #[test]
+    fn samples_average_out_at_the_centre() {
+        // 고르게 뽑으면 평균이 영역의 무게중심(원점)에 가까워야 한다.
+        // 한쪽으로 쏠린 뽑기(예: 삼각형의 밑변 쪽만)를 잡아낸다
+        let mut rng = Rng::new(5);
+        for shape in SHAPES {
+            let region = Region::for_shape(shape, R);
+            let n = 20_000;
+            let (mut sx, mut sy) = (0.0, 0.0);
+            for _ in 0..n {
+                let (x, y) = region.sample(&mut rng);
+                sx += x;
+                sy += y;
+            }
+            let (mx, my) = (sx / n as f64, sy / n as f64);
+            // 반지름의 2% 이내
+            assert!(
+                mx.abs() < R * 0.02 && my.abs() < R * 0.02,
+                "{shape:?}: ({mx}, {my})"
+            );
+        }
+    }
+
+    #[test]
+    fn samples_reach_all_four_corners_of_the_region() {
+        // 네 방향(왼쪽 위·오른쪽 위·왼쪽 아래·오른쪽 아래)에 모두 점이 떨어져야 한다
+        let mut rng = Rng::new(8);
+        for shape in SHAPES {
+            let region = Region::for_shape(shape, R);
+            let mut seen = [false; 4];
+            for _ in 0..1_000 {
+                let (x, y) = region.sample(&mut rng);
+                let quadrant = usize::from(x > 0.0) + 2 * usize::from(y > 0.0);
+                seen[quadrant] = true;
+            }
+            assert_eq!(seen, [true; 4], "{shape:?}");
         }
     }
 }
