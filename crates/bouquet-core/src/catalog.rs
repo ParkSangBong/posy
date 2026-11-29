@@ -15,9 +15,18 @@ pub enum Role {
     Greenery,
 }
 
+/// 꽃말 문화권
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Culture {
+    Kr,
+    West,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ColorSpec {
     pub slug: String,
+    /// 이 색에만 붙은 주의 꽃말이 있는 문화권 (예: 노란 장미는 한국에서 "질투, 이별")
+    pub caution_in: Vec<Culture>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +36,8 @@ pub struct FlowerSpec {
     pub head_size_mm: u16,
     pub available_months: Vec<u8>,
     pub colors: Vec<ColorSpec>,
+    /// 꽃 전체에 붙은 주의 꽃말이 있는 문화권 (예: 수국은 한국에서 "진심, 변덕")
+    pub caution_in: Vec<Culture>,
 }
 
 /// 송이 수 범위를 찾는 열쇠. 한 송이 모양은 크기를 고르지 않아서 Single을 따로 둔다

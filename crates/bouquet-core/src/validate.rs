@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use crate::catalog::{Catalog, Role, SizeCode};
+use crate::catalog::{Catalog, Culture, Role, SizeCode};
 use crate::input::{BouquetInput, Shape, Size};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +60,12 @@ pub enum Warning {
     /// 지금 달에 구하기 어려운 꽃. 꽃집에 따라 없거나 비쌀 수 있다
     OffSeason {
         flower: String,
+    },
+    /// 선물할 때 조심해야 하는 꽃말이 있다. color가 None이면 꽃 전체의 꽃말
+    CautionMeaning {
+        flower: String,
+        color: Option<String>,
+        culture: Culture,
     },
 }
 
@@ -192,10 +198,47 @@ pub fn check_season(input: &BouquetInput, catalog: &Catalog, month: u8) -> Vec<W
     warnings
 }
 
+/// 주의 꽃말(이별, 질투 등)이 있는 꽃·색을 경고한다. 문화권마다 따로 알리고,
+/// 어떤 문화권을 보여 줄지는 웹이 정한다. 꽃 전체의 주의 꽃말은 색이 여러 개여도 한 번만 낸다.
+pub fn check_caution(input: &BouquetInput, catalog: &Catalog) -> Vec<Warning> {
+    // 이미 낸 경고. (꽃, 색, 문화권)으로 기억하고, 꽃 전체 경고는 색을 None으로 둔다.
+    // 안에 담는 &str은 catalog를 빌린 것이라, catalog가 살아 있는 동안만 쓸 수 있다
+    let mut warned: HashSet<(&str, Option<&str>, Culture)> = HashSet::new();
+    let mut warnings = Vec::new();
+
+    for item in &input.items {
+        let Some(flower) = catalog.flowers.iter().find(|f| f.slug == item.flower) else {
+            continue;
+        };
+        for &culture in &flower.caution_in {
+            if warned.insert((&flower.slug, None, culture)) {
+                warnings.push(Warning::CautionMeaning {
+                    flower: flower.slug.clone(),
+                    color: None,
+                    culture,
+                });
+            }
+        }
+        let Some(color) = flower.colors.iter().find(|c| c.slug == item.color) else {
+            continue;
+        };
+        for &culture in &color.caution_in {
+            if warned.insert((&flower.slug, Some(&color.slug), culture)) {
+                warnings.push(Warning::CautionMeaning {
+                    flower: flower.slug.clone(),
+                    color: Some(color.slug.clone()),
+                    culture,
+                });
+            }
+        }
+    }
+    warnings
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::{ColorSpec, FlowerSpec, Role, SizeCode, SizeSpec};
+    use crate::catalog::{ColorSpec, Culture, FlowerSpec, Role, SizeCode, SizeSpec};
     use crate::input::{ItemInput, Shape, Size};
     use ValidationError::*;
 
@@ -209,8 +252,10 @@ mod tests {
                 .iter()
                 .map(|c| ColorSpec {
                     slug: c.to_string(),
+                    caution_in: vec![],
                 })
                 .collect(),
+            caution_in: vec![],
         }
     }
 
@@ -556,5 +601,111 @@ mod tests {
         // 없는 꽃은 check_known_items가 에러로 알린다. 여기서는 건너뛴다
         let input = with_items(vec![item("cactus", "green", 1)]);
         assert_eq!(check_season(&input, &catalog(), 1), vec![]);
+    }
+
+    // ---- check_caution ----
+
+    fn color(slug: &str, caution_in: Vec<Culture>) -> ColorSpec {
+        ColorSpec {
+            slug: slug.into(),
+            caution_in,
+        }
+    }
+
+    // 주의 꽃말이 있는 꽃들만 담은 카탈로그
+    fn caution_catalog() -> Catalog {
+        Catalog {
+            flowers: vec![
+                FlowerSpec {
+                    // 노란 장미: 한국에서만 주의
+                    colors: vec![color("red", vec![]), color("yellow", vec![Culture::Kr])],
+                    ..flower("rose", Role::Main, &[])
+                },
+                FlowerSpec {
+                    // 노란 카네이션: 한국·서양 모두 주의
+                    colors: vec![
+                        color("red", vec![]),
+                        color("yellow", vec![Culture::Kr, Culture::West]),
+                    ],
+                    ..flower("carnation", Role::Main, &[])
+                },
+                FlowerSpec {
+                    // 수국: 꽃 전체가 한국에서 주의
+                    caution_in: vec![Culture::Kr],
+                    ..flower("hydrangea", Role::Main, &["blue", "white"])
+                },
+            ],
+            ..catalog()
+        }
+    }
+
+    fn caution(flower: &str, color: Option<&str>, culture: Culture) -> Warning {
+        Warning::CautionMeaning {
+            flower: flower.into(),
+            // map: Some 안의 값만 바꾼다. None이면 그대로 None
+            color: color.map(String::from),
+            culture,
+        }
+    }
+
+    #[test]
+    fn no_warning_without_caution_meanings() {
+        let input = with_items(vec![item("rose", "red", 5), item("carnation", "red", 5)]);
+        assert_eq!(check_caution(&input, &caution_catalog()), vec![]);
+    }
+
+    #[test]
+    fn warns_for_a_caution_color_only_in_its_culture() {
+        let input = with_items(vec![item("rose", "yellow", 5)]);
+        assert_eq!(
+            check_caution(&input, &caution_catalog()),
+            vec![caution("rose", Some("yellow"), Culture::Kr)]
+        );
+    }
+
+    #[test]
+    fn warns_once_for_each_culture() {
+        let input = with_items(vec![item("carnation", "yellow", 5)]);
+        assert_eq!(
+            check_caution(&input, &caution_catalog()),
+            vec![
+                caution("carnation", Some("yellow"), Culture::Kr),
+                caution("carnation", Some("yellow"), Culture::West),
+            ]
+        );
+    }
+
+    #[test]
+    fn warns_once_for_a_whole_flower_caution_even_with_several_colors() {
+        let input = with_items(vec![
+            item("hydrangea", "blue", 3),
+            item("hydrangea", "white", 3),
+        ]);
+        assert_eq!(
+            check_caution(&input, &caution_catalog()),
+            vec![caution("hydrangea", None, Culture::Kr)]
+        );
+    }
+
+    #[test]
+    fn warns_in_input_order() {
+        let input = with_items(vec![
+            item("hydrangea", "blue", 3),
+            item("rose", "red", 3),
+            item("rose", "yellow", 3),
+        ]);
+        assert_eq!(
+            check_caution(&input, &caution_catalog()),
+            vec![
+                caution("hydrangea", None, Culture::Kr),
+                caution("rose", Some("yellow"), Culture::Kr),
+            ]
+        );
+    }
+
+    #[test]
+    fn ignores_unknown_flowers_and_colors() {
+        let input = with_items(vec![item("cactus", "green", 1), item("rose", "blue", 1)]);
+        assert_eq!(check_caution(&input, &caution_catalog()), vec![]);
     }
 }
