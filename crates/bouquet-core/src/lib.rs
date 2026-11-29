@@ -4,5 +4,6 @@
 
 pub mod catalog;
 pub mod input;
+pub mod layout;
 pub mod rng;
 pub mod validate;
