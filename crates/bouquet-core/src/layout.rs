@@ -44,6 +44,62 @@ pub fn bouquet_radius(input: &BouquetInput, catalog: &Catalog) -> f64 {
     (head_area / PACKING_DENSITY / PI).sqrt()
 }
 
+/// 완성된 장면. render가 이대로 밑그림을 그린다
+#[derive(Debug, Clone, PartialEq)]
+pub struct Scene {
+    pub shape: Shape,
+    pub region: Region,
+    pub wrapping: String,
+    /// 목록 순서 = 그리는 순서(뒤 → 앞). 뒤에 있는 꽃이 앞의 꽃을 가린다
+    pub flowers: Vec<PlacedFlower>,
+}
+
+/// 장면에 놓인 꽃 한 송이(또는 잎 한 줄기)
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedFlower {
+    pub flower: String,
+    pub color: String,
+    pub role: Role,
+    pub x_mm: f64,
+    pub y_mm: f64,
+    pub diameter_mm: f64,
+    pub rotation_deg: f64,
+}
+
+/// 아직 자리를 정하지 않은 한 송이
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stem {
+    pub flower: String,
+    pub color: String,
+    pub role: Role,
+    pub head_size_mm: f64,
+}
+
+/// "장미 빨강 4송이"처럼 묶인 입력을 한 송이씩 펼친다. 입력 순서를 지킨다.
+/// 장면의 꽃 수가 입력 송이 수와 같다는 보장은 여기서 시작된다.
+pub fn expand_stems(input: &BouquetInput, catalog: &Catalog) -> Vec<Stem> {
+    // flat_map: 항목 하나를 여러 개로 펼친 뒤 하나의 목록으로 이어 붙인다 (JS의 flatMap)
+    input
+        .items
+        .iter()
+        .flat_map(|item| {
+            let flower = catalog
+                .flowers
+                .iter()
+                .find(|f| f.slug == item.flower)
+                .expect("validate를 통과한 입력의 꽃은 카탈로그에 있다");
+            let stem = Stem {
+                flower: item.flower.clone(),
+                color: item.color.clone(),
+                role: flower.role,
+                head_size_mm: f64::from(flower.head_size_mm),
+            };
+            // repeat_n: 같은 값을 n번 내놓는다 (값을 복제해서)
+            std::iter::repeat_n(stem, usize::from(item.stems))
+        })
+        .collect()
+}
+
 /// 꽃송이를 놓을 수 있는 영역. 좌표는 mm, 원점은 꽃다발 윗면의 중심, y는 아래로 갈수록 커진다
 /// (이미지 좌표와 같은 방향이라 render가 그대로 옮길 수 있다).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -434,5 +490,51 @@ mod tests {
             }
             assert_eq!(seen, [true; 4], "{shape:?}");
         }
+    }
+
+    // ---- expand_stems ----
+
+    fn stem(flower: &str, role: Role, head_size_mm: f64) -> Stem {
+        Stem {
+            flower: flower.into(),
+            color: "red".into(),
+            role,
+            head_size_mm,
+        }
+    }
+
+    #[test]
+    fn expands_each_item_into_one_stem_per_count_in_input_order() {
+        let stems = expand_stems(
+            &input(&[("rose", 2), ("gypsophila", 1), ("eucalyptus", 2)]),
+            &catalog(),
+        );
+        assert_eq!(
+            stems,
+            vec![
+                stem("rose", Role::Main, 70.0),
+                stem("rose", Role::Main, 70.0),
+                stem("gypsophila", Role::Filler, 8.0),
+                stem("eucalyptus", Role::Greenery, 40.0),
+                stem("eucalyptus", Role::Greenery, 40.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn keeps_every_stem_of_a_large_bouquet() {
+        // t1 시안과 같은 구성: 장미 10 + 안개꽃 6 + 잎 5 = 21줄기
+        let stems = expand_stems(
+            &input(&[("rose", 10), ("gypsophila", 6), ("eucalyptus", 5)]),
+            &catalog(),
+        );
+        assert_eq!(stems.len(), 21);
+        let roses = stems.iter().filter(|s| s.flower == "rose").count();
+        assert_eq!(roses, 10);
+    }
+
+    #[test]
+    fn empty_input_gives_no_stems() {
+        assert_eq!(expand_stems(&input(&[]), &catalog()), vec![]);
     }
 }
