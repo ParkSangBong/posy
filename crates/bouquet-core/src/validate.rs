@@ -3,8 +3,8 @@
 
 use std::collections::HashSet;
 
-use crate::catalog::Catalog;
-use crate::input::BouquetInput;
+use crate::catalog::{Catalog, Role, SizeCode};
+use crate::input::{BouquetInput, Shape, Size};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ValidationError {
@@ -29,6 +29,33 @@ pub enum ValidationError {
     DuplicateItem {
         flower: String,
         color: String,
+    },
+    /// 한 송이가 아닌 모양인데 크기를 고르지 않았다
+    SizeRequired,
+    /// 한 송이 모양은 크기를 고르지 않는다
+    SizeNotAllowedForSingle,
+    /// 송이 수(잎 제외)가 크기의 절대 범위보다 적다
+    StemTotalBelowMin {
+        min: u16,
+        got: u16,
+    },
+    StemTotalAboveMax {
+        max: u16,
+        got: u16,
+    },
+}
+
+/// 꽃다발은 만들 수 있지만 사용자에게 알려 줄 것
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Warning {
+    /// 송이 수(잎 제외)가 권장 범위보다 적다
+    StemTotalBelowRecommended {
+        min: u16,
+        got: u16,
+    },
+    StemTotalAboveRecommended {
+        max: u16,
+        got: u16,
     },
 }
 
@@ -80,10 +107,71 @@ pub fn check_known_items(input: &BouquetInput, catalog: &Catalog) -> Vec<Validat
     errors
 }
 
+/// 모양·크기 조합을 확인하고, 송이 수(주인공 꽃 + 필러, 잎 제외)를 크기의 범위와 비교한다.
+/// 꽃집에서 "장미 10송이"라고 할 때 잎은 세지 않기 때문이다.
+/// 결과: 절대 범위 밖이면 에러, 권장 범위 밖이면 경고(Some), 괜찮으면 None.
+pub fn check_stem_total(
+    input: &BouquetInput,
+    catalog: &Catalog,
+) -> Result<Option<Warning>, ValidationError> {
+    // match로 (모양, 크기) 조합을 모두 따진다. 빠진 조합이 있으면 컴파일 에러가 난다
+    let code = match (input.shape, input.size) {
+        (Shape::Single, None) => SizeCode::Single,
+        (Shape::Single, Some(_)) => return Err(ValidationError::SizeNotAllowedForSingle),
+        (_, None) => return Err(ValidationError::SizeRequired),
+        (_, Some(Size::S)) => SizeCode::S,
+        (_, Some(Size::M)) => SizeCode::M,
+        (_, Some(Size::L)) => SizeCode::L,
+    };
+    // 시드 품질 테스트가 네 가지 크기가 모두 있음을 보장한다
+    let spec = catalog
+        .sizes
+        .iter()
+        .find(|s| s.code == code)
+        .expect("카탈로그에 모든 크기의 송이 수 범위가 있어야 한다");
+
+    let got = input
+        .items
+        .iter()
+        // filter_map: Some만 남기고 None은 버린다. 없는 꽃(?로 None)과 잎은 세지 않는다
+        .filter_map(|item| {
+            let flower = catalog.flowers.iter().find(|f| f.slug == item.flower)?;
+            (flower.role != Role::Greenery).then_some(item.stems)
+        })
+        // 아주 큰 입력에서 u16 범위를 넘으면 패닉 대신 최댓값에 멈춘다(그래도 최대 초과 에러가 난다)
+        .fold(0u16, |total, stems| total.saturating_add(stems));
+
+    if got < spec.stems_hard_min {
+        return Err(ValidationError::StemTotalBelowMin {
+            min: spec.stems_hard_min,
+            got,
+        });
+    }
+    if got > spec.stems_hard_max {
+        return Err(ValidationError::StemTotalAboveMax {
+            max: spec.stems_hard_max,
+            got,
+        });
+    }
+    if got < spec.stems_recommended_min {
+        return Ok(Some(Warning::StemTotalBelowRecommended {
+            min: spec.stems_recommended_min,
+            got,
+        }));
+    }
+    if got > spec.stems_recommended_max {
+        return Ok(Some(Warning::StemTotalAboveRecommended {
+            max: spec.stems_recommended_max,
+            got,
+        }));
+    }
+    Ok(None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::{ColorSpec, FlowerSpec, Role};
+    use crate::catalog::{ColorSpec, FlowerSpec, Role, SizeCode, SizeSpec};
     use crate::input::{ItemInput, Shape, Size};
     use ValidationError::*;
 
@@ -110,6 +198,20 @@ mod tests {
                 flower("eucalyptus", Role::Greenery, &["sage_green"]),
             ],
             wrappings: vec!["kraft".into()],
+            sizes: vec![
+                size(SizeCode::Single, 1, 1, 1, 3),
+                size(SizeCode::M, 8, 11, 20, 30),
+            ],
+        }
+    }
+
+    fn size(code: SizeCode, hard_min: u16, rec_min: u16, rec_max: u16, hard_max: u16) -> SizeSpec {
+        SizeSpec {
+            code,
+            stems_hard_min: hard_min,
+            stems_recommended_min: rec_min,
+            stems_recommended_max: rec_max,
+            stems_hard_max: hard_max,
         }
     }
 
@@ -250,5 +352,96 @@ mod tests {
                 },
             ]
         );
+    }
+
+    // ---- check_stem_total ----
+
+    // 빨간 장미 n송이만 담은 입력
+    fn roses(shape: Shape, size: Option<Size>, n: u16) -> BouquetInput {
+        BouquetInput {
+            shape,
+            size,
+            items: vec![item("rose", "red", n)],
+            ..valid()
+        }
+    }
+
+    #[test]
+    fn counts_main_and_filler_but_not_greenery() {
+        // 장미 6 + 안개꽃 1 = 7송이 (유칼립투스 5는 세지 않는다). 잎까지 세면 12라 통과했을 것이다
+        let input = BouquetInput {
+            items: vec![
+                item("rose", "red", 6),
+                item("gypsophila", "white", 1),
+                item("eucalyptus", "sage_green", 5),
+            ],
+            ..valid()
+        };
+        assert_eq!(
+            check_stem_total(&input, &catalog()),
+            Err(StemTotalBelowMin { min: 8, got: 7 })
+        );
+    }
+
+    #[test]
+    fn checks_every_boundary_of_the_m_size() {
+        // M: 절대 8~30, 권장 11~20
+        use Warning::*;
+        let m = Some(Size::M);
+        let cases = [
+            (7, Err(StemTotalBelowMin { min: 8, got: 7 })),
+            (8, Ok(Some(StemTotalBelowRecommended { min: 11, got: 8 }))),
+            (10, Ok(Some(StemTotalBelowRecommended { min: 11, got: 10 }))),
+            (11, Ok(None)),
+            (20, Ok(None)),
+            (21, Ok(Some(StemTotalAboveRecommended { max: 20, got: 21 }))),
+            (30, Ok(Some(StemTotalAboveRecommended { max: 20, got: 30 }))),
+            (31, Err(StemTotalAboveMax { max: 30, got: 31 })),
+        ];
+        for (n, expected) in cases {
+            assert_eq!(
+                check_stem_total(&roses(Shape::Round, m, n), &catalog()),
+                expected,
+                "{n}송이"
+            );
+        }
+    }
+
+    #[test]
+    fn single_shape_uses_the_single_range() {
+        // SINGLE: 절대 1~3, 권장 1
+        use Warning::*;
+        let catalog = catalog();
+        assert_eq!(
+            check_stem_total(&roses(Shape::Single, None, 1), &catalog),
+            Ok(None)
+        );
+        assert_eq!(
+            check_stem_total(&roses(Shape::Single, None, 2), &catalog),
+            Ok(Some(StemTotalAboveRecommended { max: 1, got: 2 }))
+        );
+        assert_eq!(
+            check_stem_total(&roses(Shape::Single, None, 4), &catalog),
+            Err(StemTotalAboveMax { max: 3, got: 4 })
+        );
+    }
+
+    #[test]
+    fn single_shape_must_not_have_a_size() {
+        assert_eq!(
+            check_stem_total(&roses(Shape::Single, Some(Size::M), 1), &catalog()),
+            Err(SizeNotAllowedForSingle)
+        );
+    }
+
+    #[test]
+    fn other_shapes_need_a_size() {
+        for shape in [Shape::Round, Shape::OneSide, Shape::Natural] {
+            assert_eq!(
+                check_stem_total(&roses(shape, None, 15), &catalog()),
+                Err(SizeRequired),
+                "{shape:?}"
+            );
+        }
     }
 }

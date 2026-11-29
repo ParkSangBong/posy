@@ -29,8 +29,28 @@ pub struct FlowerSpec {
     pub colors: Vec<ColorSpec>,
 }
 
+/// 송이 수 범위를 찾는 열쇠. 한 송이 모양은 크기를 고르지 않아서 Single을 따로 둔다
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SizeCode {
+    Single,
+    S,
+    M,
+    L,
+}
+
+/// 크기별 송이 수 범위. 절대 범위 밖은 에러, 권장 범위 밖은 경고
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SizeSpec {
+    pub code: SizeCode,
+    pub stems_hard_min: u16,
+    pub stems_recommended_min: u16,
+    pub stems_recommended_max: u16,
+    pub stems_hard_max: u16,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Catalog {
     pub flowers: Vec<FlowerSpec>,
     pub wrappings: Vec<String>,
+    pub sizes: Vec<SizeSpec>,
 }
