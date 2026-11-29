@@ -211,6 +211,52 @@ fn shuffle<T>(items: &mut [T], rng: &mut Rng) {
     }
 }
 
+/// 필러 한 줄기 자리를 정할 때 뽑아 보는 후보 수 (시안과 같은 값)
+pub const FILLER_TRIES: usize = 18;
+/// 필러는 영역 가장자리를 살짝 넘어서도 놓는다 (꽃다발 윤곽이 부드러워진다)
+pub const FILLER_REACH: f64 = 1.02;
+
+/// 필러(안개꽃 등)를 주인공 꽃 사이 빈틈에 놓는다. 줄기마다 후보 FILLER_TRIES개 중
+/// 이미 놓인 꽃(주인공 + 먼저 놓은 필러)과 가장 멀리 떨어진 자리를 고른다.
+pub fn place_fillers(
+    stems: &[Stem],
+    region: &Region,
+    mains: &[PlacedFlower],
+    rng: &mut Rng,
+) -> Vec<PlacedFlower> {
+    let mut fillers: Vec<PlacedFlower> = Vec::with_capacity(stems.len());
+    for stem in stems {
+        let mut best = (0.0, 0.0);
+        let mut best_gap = f64::NEG_INFINITY;
+        for _ in 0..FILLER_TRIES {
+            let (x, y) = region.sample(rng);
+            let candidate = (x * FILLER_REACH, y * FILLER_REACH);
+            // chain: 두 목록을 이어서 하나처럼 돈다 (주인공 꽃 + 먼저 놓은 필러)
+            let gap = mains
+                .iter()
+                .chain(&fillers)
+                .map(|q| {
+                    (q.x_mm - candidate.0).hypot(q.y_mm - candidate.1) - q.diameter_mm / 2.0 * 0.7
+                })
+                .fold(f64::INFINITY, f64::min);
+            if gap > best_gap {
+                best_gap = gap;
+                best = candidate;
+            }
+        }
+        fillers.push(PlacedFlower {
+            flower: stem.flower.clone(),
+            color: stem.color.clone(),
+            role: stem.role,
+            x_mm: best.0,
+            y_mm: best.1,
+            diameter_mm: stem.head_size_mm * rng.range(1.0 - SIZE_JITTER, 1.0 + SIZE_JITTER),
+            rotation_deg: rng.range(-MAX_ROTATION_DEG, MAX_ROTATION_DEG),
+        });
+    }
+    fillers
+}
+
 /// 꽃송이를 놓을 수 있는 영역. 좌표는 mm, 원점은 꽃다발 윗면의 중심, y는 아래로 갈수록 커진다
 /// (이미지 좌표와 같은 방향이라 render가 그대로 옮길 수 있다).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -764,5 +810,102 @@ mod tests {
             mean(&top),
             mean(&bottom)
         );
+    }
+
+    // ---- place_fillers ----
+
+    fn filler_stem() -> Stem {
+        Stem {
+            flower: "gypsophila".into(),
+            color: "white".into(),
+            role: Role::Filler,
+            head_size_mm: 45.0,
+        }
+    }
+
+    // 장미 10송이를 놓은 뒤의 상태
+    fn ten_roses(seed: u64) -> (Region, Vec<PlacedFlower>) {
+        let region = region_for(Shape::Round, 10);
+        let mains = place_mains(
+            &vec![main_stem("red"); 10],
+            &region,
+            0.88,
+            &mut Rng::new(seed),
+        );
+        (region, mains)
+    }
+
+    // 점에서 가장 가까운 주인공 꽃 가장자리까지의 거리
+    fn gap_to_mains((x, y): (f64, f64), mains: &[PlacedFlower]) -> f64 {
+        mains
+            .iter()
+            .map(|m| (m.x_mm - x).hypot(m.y_mm - y) - m.diameter_mm / 2.0)
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    #[test]
+    fn places_every_filler_inside_the_slightly_wider_region() {
+        let (region, mains) = ten_roses(1);
+        let fillers = place_fillers(&vec![filler_stem(); 6], &region, &mains, &mut Rng::new(2));
+        assert_eq!(fillers.len(), 6);
+        for f in &fillers {
+            assert_eq!((f.flower.as_str(), f.role), ("gypsophila", Role::Filler));
+            assert!(
+                region.contains(f.x_mm / FILLER_REACH, f.y_mm / FILLER_REACH),
+                "{f:?}"
+            );
+            assert!(f.rotation_deg.abs() <= MAX_ROTATION_DEG);
+            let ratio = f.diameter_mm / 45.0;
+            assert!(
+                (1.0 - SIZE_JITTER..=1.0 + SIZE_JITTER).contains(&ratio),
+                "{ratio}"
+            );
+        }
+    }
+
+    #[test]
+    fn same_seed_gives_same_fillers() {
+        let (region, mains) = ten_roses(3);
+        let stems = vec![filler_stem(); 6];
+        assert_eq!(
+            place_fillers(&stems, &region, &mains, &mut Rng::new(7)),
+            place_fillers(&stems, &region, &mains, &mut Rng::new(7))
+        );
+    }
+
+    #[test]
+    fn fillers_land_in_gaps_further_from_roses_than_random_spots() {
+        // 필러 자리가 아무 데나 뽑은 자리보다 장미에서 평균적으로 더 멀어야 "빈틈을 채운다"
+        let mut filler_gap = 0.0;
+        let mut random_gap = 0.0;
+        let mut n = 0.0;
+        for seed in 0..20 {
+            let (region, mains) = ten_roses(seed);
+            let mut rng = Rng::new(seed + 100);
+            for f in place_fillers(&vec![filler_stem(); 6], &region, &mains, &mut rng) {
+                filler_gap += gap_to_mains((f.x_mm, f.y_mm), &mains);
+                let (x, y) = region.sample(&mut rng);
+                random_gap += gap_to_mains((x * FILLER_REACH, y * FILLER_REACH), &mains);
+                n += 1.0;
+            }
+        }
+        assert!(
+            filler_gap / n > random_gap / n,
+            "필러 {} / 무작위 {}",
+            filler_gap / n,
+            random_gap / n
+        );
+    }
+
+    #[test]
+    fn later_fillers_avoid_earlier_ones() {
+        // 주인공 꽃이 없으면 필러끼리 서로 떨어져야 한다 (한곳에 몰리지 않음)
+        let region = region_for(Shape::Round, 10);
+        let fillers = place_fillers(&vec![filler_stem(); 8], &region, &[], &mut Rng::new(5));
+        for (i, a) in fillers.iter().enumerate() {
+            for b in &fillers[i + 1..] {
+                assert!(distance(a, b) > 20.0, "{a:?} / {b:?}");
+            }
+        }
     }
 }
