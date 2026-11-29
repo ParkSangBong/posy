@@ -5,11 +5,19 @@
 use std::f64::consts::PI;
 
 use crate::catalog::{Catalog, Role};
-use crate::input::BouquetInput;
+use crate::input::{BouquetInput, Shape};
 
 /// 꽃송이 면적 합을 영역 면적으로 바꿀 때 나누는 값. 꽃이 원이라 빈틈이 생기므로 1보다 작다.
 /// 값이 작을수록 꽃다발이 크고 성기게, 클수록 작고 빽빽하게 보인다. 디버그 SVG를 보며 다듬는다
 pub const PACKING_DENSITY: f64 = 0.75;
+
+// 아래 비율은 t1/t2/t3 시안(AI가 송이 수를 지킨 밑그림)의 영역 크기에서 가져왔다
+/// 라운드 타원의 가로:세로 (시안 112:86). 앞에서 보면 돔이 옆으로 넓다
+pub const ROUND_ASPECT: f64 = 1.3;
+/// 내추럴 타원의 가로:세로 (시안 140:98)
+pub const NATURAL_ASPECT: f64 = 1.43;
+/// 내추럴은 같은 꽃이라도 라운드보다 성기게 놓는다 (시안 면적 비 약 1.4)
+pub const NATURAL_LOOSENESS: f64 = 1.4;
 
 /// 꽃송이(주인공 꽃 + 필러) 면적 합으로 꽃다발 윗면의 반지름(mm)을 정한다.
 /// 같은 면적의 원으로 계산하고, 모양(타원·삼각형)은 이 반지름을 바탕으로 만든다.
@@ -50,6 +58,29 @@ pub enum Region {
 }
 
 impl Region {
+    /// 꽃다발 모양과 반지름(`bouquet_radius`)으로 영역을 만든다.
+    /// 영역 넓이는 반지름 R인 원과 같다(내추럴만 NATURAL_LOOSENESS배). 모양만 바뀌고 꽃이 들어갈 자리는 같다.
+    pub fn for_shape(shape: Shape, radius: f64) -> Region {
+        match shape {
+            Shape::Round => ellipse(radius * radius, ROUND_ASPECT),
+            Shape::Natural => ellipse(radius * radius * NATURAL_LOOSENESS, NATURAL_ASPECT),
+            Shape::Single => Region::Ellipse {
+                rx: radius,
+                ry: radius,
+            },
+            Shape::OneSide => {
+                // 폭 = 높이 = h인 삼각형의 넓이 h²/2 = πR² → h = R·√(2π)
+                let h = radius * (2.0 * PI).sqrt();
+                // 무게중심은 꼭짓점에서 높이의 2/3 아래. 그 점을 원점에 둔다
+                Region::Triangle {
+                    a: (0.0, -h * 2.0 / 3.0),
+                    b: (-h / 2.0, h / 3.0),
+                    c: (h / 2.0, h / 3.0),
+                }
+            }
+        }
+    }
+
     /// 점 (x, y)가 영역 안(경계 포함)에 있는가
     pub fn contains(&self, x: f64, y: f64) -> bool {
         // match: enum의 경우마다 안의 데이터를 꺼내 다른 계산을 한다
@@ -67,6 +98,15 @@ impl Region {
                 !(has_negative && has_positive)
             }
         }
+    }
+}
+
+// 넓이 π·r2, 가로:세로 = aspect인 타원. rx·ry = r2이고 rx = aspect·ry
+fn ellipse(r2: f64, aspect: f64) -> Region {
+    let ry = (r2 / aspect).sqrt();
+    Region::Ellipse {
+        rx: ry * aspect,
+        ry,
     }
 }
 
@@ -120,9 +160,14 @@ mod tests {
         }
     }
 
-    // 실수 계산은 마지막 자리에서 오차가 날 수 있어서 아주 작은 차이는 같다고 본다
+    // 실수 계산은 마지막 자리에서 오차가 날 수 있어서 아주 작은 차이는 같다고 본다.
+    // 넓이(수만 mm²)처럼 큰 값도 있어서 값 크기에 비례한 오차(10억분의 1)를 허용한다
     fn assert_close(actual: f64, expected: f64) {
-        assert!((actual - expected).abs() < 1e-9, "{actual} != {expected}");
+        let tolerance = 1e-9 * expected.abs().max(1.0);
+        assert!(
+            (actual - expected).abs() <= tolerance,
+            "{actual} != {expected}"
+        );
     }
 
     #[test]
@@ -227,6 +272,74 @@ mod tests {
                 upright().contains(x, y),
                 "({x}, {y})"
             );
+        }
+    }
+
+    // ---- Region::for_shape ----
+
+    fn area(region: Region) -> f64 {
+        match region {
+            Region::Ellipse { rx, ry } => PI * rx * ry,
+            // 신발끈 공식: 꼭짓점 좌표로 삼각형 넓이
+            Region::Triangle { a, b, c } => {
+                ((b.0 - a.0) * (c.1 - a.1) - (c.0 - a.0) * (b.1 - a.1)).abs() / 2.0
+            }
+        }
+    }
+
+    const R: f64 = 120.0;
+
+    #[test]
+    fn round_is_a_wide_ellipse_with_the_circle_area() {
+        let region = Region::for_shape(Shape::Round, R);
+        let Region::Ellipse { rx, ry } = region else {
+            panic!("타원이어야 한다: {region:?}");
+        };
+        assert_close(rx / ry, ROUND_ASPECT);
+        assert_close(area(region), PI * R * R);
+    }
+
+    #[test]
+    fn natural_is_a_wider_and_looser_ellipse() {
+        let region = Region::for_shape(Shape::Natural, R);
+        let Region::Ellipse { rx, ry } = region else {
+            panic!("타원이어야 한다: {region:?}");
+        };
+        assert_close(rx / ry, NATURAL_ASPECT);
+        assert_close(area(region), PI * R * R * NATURAL_LOOSENESS);
+    }
+
+    #[test]
+    fn one_side_is_an_upright_triangle_centred_on_the_origin() {
+        let region = Region::for_shape(Shape::OneSide, R);
+        let Region::Triangle { a, b, c } = region else {
+            panic!("삼각형이어야 한다: {region:?}");
+        };
+        assert_close(area(region), PI * R * R);
+        // 꼭짓점 a가 맨 위(가장 작은 y), b·c는 같은 높이의 밑변
+        assert!(a.1 < b.1 && a.1 < c.1);
+        assert_close(b.1, c.1);
+        // 폭과 높이가 같다 (시안 220:222)
+        assert_close((c.0 - b.0).abs(), b.1 - a.1);
+        // 무게중심이 원점
+        assert_close((a.0 + b.0 + c.0) / 3.0, 0.0);
+        assert_close((a.1 + b.1 + c.1) / 3.0, 0.0);
+    }
+
+    #[test]
+    fn single_is_a_circle() {
+        assert_eq!(
+            Region::for_shape(Shape::Single, R),
+            Region::Ellipse { rx: R, ry: R }
+        );
+    }
+
+    #[test]
+    fn regions_grow_in_proportion_to_the_radius() {
+        for shape in [Shape::Round, Shape::OneSide, Shape::Natural, Shape::Single] {
+            let small = area(Region::for_shape(shape, R));
+            let big = area(Region::for_shape(shape, R * 2.0));
+            assert_close(big, small * 4.0);
         }
     }
 }
