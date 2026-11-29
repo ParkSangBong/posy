@@ -235,6 +235,31 @@ pub fn check_caution(input: &BouquetInput, catalog: &Catalog) -> Vec<Warning> {
     warnings
 }
 
+/// 검사 결과. errors가 비어 있어야 꽃다발을 만들 수 있다. warnings는 보여 주기만 한다
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Report {
+    pub errors: Vec<ValidationError>,
+    pub warnings: Vec<Warning>,
+}
+
+/// 모든 검사를 실행해 에러와 경고를 모은다. 에러가 있어도 경고는 함께 돌려준다
+/// (사용자가 고칠 때 한 번에 모두 볼 수 있게).
+pub fn validate(input: &BouquetInput, catalog: &Catalog, month: u8) -> Report {
+    let mut report = Report {
+        errors: check_known_items(input, catalog),
+        warnings: Vec::new(),
+    };
+    match check_stem_total(input, catalog) {
+        Err(error) => report.errors.push(error),
+        Ok(Some(warning)) => report.warnings.push(warning),
+        Ok(None) => {}
+    }
+    // extend: 다른 목록의 항목을 모두 뒤에 붙인다 (JS의 push(...items))
+    report.warnings.extend(check_season(input, catalog, month));
+    report.warnings.extend(check_caution(input, catalog));
+    report
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -707,5 +732,78 @@ mod tests {
     fn ignores_unknown_flowers_and_colors() {
         let input = with_items(vec![item("cactus", "green", 1), item("rose", "blue", 1)]);
         assert_eq!(check_caution(&input, &caution_catalog()), vec![]);
+    }
+
+    // ---- validate ----
+
+    // 경고를 모두 만들어 볼 수 있는 카탈로그: 주의 꽃말 꽃들 + 비수기용 튤립
+    fn full_catalog() -> Catalog {
+        let mut c = caution_catalog();
+        c.flowers.push(FlowerSpec {
+            available_months: vec![12, 1, 2, 3, 4],
+            ..flower("tulip", Role::Main, &["red"])
+        });
+        c
+    }
+
+    #[test]
+    fn valid_input_gives_an_empty_report() {
+        let input = with_items(vec![item("rose", "red", 15)]);
+        assert_eq!(validate(&input, &full_catalog(), 1), Report::default());
+    }
+
+    #[test]
+    fn collects_errors_from_every_check_in_order() {
+        // 포장지 없음(check_known_items) + 크기 없음(check_stem_total)
+        let input = BouquetInput {
+            size: None,
+            wrapping: "gold".into(),
+            ..with_items(vec![item("rose", "red", 15)])
+        };
+        let report = validate(&input, &full_catalog(), 1);
+        assert_eq!(
+            report.errors,
+            vec![
+                UnknownWrapping {
+                    wrapping: "gold".into()
+                },
+                SizeRequired,
+            ]
+        );
+    }
+
+    #[test]
+    fn collects_warnings_from_every_check_in_order() {
+        // 9송이(M 권장 11 미만) + 7월 튤립(비수기) + 노란 장미(한국 주의 꽃말)
+        let input = with_items(vec![item("tulip", "red", 4), item("rose", "yellow", 5)]);
+        let report = validate(&input, &full_catalog(), 7);
+        assert_eq!(report.errors, vec![]);
+        assert_eq!(
+            report.warnings,
+            vec![
+                Warning::StemTotalBelowRecommended { min: 11, got: 9 },
+                off_season("tulip"),
+                caution("rose", Some("yellow"), Culture::Kr),
+            ]
+        );
+    }
+
+    #[test]
+    fn keeps_warnings_even_when_there_are_errors() {
+        let input = BouquetInput {
+            wrapping: "gold".into(),
+            ..with_items(vec![item("rose", "yellow", 15)])
+        };
+        let report = validate(&input, &full_catalog(), 1);
+        assert_eq!(
+            report.errors,
+            vec![UnknownWrapping {
+                wrapping: "gold".into()
+            }]
+        );
+        assert_eq!(
+            report.warnings,
+            vec![caution("rose", Some("yellow"), Culture::Kr)]
+        );
     }
 }
