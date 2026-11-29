@@ -57,6 +57,10 @@ pub enum Warning {
         max: u16,
         got: u16,
     },
+    /// 지금 달에 구하기 어려운 꽃. 꽃집에 따라 없거나 비쌀 수 있다
+    OffSeason {
+        flower: String,
+    },
 }
 
 /// 카탈로그에 없는 꽃·색·포장지, 0송이, 중복 줄을 찾는다.
@@ -168,6 +172,26 @@ pub fn check_stem_total(
     Ok(None)
 }
 
+/// 지금 달(`month`, 1~12)에 구하기 어려운 꽃을 경고한다.
+/// 같은 꽃을 여러 색으로 골라도 꽃 하나에 경고 하나만 낸다.
+pub fn check_season(input: &BouquetInput, catalog: &Catalog, month: u8) -> Vec<Warning> {
+    let mut warned = HashSet::new();
+    let mut warnings = Vec::new();
+    for item in &input.items {
+        // 없는 꽃은 check_known_items가 에러로 알리므로 건너뛴다
+        let Some(flower) = catalog.flowers.iter().find(|f| f.slug == item.flower) else {
+            continue;
+        };
+        // 달 목록에 들어 있는지만 보면 되므로 11~2월처럼 해를 넘는 시즌도 따로 처리할 필요가 없다
+        if !flower.available_months.contains(&month) && warned.insert(&flower.slug) {
+            warnings.push(Warning::OffSeason {
+                flower: flower.slug.clone(),
+            });
+        }
+    }
+    warnings
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,6 +220,16 @@ mod tests {
                 flower("rose", Role::Main, &["red", "light_pink"]),
                 flower("gypsophila", Role::Filler, &["white"]),
                 flower("eucalyptus", Role::Greenery, &["sage_green"]),
+                // 해를 넘는 시즌 (12월~4월)
+                FlowerSpec {
+                    available_months: vec![12, 1, 2, 3, 4],
+                    ..flower("tulip", Role::Main, &["red", "yellow"])
+                },
+                // 여름 (6월~9월)
+                FlowerSpec {
+                    available_months: vec![6, 7, 8, 9],
+                    ..flower("sunflower", Role::Main, &["yellow"])
+                },
             ],
             wrappings: vec!["kraft".into()],
             sizes: vec![
@@ -443,5 +477,84 @@ mod tests {
                 "{shape:?}"
             );
         }
+    }
+
+    // ---- check_season ----
+
+    fn with_items(items: Vec<ItemInput>) -> BouquetInput {
+        BouquetInput { items, ..valid() }
+    }
+
+    fn off_season(flower: &str) -> Warning {
+        Warning::OffSeason {
+            flower: flower.into(),
+        }
+    }
+
+    #[test]
+    fn in_season_flower_has_no_warning() {
+        let input = with_items(vec![item("tulip", "red", 5)]);
+        assert_eq!(check_season(&input, &catalog(), 2), vec![]);
+    }
+
+    #[test]
+    fn checks_both_edges_of_a_season_that_wraps_the_year() {
+        // 튤립 12월~4월: 12월과 4월은 시즌, 11월과 5월은 비수기
+        let input = with_items(vec![item("tulip", "red", 5)]);
+        for (month, expected) in [
+            (11, vec![off_season("tulip")]),
+            (12, vec![]),
+            (4, vec![]),
+            (5, vec![off_season("tulip")]),
+        ] {
+            assert_eq!(
+                check_season(&input, &catalog(), month),
+                expected,
+                "{month}월"
+            );
+        }
+    }
+
+    #[test]
+    fn all_year_flower_never_warns() {
+        let input = with_items(vec![item("rose", "red", 5)]);
+        for month in 1..=12 {
+            assert_eq!(check_season(&input, &catalog(), month), vec![], "{month}월");
+        }
+    }
+
+    #[test]
+    fn warns_once_per_flower_even_with_several_colors() {
+        let input = with_items(vec![item("tulip", "red", 3), item("tulip", "yellow", 3)]);
+        assert_eq!(
+            check_season(&input, &catalog(), 7),
+            vec![off_season("tulip")]
+        );
+    }
+
+    #[test]
+    fn warns_for_each_off_season_flower_in_input_order() {
+        // 1월: 해바라기는 비수기, 튤립은 시즌, 장미는 연중
+        let input = with_items(vec![
+            item("sunflower", "yellow", 3),
+            item("tulip", "red", 3),
+            item("rose", "red", 3),
+        ]);
+        assert_eq!(
+            check_season(&input, &catalog(), 1),
+            vec![off_season("sunflower")]
+        );
+        // 8월: 튤립만 비수기
+        assert_eq!(
+            check_season(&input, &catalog(), 8),
+            vec![off_season("tulip")]
+        );
+    }
+
+    #[test]
+    fn ignores_unknown_flowers() {
+        // 없는 꽃은 check_known_items가 에러로 알린다. 여기서는 건너뛴다
+        let input = with_items(vec![item("cactus", "green", 1)]);
+        assert_eq!(check_season(&input, &catalog(), 1), vec![]);
     }
 }
