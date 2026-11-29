@@ -297,6 +297,43 @@ pub fn place_greenery(stems: &[Stem], region: &Region, rng: &mut Rng) -> Vec<Pla
     leaves
 }
 
+/// 라운드·원사이드·한 송이는 주인공 꽃을 영역의 0.88배 안쪽에 둔다(가장자리는 필러·잎 몫).
+/// 내추럴은 성기게 퍼지도록 영역 끝까지 쓴다 (시안과 같은 값)
+pub const MAIN_INNER: f64 = 0.88;
+
+/// 후보 장면 하나를 만든다: 송이를 펼치고, 모양 영역을 정하고, 주인공 꽃 → 필러 → 잎 순서로
+/// 자리를 정한 뒤 그리는 순서(잎 → 필러 → 주인공, 주인공은 위쪽 먼저)로 늘어놓는다.
+/// 앞에서 보면 아래쪽 꽃이 보는 사람에게 더 가까워서 위쪽 꽃을 살짝 가린다.
+pub fn place_candidate(input: &BouquetInput, catalog: &Catalog, rng: &mut Rng) -> Scene {
+    let stems = expand_stems(input, catalog);
+    let region = Region::for_shape(input.shape, bouquet_radius(input, catalog));
+    let inner = if input.shape == Shape::Natural {
+        1.0
+    } else {
+        MAIN_INNER
+    };
+
+    // 역할별로 나눈다. cloned(): 빌린 Stem을 복제해 새 목록이 소유하게 한다
+    let of_role =
+        |role: Role| -> Vec<Stem> { stems.iter().filter(|s| s.role == role).cloned().collect() };
+    let mut mains = place_mains(&of_role(Role::Main), &region, inner, rng);
+    let fillers = place_fillers(&of_role(Role::Filler), &region, &mains, rng);
+    let greenery = place_greenery(&of_role(Role::Greenery), &region, rng);
+
+    // 주인공 꽃은 위쪽(y가 작은 쪽)부터 그린다. total_cmp: NaN까지 포함해 실수의 순서를 정한다
+    mains.sort_by(|a, b| a.y_mm.total_cmp(&b.y_mm));
+
+    let mut flowers = greenery;
+    flowers.extend(fillers);
+    flowers.extend(mains);
+    Scene {
+        shape: input.shape,
+        region,
+        wrapping: input.wrapping.clone(),
+        flowers,
+    }
+}
+
 /// 꽃송이를 놓을 수 있는 영역. 좌표는 mm, 원점은 꽃다발 윗면의 중심, y는 아래로 갈수록 커진다
 /// (이미지 좌표와 같은 방향이라 render가 그대로 옮길 수 있다).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1056,5 +1093,101 @@ mod tests {
             place_greenery(&stems, &region, &mut Rng::new(6)),
             place_greenery(&stems, &region, &mut Rng::new(6))
         );
+    }
+
+    // ---- place_candidate ----
+
+    // t1 시안과 같은 구성: 장미 3색 10송이 + 안개꽃 6 + 유칼립투스 5
+    fn t1(shape: Shape) -> BouquetInput {
+        let item = |flower: &str, color: &str, stems| ItemInput {
+            flower: flower.into(),
+            color: color.into(),
+            stems,
+        };
+        BouquetInput {
+            shape,
+            size: Some(Size::M),
+            wrapping: "kraft".into(),
+            items: vec![
+                item("rose", "light_pink", 4),
+                item("rose", "hot_pink", 3),
+                item("rose", "cream", 3),
+                item("gypsophila", "white", 6),
+                item("eucalyptus", "sage_green", 5),
+            ],
+        }
+    }
+
+    fn count(scene: &Scene, flower: &str, color: &str) -> usize {
+        scene
+            .flowers
+            .iter()
+            .filter(|f| f.flower == flower && f.color == color)
+            .count()
+    }
+
+    #[test]
+    fn keeps_every_stem_of_every_flower_and_color() {
+        // AI 단계의 핵심 규칙: 장면의 꽃 수 = 입력 송이 수 (꽃·색별로)
+        for shape in [Shape::Round, Shape::OneSide, Shape::Natural] {
+            let scene = place_candidate(&t1(shape), &catalog(), &mut Rng::new(1));
+            assert_eq!(scene.flowers.len(), 21, "{shape:?}");
+            assert_eq!(count(&scene, "rose", "light_pink"), 4);
+            assert_eq!(count(&scene, "rose", "hot_pink"), 3);
+            assert_eq!(count(&scene, "rose", "cream"), 3);
+            assert_eq!(count(&scene, "gypsophila", "white"), 6);
+            assert_eq!(count(&scene, "eucalyptus", "sage_green"), 5);
+        }
+    }
+
+    #[test]
+    fn copies_shape_wrapping_and_builds_the_matching_region() {
+        let input = t1(Shape::OneSide);
+        let scene = place_candidate(&input, &catalog(), &mut Rng::new(2));
+        assert_eq!(scene.shape, Shape::OneSide);
+        assert_eq!(scene.wrapping, "kraft");
+        assert_eq!(
+            scene.region,
+            Region::for_shape(Shape::OneSide, bouquet_radius(&input, &catalog()))
+        );
+    }
+
+    #[test]
+    fn orders_flowers_leaves_then_fillers_then_mains_from_top_to_bottom() {
+        for seed in 0..10 {
+            let scene = place_candidate(&t1(Shape::Round), &catalog(), &mut Rng::new(seed));
+            let roles: Vec<Role> = scene.flowers.iter().map(|f| f.role).collect();
+            // 역할 순서가 잎(5) → 필러(6) → 주인공(10)
+            let mut expected = vec![Role::Greenery; 5];
+            expected.extend(vec![Role::Filler; 6]);
+            expected.extend(vec![Role::Main; 10]);
+            assert_eq!(roles, expected);
+            // 주인공 꽃은 위쪽(y가 작은 쪽)부터
+            let ys: Vec<f64> = scene.flowers[11..].iter().map(|f| f.y_mm).collect();
+            // windows(2): 이웃한 두 개씩 묶어 본다
+            assert!(ys.windows(2).all(|w| w[0] <= w[1]), "seed {seed}: {ys:?}");
+        }
+    }
+
+    #[test]
+    fn single_rose_with_leaves_works() {
+        let input = BouquetInput {
+            shape: Shape::Single,
+            size: None,
+            ..input(&[("rose", 1), ("eucalyptus", 3)])
+        };
+        let scene = place_candidate(&input, &catalog(), &mut Rng::new(3));
+        assert_eq!(scene.flowers.len(), 4);
+        assert_eq!(scene.flowers[3].role, Role::Main);
+    }
+
+    #[test]
+    fn same_seed_same_scene_and_different_seed_different_scene() {
+        let input = t1(Shape::Natural);
+        let a = place_candidate(&input, &catalog(), &mut Rng::new(7));
+        let b = place_candidate(&input, &catalog(), &mut Rng::new(7));
+        let c = place_candidate(&input, &catalog(), &mut Rng::new(8));
+        assert_eq!(a, b);
+        assert_ne!(a, c);
     }
 }
