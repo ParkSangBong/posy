@@ -34,10 +34,10 @@ enum Fit {
 
 /// 꽃 종류별 그리기 규칙. 시험 렌더(Phase 4-2)에서 눈으로 맞춘 값이다
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Look {
+pub(crate) struct Look {
     fit: Fit,
     /// 맞출 변의 길이 = 지름 × size_k. 재료에는 꽃 둘레에 여백과 꽃잎 끝이 있어서 1보다 크다
-    size_k: f64,
+    pub(crate) size_k: f64,
     anchor: (f64, f64),
     keep: f64,
     /// 장면 회전에 곱하는 값
@@ -49,7 +49,7 @@ const SIDE_VIEW: &[&str] = &["tulip", "calla"];
 /// 긴 꽃대 재료. 지름은 꽃대 폭이라 폭을 맞추고, 꽃대는 자르지 않는다
 const SPIKES: &[&str] = &["stock", "delphinium"];
 
-fn look(flower: &str, role: Role) -> Look {
+pub(crate) fn look(flower: &str, role: Role) -> Look {
     // 꽃 재료는 이미 조금씩 비스듬해서 장면 회전의 절반만 준다. 잎은 그대로 돈다
     let flower_look = |fit, size_k, anchor, keep| Look {
         fit,
