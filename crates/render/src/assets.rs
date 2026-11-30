@@ -29,6 +29,8 @@ pub enum RenderError {
     MissingAsset { flower: String, color: String },
     #[error("{hex}는 #RRGGBB 형식의 색이 아니다")]
     BadColor { hex: String },
+    #[error("SVG를 그릴 수 없다: {reason}")]
+    Svg { reason: String },
 }
 
 /// 꽃·색별 재료 이미지들 (번호 순)
