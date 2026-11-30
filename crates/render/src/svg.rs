@@ -1,10 +1,14 @@
-//! 밑그림 SVG 만들기. 꽃 한 송이를 어떤 크기·위치로 그릴지 계산하고 SVG 조각으로 쓴다.
+//! 밑그림 SVG 만들기. 꽃 한 송이를 어떤 크기·위치로 그릴지 계산하고 SVG 조각으로 쓴 뒤,
+//! 포장지와 함께 장면 하나의 SVG 전체로 묶는다.
 
 use bouquet_core::catalog::Role;
-use bouquet_core::layout::PlacedFlower;
+use bouquet_core::layout::{PlacedFlower, Scene};
 
-use crate::assets::AssetImage;
-use crate::frame::Frame;
+use std::collections::BTreeMap;
+
+use crate::assets::{AssetImage, AssetLibrary, RenderError};
+use crate::frame::{CANVAS_HEIGHT, CANVAS_WIDTH, Frame};
+use crate::wrap::{paper_shape, wrap_svg};
 
 /// 송이 하나를 그릴 픽셀 값
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -115,6 +119,44 @@ pub fn flower_svg(b: &FlowerBox, png: &[u8], id: usize) -> String {
     format!(
         r#"<g transform="translate({x:.1} {y:.1}) rotate({rot:.1})"><clipPath id="clip{id}"><rect x="{ix:.1}" y="{iy:.1}" width="{w:.1}" height="{kept:.1}"/></clipPath><image clip-path="url(#clip{id})" x="{ix:.1}" y="{iy:.1}" width="{w:.1}" height="{h:.1}" xlink:href="data:image/png;base64,{data}"/></g>"#
     )
+}
+
+/// 장면 하나의 밑그림 SVG 전체
+/// 순서: 배경 → 뒤 포장지·줄기 → 꽃(장면 목록 순서, 뒤에서 앞으로) → 앞 포장지·리본.
+/// `hex`는 포장지 색 "#RRGGBB"
+pub fn scene_svg(scene: &Scene, library: &AssetLibrary, hex: &str) -> Result<String, RenderError> {
+    let frame = Frame::fit(scene);
+    let paper = paper_shape(scene, &frame);
+    let flower_count = scene
+        .flowers
+        .iter()
+        .filter(|p| p.role != Role::Greenery)
+        .count();
+    let wrap = wrap_svg(&paper, &frame, hex, flower_count)?;
+
+    let (w, h) = (CANVAS_WIDTH, CANVAS_HEIGHT);
+    let mut svg = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><defs><filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#3A2A20" flood-opacity="0.22"/></filter></defs><rect width="100%" height="100%" fill="#F3F0EB"/>"##
+    );
+    svg += &wrap.behind;
+
+    // 같은 꽃·색이 몇 번째 나왔는지 세서 재료를 번갈아 쓴다
+    let mut seen: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+    for (id, p) in scene.flowers.iter().enumerate() {
+        let occurrence = seen.entry((&p.flower, &p.color)).or_default();
+        let image = library.pick(&p.flower, &p.color, *occurrence)?;
+        // *occurrence: 빌린 값(&mut usize)이 가리키는 숫자 자체를 바꾼다
+        *occurrence += 1;
+        let b = place_flower(p, image, &frame);
+        svg += &format!(
+            r#"<g filter="url(#shadow)">{}</g>"#,
+            flower_svg(&b, &image.png, id)
+        );
+    }
+
+    svg += &wrap.front;
+    svg += "</svg>\n";
+    Ok(svg)
 }
 
 #[cfg(test)]
@@ -329,5 +371,142 @@ mod tests {
             .decode(&svg[start..end])
             .unwrap();
         assert_eq!(decoded, png);
+    }
+
+    // ---- scene_svg ----
+
+    // 꽃·색·번호마다 다른 가짜 PNG 바이트. SVG에서 base64 글자로 찾는다
+    fn fake_png(tag: u8, variant: u8) -> AssetImage {
+        AssetImage {
+            png: vec![tag, variant, 0xAB, 0xCD],
+            width: 100,
+            height: 100,
+        }
+    }
+
+    fn encoded(image: &AssetImage) -> String {
+        base64::engine::general_purpose::STANDARD.encode(&image.png)
+    }
+
+    fn library() -> AssetLibrary {
+        AssetLibrary::from_images(vec![
+            ("rose", "red", vec![fake_png(1, 1), fake_png(1, 2)]),
+            ("gypsophila", "white", vec![fake_png(2, 1)]),
+            ("eucalyptus", "green", vec![fake_png(3, 1)]),
+        ])
+    }
+
+    fn at(flower: &str, color: &str, role: Role, x_mm: f64, y_mm: f64) -> PlacedFlower {
+        PlacedFlower {
+            flower: flower.into(),
+            color: color.into(),
+            role,
+            x_mm,
+            y_mm,
+            diameter_mm: 60.0,
+            rotation_deg: 10.0,
+        }
+    }
+
+    // 잎 → 필러 → 장미 2송이 (장면 목록 순서 = 그리는 순서)
+    fn sample_scene() -> Scene {
+        use bouquet_core::input::Shape;
+        use bouquet_core::layout::Region;
+        Scene {
+            shape: Shape::Round,
+            region: Region::Ellipse { rx: 80.0, ry: 80.0 },
+            wrapping: "kraft".into(),
+            flowers: vec![
+                at("eucalyptus", "green", Role::Greenery, -40.0, 0.0),
+                at("gypsophila", "white", Role::Filler, 30.0, -30.0),
+                at("rose", "red", Role::Main, -20.0, 10.0),
+                at("rose", "red", Role::Main, 25.0, 20.0),
+            ],
+        }
+    }
+
+    #[test]
+    fn draws_back_paper_then_flowers_in_scene_order_then_front_paper() {
+        let svg = scene_svg(&sample_scene(), &library(), "#C8A27A").unwrap();
+        let positions: Vec<usize> = [
+            r#"fill="url(#back)""#.to_string(),
+            encoded(&fake_png(3, 1)),
+            encoded(&fake_png(2, 1)),
+            encoded(&fake_png(1, 1)),
+            encoded(&fake_png(1, 2)),
+            r#"fill="url(#front)""#.to_string(),
+        ]
+        .iter()
+        .map(|needle| {
+            svg.find(needle.as_str())
+                .unwrap_or_else(|| panic!("{needle} 없음"))
+        })
+        .collect();
+        assert!(positions.windows(2).all(|w| w[0] < w[1]), "{positions:?}");
+    }
+
+    #[test]
+    fn one_image_per_flower() {
+        let svg = scene_svg(&sample_scene(), &library(), "#C8A27A").unwrap();
+        assert_eq!(svg.matches("<image ").count(), 4);
+    }
+
+    #[test]
+    fn same_kind_flowers_take_variants_in_turn() {
+        // 빨간 장미 3송이 → 재료 1, 2, 1번
+        let mut scene = sample_scene();
+        scene.flowers.push(at("rose", "red", Role::Main, 0.0, 30.0));
+        let svg = scene_svg(&scene, &library(), "#C8A27A").unwrap();
+        assert_eq!(svg.matches(encoded(&fake_png(1, 1)).as_str()).count(), 2);
+        assert_eq!(svg.matches(encoded(&fake_png(1, 2)).as_str()).count(), 1);
+    }
+
+    #[test]
+    fn every_flower_gets_its_own_clip_id() {
+        let svg = scene_svg(&sample_scene(), &library(), "#C8A27A").unwrap();
+        for id in 0..4 {
+            assert_eq!(
+                svg.matches(&format!(r#"<clipPath id="clip{id}">"#)).count(),
+                1,
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn is_a_canvas_sized_svg_with_one_shadow_for_everything() {
+        let svg = scene_svg(&sample_scene(), &library(), "#C8A27A").unwrap();
+        assert!(svg.starts_with("<svg "), "{svg}");
+        assert!(svg.contains(r#"width="800" height="1000" viewBox="0 0 800 1000""#));
+        assert_eq!(svg.matches(r#"<filter id="shadow""#).count(), 1);
+        // 꽃 4송이 + 앞 포장지 + 리본이 그림자를 쓴다
+        assert_eq!(svg.matches(r#"filter="url(#shadow)""#).count(), 6);
+        assert!(svg.trim_end().ends_with("</svg>"));
+    }
+
+    #[test]
+    fn missing_asset_is_an_error() {
+        let mut scene = sample_scene();
+        scene
+            .flowers
+            .push(at("tulip", "yellow", Role::Main, 0.0, 0.0));
+        let err = scene_svg(&scene, &library(), "#C8A27A").unwrap_err();
+        assert!(
+            matches!(&err, RenderError::MissingAsset { flower, color } if flower == "tulip" && color == "yellow"),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn bad_wrapping_color_is_an_error() {
+        let err = scene_svg(&sample_scene(), &library(), "kraft").unwrap_err();
+        assert!(matches!(err, RenderError::BadColor { .. }), "{err:?}");
+    }
+
+    #[test]
+    fn same_scene_gives_the_same_svg() {
+        let a = scene_svg(&sample_scene(), &library(), "#C8A27A").unwrap();
+        let b = scene_svg(&sample_scene(), &library(), "#C8A27A").unwrap();
+        assert_eq!(a, b);
     }
 }

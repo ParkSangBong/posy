@@ -113,6 +113,18 @@ impl AssetLibrary {
     }
 }
 
+/// 테스트용: 파일 없이 메모리의 이미지로 만든다 (다른 모듈 테스트에서 쓴다)
+#[cfg(test)]
+impl AssetLibrary {
+    pub(crate) fn from_images(kinds: Vec<(&str, &str, Vec<AssetImage>)>) -> AssetLibrary {
+        let by_kind = kinds
+            .into_iter()
+            .map(|(flower, color, images)| ((flower.to_string(), color.to_string()), images))
+            .collect();
+        AssetLibrary { by_kind }
+    }
+}
+
 // 파일 읽기 에러에 어느 파일인지 담는다. `.map_err(io_error(&path))`처럼 쓴다
 fn io_error(path: &Path) -> impl FnOnce(std::io::Error) -> RenderError {
     let file = path.display().to_string();
