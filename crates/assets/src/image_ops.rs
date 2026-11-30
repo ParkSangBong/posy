@@ -47,6 +47,95 @@ pub fn trim_to_alpha(image: &RgbaImage, max_side: u32) -> Option<RgbaImage> {
     ))
 }
 
+/// 사람 눈의 색 차이에 가까운 Lab 색공간의 색. l = 밝기(0~100), a = 초록↔빨강, b = 파랑↔노랑
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lab {
+    pub l: f64,
+    pub a: f64,
+    pub b: f64,
+}
+
+/// 대표 색을 잴 때 이보다 불투명한 픽셀만 쓴다 (가장자리의 반투명 픽셀은 배경색이 섞여 있다)
+pub const OPAQUE_THRESHOLD: u8 = 200;
+
+/// "#F4C2CF" → (244, 194, 207). 형식이 틀리면 None
+pub fn parse_hex(hex: &str) -> Option<[u8; 3]> {
+    let digits = hex.strip_prefix('#')?;
+    if digits.len() != 6 || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    // 두 글자씩 16진수로 읽는다
+    let channel = |i: usize| u8::from_str_radix(&digits[i..i + 2], 16).ok();
+    Some([channel(0)?, channel(2)?, channel(4)?])
+}
+
+/// sRGB(0~255) → Lab (D65 백색 기준)
+pub fn srgb_to_lab(rgb: [u8; 3]) -> Lab {
+    // 1) 화면 값(감마 적용)을 빛의 세기(선형)로
+    let linear = |c: u8| {
+        let c = f64::from(c) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let (r, g, b) = (linear(rgb[0]), linear(rgb[1]), linear(rgb[2]));
+    // 2) 선형 RGB → XYZ (sRGB 표준 행렬), D65 백색으로 나눈다
+    let x = (0.412_456_4 * r + 0.357_576_1 * g + 0.180_437_5 * b) / 0.950_47;
+    let y = 0.212_672_9 * r + 0.715_152_2 * g + 0.072_175_0 * b;
+    let z = (0.019_333_9 * r + 0.119_192_0 * g + 0.950_304_1 * b) / 1.088_83;
+    // 3) XYZ → Lab
+    let f = |t: f64| {
+        if t > 0.008_856 {
+            t.cbrt()
+        } else {
+            7.787 * t + 16.0 / 116.0
+        }
+    };
+    let (fx, fy, fz) = (f(x), f(y), f(z));
+    Lab {
+        l: 116.0 * fy - 16.0,
+        a: 500.0 * (fx - fy),
+        b: 200.0 * (fy - fz),
+    }
+}
+
+/// 두 색의 차이 ΔE (CIE76: Lab 공간의 거리). 약 2 이하는 사람이 거의 구분하지 못한다
+pub fn color_distance(x: Lab, y: Lab) -> f64 {
+    ((x.l - y.l).powi(2) + (x.a - y.a).powi(2) + (x.b - y.b).powi(2)).sqrt()
+}
+
+/// 재료의 대표 색: 불투명한 픽셀들의 Lab 값을 성분별 중앙값으로 고른다.
+/// 평균 대신 중앙값이라 안개꽃의 가는 초록 줄기처럼 적은 부분에 끌려가지 않는다.
+/// 불투명한 픽셀이 없으면 None
+pub fn dominant_color(image: &RgbaImage) -> Option<Lab> {
+    let colors: Vec<Lab> = image
+        .pixels()
+        .filter(|p| p[3] > OPAQUE_THRESHOLD)
+        .map(|p| srgb_to_lab([p[0], p[1], p[2]]))
+        .collect();
+    if colors.is_empty() {
+        return None;
+    }
+    Some(Lab {
+        l: median(colors.iter().map(|c| c.l).collect()),
+        a: median(colors.iter().map(|c| c.a).collect()),
+        b: median(colors.iter().map(|c| c.b).collect()),
+    })
+}
+
+// 중앙값. 개수가 짝수면 가운데 두 값의 평균
+fn median(mut values: Vec<f64>) -> f64 {
+    values.sort_by(f64::total_cmp);
+    let mid = values.len() / 2;
+    if values.len().is_multiple_of(2) {
+        (values[mid - 1] + values[mid]) / 2.0
+    } else {
+        values[mid]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,5 +209,76 @@ mod tests {
     fn fully_transparent_image_has_nothing_to_keep() {
         let image = RgbaImage::from_pixel(64, 64, CLEAR);
         assert_eq!(trim_to_alpha(&image, MAX_SIDE), None);
+    }
+
+    // ---- 색 검사 ----
+
+    fn assert_lab(actual: Lab, (l, a, b): (f64, f64, f64)) {
+        let close = |x: f64, y: f64| (x - y).abs() < 0.05;
+        assert!(
+            close(actual.l, l) && close(actual.a, a) && close(actual.b, b),
+            "{actual:?} != ({l}, {a}, {b})"
+        );
+    }
+
+    #[test]
+    fn parses_hex_colors() {
+        assert_eq!(parse_hex("#F4C2CF"), Some([244, 194, 207]));
+        assert_eq!(parse_hex("#000000"), Some([0, 0, 0]));
+        for bad in ["F4C2CF", "#F4C2C", "#F4C2CF0", "#GGGGGG", ""] {
+            assert_eq!(parse_hex(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn converts_reference_colors_to_lab() {
+        // 널리 쓰이는 참조값 (D65)
+        assert_lab(srgb_to_lab([255, 255, 255]), (100.0, 0.0, 0.0));
+        assert_lab(srgb_to_lab([0, 0, 0]), (0.0, 0.0, 0.0));
+        assert_lab(srgb_to_lab([255, 0, 0]), (53.24, 80.09, 67.20));
+        assert_lab(srgb_to_lab([0, 0, 255]), (32.30, 79.19, -107.86));
+    }
+
+    #[test]
+    fn distance_is_zero_for_the_same_color_and_100_between_black_and_white() {
+        let pink = srgb_to_lab([244, 194, 207]);
+        assert!(color_distance(pink, pink).abs() < 1e-9);
+        let d = color_distance(srgb_to_lab([0, 0, 0]), srgb_to_lab([255, 255, 255]));
+        assert!((d - 100.0).abs() < 0.05, "{d}");
+    }
+
+    #[test]
+    fn dominant_color_follows_the_majority_not_thin_stems() {
+        // 분홍 꽃 90% + 초록 줄기 10%
+        let pink = Rgba([244, 194, 207, 255]);
+        let green = Rgba([60, 120, 50, 255]);
+        let image = RgbaImage::from_fn(10, 10, |x, _| if x == 0 { green } else { pink });
+        let d = color_distance(
+            dominant_color(&image).unwrap(),
+            srgb_to_lab([244, 194, 207]),
+        );
+        assert!(d < 1.0, "ΔE {d}");
+    }
+
+    #[test]
+    fn dominant_color_ignores_half_transparent_edges() {
+        // 가장자리(반투명)는 검정, 안쪽(불투명)은 분홍
+        let image = RgbaImage::from_fn(10, 10, |x, y| {
+            if x == 0 || y == 0 || x == 9 || y == 9 {
+                Rgba([0, 0, 0, OPAQUE_THRESHOLD])
+            } else {
+                Rgba([244, 194, 207, 255])
+            }
+        });
+        let d = color_distance(
+            dominant_color(&image).unwrap(),
+            srgb_to_lab([244, 194, 207]),
+        );
+        assert!(d < 1.0, "ΔE {d}");
+    }
+
+    #[test]
+    fn no_dominant_color_without_opaque_pixels() {
+        assert_eq!(dominant_color(&RgbaImage::from_pixel(8, 8, CLEAR)), None);
     }
 }
