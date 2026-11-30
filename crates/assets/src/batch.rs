@@ -34,6 +34,19 @@ pub fn load_specs(seed_dir: &Path) -> Result<Vec<AssetSpec>, SeedError> {
         .collect())
 }
 
+/// 재료(꽃, 색, 번호)마다 고정된 seed. 언제 다시 만들어도 같은 seed로 시작해서 같은 재료가 나온다.
+/// std의 해시는 Rust 버전마다 결과가 바뀔 수 있어서, 알고리즘이 고정된 FNV-1a(64비트)를 쓴다.
+/// slug에는 '/'가 들어갈 수 없어서(DB CHECK) "꽃/색/번호"를 이어 붙여도 겹치지 않는다.
+pub fn asset_seed(flower: &str, color: &str, variant: u32) -> u64 {
+    // FNV-1a: 바이트마다 XOR한 뒤 정해진 소수를 곱한다 (넘치면 앞자리를 버린다)
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in format!("{flower}/{color}/{variant}").bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
 // 시드 CSV에서 필요한 열만 읽는다 (나머지 열은 read_csv가 무시한다)
 #[derive(Deserialize)]
 struct FlowerRow {
@@ -134,5 +147,30 @@ mod tests {
     #[test]
     fn missing_seed_folder_is_an_error() {
         assert!(load_specs(&db_dir("tests/fixtures/no_such_dir")).is_err());
+    }
+
+    // ---- asset_seed ----
+
+    #[test]
+    fn matches_the_fnv1a_reference_value() {
+        // "rose/light_pink/1"의 FNV-1a 64비트 값 (별도 Python 구현으로 계산).
+        // 이 값이 바뀌면 같은 재료를 다시 만들 수 없게 되므로 고정해 둔다
+        assert_eq!(asset_seed("rose", "light_pink", 1), 0x42d6_bc11_5154_a9da);
+    }
+
+    #[test]
+    fn same_asset_always_gets_the_same_seed() {
+        assert_eq!(
+            asset_seed("tulip", "yellow", 2),
+            asset_seed("tulip", "yellow", 2)
+        );
+    }
+
+    #[test]
+    fn flower_color_and_variant_each_change_the_seed() {
+        let base = asset_seed("rose", "red", 1);
+        assert_ne!(base, asset_seed("rose", "red", 2));
+        assert_ne!(base, asset_seed("rose", "white", 1));
+        assert_ne!(base, asset_seed("tulip", "red", 1));
     }
 }
