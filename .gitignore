@@ -13,3 +13,7 @@ coverage/
 
 # OS·에디터
 .DS_Store
+
+# 꽃 재료 이미지 (데스크톱 오픈 모델로 생성, 용량이 커서 git에 넣지 않는다). 목록 파일만 커밋한다
+/assets/*
+!/assets/manifest.json
