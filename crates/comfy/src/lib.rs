@@ -51,10 +51,31 @@ impl Client {
     }
 }
 
+impl Client {
+    /// 워크플로(ComfyUI API 형식 JSON)를 작업 줄에 넣고 작업 id(prompt_id)를 돌려준다.
+    /// 워크플로가 잘못됐으면 ComfyUI가 400과 이유(node_errors)를 답한다.
+    pub async fn queue_prompt(&self, workflow: &serde_json::Value) -> Result<String, ComfyError> {
+        let response = self
+            .http
+            .post(format!("{}/prompt", self.base_url))
+            .json(&serde_json::json!({ "prompt": workflow }))
+            .send()
+            .await?;
+        let queued: Queued = check_status(response).await?.json().await?;
+        Ok(queued.prompt_id)
+    }
+}
+
 // /upload/image 응답 중 필요한 부분만 읽는다 (subfolder, type 등은 무시)
 #[derive(serde::Deserialize)]
 struct Uploaded {
     name: String,
+}
+
+// /prompt 응답 중 작업 id만 읽는다
+#[derive(serde::Deserialize)]
+struct Queued {
+    prompt_id: String,
 }
 
 // 2xx가 아니면 상태 코드와 본문을 담은 에러로 바꾼다
@@ -72,7 +93,7 @@ async fn check_status(response: reqwest::Response) -> Result<reqwest::Response, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::matchers::{body_string_contains, method, path};
+    use wiremock::matchers::{body_json, body_string_contains, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     // #[tokio::test]: async 테스트 함수를 tokio 실행기 위에서 돌린다
@@ -147,5 +168,51 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, ComfyError::Http(_)), "{err:?}");
+    }
+
+    // ---- queue_prompt ----
+
+    #[tokio::test]
+    async fn queue_posts_the_workflow_and_returns_prompt_id() {
+        let server = MockServer::start().await;
+        let workflow =
+            serde_json::json!({"1": {"class_type": "LoadImage", "inputs": {"image": "white.png"}}});
+        Mock::given(method("POST"))
+            .and(path("/prompt"))
+            // ComfyUI는 워크플로를 {"prompt": ...} 안에 넣어 받는다
+            .and(body_json(serde_json::json!({ "prompt": workflow.clone() })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "prompt_id": "abc-123", "number": 7, "node_errors": {}
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let id = Client::new(server.uri())
+            .queue_prompt(&workflow)
+            .await
+            .unwrap();
+        assert_eq!(id, "abc-123");
+    }
+
+    #[tokio::test]
+    async fn rejected_workflow_is_a_status_error_with_reason() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/prompt"))
+            .respond_with(ResponseTemplate::new(400).set_body_string(
+                r#"{"error": {"type": "invalid_prompt"}, "node_errors": {"9": "missing clip"}}"#,
+            ))
+            .mount(&server)
+            .await;
+
+        let err = Client::new(server.uri())
+            .queue_prompt(&serde_json::json!({}))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, ComfyError::Status { status: 400, body } if body.contains("missing clip")),
+            "{err:?}"
+        );
     }
 }
