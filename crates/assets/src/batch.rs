@@ -52,6 +52,23 @@ pub fn asset_seed(flower: &str, color: &str, variant: u32) -> u64 {
     hash
 }
 
+/// `--only` 옵션으로 일부 재료만 고른다. "tulip"이면 튤립의 모든 색, "tulip/yellow"면 노란 튤립만.
+/// None이면 전부
+pub fn select_specs(specs: Vec<AssetSpec>, only: Option<&str>) -> Vec<AssetSpec> {
+    let Some(only) = only else {
+        return specs;
+    };
+    // split_once: 처음 나오는 '/'에서 둘로 나눈다. 없으면 None
+    let (flower, color) = match only.split_once('/') {
+        Some((flower, color)) => (flower, Some(color)),
+        None => (only, None),
+    };
+    specs
+        .into_iter()
+        .filter(|s| s.flower_slug == flower && color.is_none_or(|c| s.color_slug == c))
+        .collect()
+}
+
 /// 만들어야 할 재료 한 장
 #[derive(Debug, Clone, PartialEq)]
 pub struct Job {
@@ -528,5 +545,52 @@ mod tests {
         .unwrap();
         assert!(report.made.is_empty() && report.failed.is_empty());
         assert!(report.stopped.is_some());
+    }
+
+    // ---- select_specs ----
+
+    fn slugs(specs: &[AssetSpec]) -> Vec<String> {
+        specs
+            .iter()
+            .map(|s| format!("{}/{}", s.flower_slug, s.color_slug))
+            .collect()
+    }
+
+    fn three() -> Vec<AssetSpec> {
+        vec![
+            spec("rose", "red"),
+            spec("rose", "white"),
+            spec("tulip", "yellow"),
+        ]
+    }
+
+    #[test]
+    fn no_filter_keeps_everything() {
+        assert_eq!(
+            slugs(&select_specs(three(), None)),
+            vec!["rose/red", "rose/white", "tulip/yellow"]
+        );
+    }
+
+    #[test]
+    fn flower_filter_keeps_every_color_of_that_flower() {
+        assert_eq!(
+            slugs(&select_specs(three(), Some("rose"))),
+            vec!["rose/red", "rose/white"]
+        );
+    }
+
+    #[test]
+    fn flower_and_color_filter_keeps_exactly_one() {
+        assert_eq!(
+            slugs(&select_specs(three(), Some("rose/white"))),
+            vec!["rose/white"]
+        );
+    }
+
+    #[test]
+    fn unknown_filter_keeps_nothing() {
+        assert!(select_specs(three(), Some("cactus")).is_empty());
+        assert!(select_specs(three(), Some("rose/blue")).is_empty());
     }
 }
