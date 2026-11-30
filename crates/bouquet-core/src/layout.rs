@@ -17,8 +17,9 @@ pub const PACKING_DENSITY: f64 = 0.75;
 pub const ROUND_ASPECT: f64 = 1.3;
 /// 내추럴 타원의 가로:세로 (시안 140:98)
 pub const NATURAL_ASPECT: f64 = 1.43;
-/// 내추럴은 같은 꽃이라도 라운드보다 성기게 놓는다 (시안 면적 비 약 1.4)
-pub const NATURAL_LOOSENESS: f64 = 1.4;
+/// 내추럴은 같은 꽃이라도 라운드보다 성기게 놓는다. 처음엔 시안 면적 비(약 1.4)였지만,
+/// 사진화에서 AI가 성긴 밑그림의 빈자리를 꽃으로 채워 송이 수가 늘어서 1.2로 줄였다 (Phase 4-3)
+pub const NATURAL_LOOSENESS: f64 = 1.2;
 
 /// 꽃송이(주인공 꽃 + 필러) 면적 합으로 꽃다발 윗면의 반지름(mm)을 정한다.
 /// 같은 면적의 원으로 계산하고, 모양(타원·삼각형)은 이 반지름을 바탕으로 만든다.
@@ -297,12 +298,19 @@ pub fn place_greenery(stems: &[Stem], region: &Region, rng: &mut Rng) -> Vec<Pla
     leaves
 }
 
+/// 꽃대가 길쭉한 꽃(지름 = 꽃대 폭). render는 이 꽃들을 폭에 맞춰 위아래로 길게 그린다
+pub const SPIKE_FLOWERS: &[&str] = &["stock", "delphinium"];
+
+fn is_spike(f: &PlacedFlower) -> bool {
+    SPIKE_FLOWERS.contains(&f.flower.as_str())
+}
+
 /// 라운드·원사이드·한 송이는 주인공 꽃을 영역의 0.88배 안쪽에 둔다(가장자리는 필러·잎 몫).
 /// 내추럴은 성기게 퍼지도록 영역 끝까지 쓴다 (시안과 같은 값)
 pub const MAIN_INNER: f64 = 0.88;
 
 /// 후보 장면 하나를 만든다: 송이를 펼치고, 모양 영역을 정하고, 주인공 꽃 → 필러 → 잎 순서로
-/// 자리를 정한 뒤 그리는 순서(잎 → 필러 → 주인공, 주인공은 위쪽 먼저)로 늘어놓는다.
+/// 자리를 정한 뒤 그리는 순서(잎 → 필러 → 주인공, 주인공은 꽃대 먼저, 그다음 위쪽 먼저)로 늘어놓는다.
 /// 앞에서 보면 아래쪽 꽃이 보는 사람에게 더 가까워서 위쪽 꽃을 살짝 가린다.
 pub fn place_candidate(input: &BouquetInput, catalog: &Catalog, rng: &mut Rng) -> Scene {
     let stems = expand_stems(input, catalog);
@@ -320,8 +328,15 @@ pub fn place_candidate(input: &BouquetInput, catalog: &Catalog, rng: &mut Rng) -
     let fillers = place_fillers(&of_role(Role::Filler), &region, &mains, rng);
     let greenery = place_greenery(&of_role(Role::Greenery), &region, rng);
 
-    // 주인공 꽃은 위쪽(y가 작은 쪽)부터 그린다. total_cmp: NaN까지 포함해 실수의 순서를 정한다
-    mains.sort_by(|a, b| a.y_mm.total_cmp(&b.y_mm));
+    // 주인공 꽃은 꽃대를 먼저(맨 뒤에), 그다음 위쪽(y가 작은 쪽)부터 그린다.
+    // 꽃대는 위아래로 길게 그려져서 앞에 오면 위쪽 꽃을 가린다(꽃집에서도 키 큰 꽃대는 뒤에 꽂는다).
+    // bool은 false < true라서 b와 a를 바꿔 비교하면 꽃대(true)가 앞에 온다.
+    // then: 앞의 비교가 같을 때만 다음 비교를 쓴다. total_cmp: NaN까지 포함해 실수의 순서를 정한다
+    mains.sort_by(|a, b| {
+        is_spike(b)
+            .cmp(&is_spike(a))
+            .then(a.y_mm.total_cmp(&b.y_mm))
+    });
 
     let mut flowers = greenery;
     flowers.extend(fillers);
@@ -670,6 +685,7 @@ mod tests {
         Catalog {
             flowers: vec![
                 flower("rose", Role::Main, 70),
+                flower("stock", Role::Main, 40),
                 flower("gypsophila", Role::Filler, 8),
                 flower("eucalyptus", Role::Greenery, 40),
             ],
@@ -1365,6 +1381,51 @@ mod tests {
             let ys: Vec<f64> = scene.flowers[11..].iter().map(|f| f.y_mm).collect();
             // windows(2): 이웃한 두 개씩 묶어 본다
             assert!(ys.windows(2).all(|w| w[0] <= w[1]), "seed {seed}: {ys:?}");
+        }
+    }
+
+    #[test]
+    fn natural_is_looser_than_round_but_not_full_of_gaps() {
+        // 사진화에서 AI가 성긴 밑그림의 빈자리를 꽃으로 채워 송이 수가 늘었다.
+        // 내추럴은 라운드보다 성기되, 라운드가 채우는 정도의 80% 이상은 채운다
+        let mean_coverage = |shape| {
+            (0..20)
+                .map(|seed| score(&layout(&t1(shape), &catalog(), seed)).coverage)
+                .sum::<f64>()
+                / 20.0
+        };
+        let (round, natural) = (mean_coverage(Shape::Round), mean_coverage(Shape::Natural));
+        assert!(natural < round, "{natural} vs {round}");
+        assert!(natural >= round * 0.8, "{natural} vs {round}");
+    }
+
+    #[test]
+    fn spike_flowers_are_drawn_behind_the_other_mains() {
+        // 꽃대(스토크 등)는 위아래로 길게 그려져서, 앞에 그리면 위쪽 꽃을 가린다
+        for seed in 0..10 {
+            let scene = place_candidate(
+                &input(&[("rose", 4), ("stock", 3)]),
+                &catalog(),
+                &mut Rng::new(seed),
+            );
+            let mains: Vec<&PlacedFlower> = scene
+                .flowers
+                .iter()
+                .filter(|f| f.role == Role::Main)
+                .collect();
+            let names: Vec<&str> = mains.iter().map(|f| f.flower.as_str()).collect();
+            assert_eq!(
+                names,
+                ["stock", "stock", "stock", "rose", "rose", "rose", "rose"],
+                "seed {seed}"
+            );
+            // 꽃대끼리, 나머지끼리는 위쪽부터
+            for group in [&mains[..3], &mains[3..]] {
+                assert!(
+                    group.windows(2).all(|w| w[0].y_mm <= w[1].y_mm),
+                    "seed {seed}"
+                );
+            }
         }
     }
 
