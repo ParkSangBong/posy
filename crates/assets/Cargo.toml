@@ -10,8 +10,12 @@ publish = false
 bouquet-core = { path = "../bouquet-core" }
 # 데스크톱 ComfyUI를 부르는 클라이언트
 comfy = { path = "../comfy" }
+# 시드 CSV 읽기(read_csv)를 함께 쓴다
+db = { path = "../db" }
 # image: PNG 읽기·쓰기와 픽셀 다루기. 필요한 PNG 형식만 켠다
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+# serde: 시드 CSV 행과 목록 파일(manifest.json)을 Rust 값으로
+serde = { version = "1.0.229", features = ["derive"] }
 # serde_json: ComfyUI 워크플로(노드 묶음)를 JSON으로 만든다
 serde_json = "1.0.154"
 # thiserror: 에러 enum에 메시지를 붙인다

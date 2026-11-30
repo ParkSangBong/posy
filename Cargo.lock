@@ -39,7 +39,9 @@ version = "0.1.0"
 dependencies = [
  "bouquet-core",
  "comfy",
+ "db",
  "image",
+ "serde",
  "serde_json",
  "thiserror",
  "tokio",
