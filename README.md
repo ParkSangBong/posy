@@ -2,7 +2,7 @@
 
 꽃 선물 초보를 위한 꽃다발 미리보기 서비스
 
-> 🚧 개발 중입니다. Phase 2(꽃 카탈로그 DB와 시드 데이터)까지 마쳤어요. 다음은 Phase 3(유효성 검사와 레이아웃)이에요. 미리보기 방식은 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md)에 정리했어요.
+> 🚧 개발 중입니다. Phase 3(유효성 검사와 레이아웃 엔진)까지 마쳤어요. 다음은 Phase 4(장면 → 밑그림 PNG)예요. 미리보기 방식은 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md)에 정리했어요.
 
 ## 어떤 서비스인가요?
 
@@ -48,7 +48,7 @@ flowchart LR
 - 같은 입력과 같은 seed면 밑그림은 항상 같아요. AI 결과는 한 번 만들면 저장해서 다시 써요.
 - 이렇게 정한 이유는 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md)에 있어요.
 
-현재 구현된 부분은 `db`(꽃 카탈로그 테이블, 시드 데이터), `bouquet-core`(빈 크레이트), `apps/web`(기본 골격)이에요.
+현재 구현된 부분은 `db`(꽃 카탈로그 테이블, 시드 데이터), `bouquet-core`(입력 유효성 검사, 레이아웃 엔진), `apps/web`(기본 골격)이에요.
 
 ## 로드맵
 
@@ -56,7 +56,7 @@ flowchart LR
 |---|---|
 | 0~1 | 계획, 레포 스캐폴딩 ✅ |
 | 2 | 데이터 모델·DB: 꽃 카탈로그 테이블과 시드 ✅ (꽃 재료·미리보기·AI 작업 대기열은 설계만) |
-| 3 | `bouquet-core`: 유효성 검사, 레이아웃(장면 계산) |
+| 3 | `bouquet-core`: 유효성 검사, 레이아웃(장면 계산) ✅ |
 | 4 | `render`: 장면 → 밑그림 PNG, 꽃 재료 만들기 |
 | 5 | `api`: 미리보기 생성, 작업 상태, 공유 링크 |
 | 6 | AI 워커: 데스크톱 ComfyUI 연동 |
@@ -95,13 +95,14 @@ flowchart LR
 pnpm install              # 웹 의존성 설치
 just check                # 전체 검사 (Rust fmt·clippy·test + 웹 lint·test·build)
 just seed                 # 로컬 DB에 마이그레이션 적용 + 꽃 카탈로그 시드 적재
+cargo run -q --release -p bouquet-core --example layout_svg   # 레이아웃 디버그 그림 (target/layout-debug.svg)
 pnpm --filter web dev     # 웹 개발 서버 (http://localhost:3000)
 ```
 
 ## 레포 구조
 
 ```
-crates/bouquet-core   순수 Rust 도메인 로직 (I/O 없음)
+crates/bouquet-core   순수 Rust 도메인 로직: 유효성 검사, 레이아웃 (I/O 없음)
 crates/db             마이그레이션, 시드 CSV와 적재 (seed/에서 꽃 데이터를 검수)
 apps/web              Next.js 웹 앱
 docs/adr              기술 결정 기록 (ADR)
