@@ -27,6 +27,8 @@ pub enum RenderError {
     },
     #[error("{flower}/{color} 재료 이미지가 없다")]
     MissingAsset { flower: String, color: String },
+    #[error("{hex}는 #RRGGBB 형식의 색이 아니다")]
+    BadColor { hex: String },
 }
 
 /// 꽃·색별 재료 이미지들 (번호 순)
