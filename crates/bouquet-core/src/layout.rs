@@ -334,6 +334,181 @@ pub fn place_candidate(input: &BouquetInput, catalog: &Catalog, rng: &mut Rng) -
     }
 }
 
+// 점수 가중치 (시안과 같은 값). 합이 1이라 total은 0~1 (가려짐 감점 전)
+pub const WEIGHT_COVERAGE: f64 = 0.36;
+pub const WEIGHT_OVERLAP: f64 = 0.30;
+pub const WEIGHT_SPREAD: f64 = 0.22;
+pub const WEIGHT_BALANCE: f64 = 0.12;
+/// 주인공 꽃이 앞의 꽃에 가려지지 않고 보이는 비율의 최소값.
+/// 이보다 많이 가려진 꽃이 있으면 AI가 빼먹을 수 있어서 그 후보는 크게 감점한다
+pub const MIN_VISIBILITY: f64 = 0.6;
+/// 가려짐 감점. 다른 점수를 모두 더해도 1을 넘지 않으므로, 감점된 후보는 감점 없는 후보를 이길 수 없다
+pub const HIDDEN_PENALTY: f64 = 1.0;
+/// 좌우 균형: 주인공 꽃 무게중심이 영역 가로 반지름의 이 비율만큼 치우치면 균형 0점 (시안 30/112)
+pub const BALANCE_RANGE: f64 = 0.27;
+
+/// 후보 장면의 점수. 각 항목은 0~1이고 클수록 좋다
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Score {
+    /// 영역(0.9배 안쪽)이 꽃으로 채워진 비율. 빈틈이 적을수록 높다
+    pub coverage: f64,
+    /// 주인공 꽃끼리 심하게 겹치지 않은 정도
+    pub overlap: f64,
+    /// 같은 꽃·색끼리 떨어져 있는 정도 (색이 한쪽에 뭉치지 않음)
+    pub spread: f64,
+    /// 주인공 꽃이 좌우로 고르게 놓인 정도 (내추럴은 일부러 비대칭이라 항상 1)
+    pub balance: f64,
+    /// 가장 많이 가려진 주인공 꽃이 보이는 비율
+    pub min_visibility: f64,
+    /// 가중 합. min_visibility가 MIN_VISIBILITY보다 작으면 HIDDEN_PENALTY를 뺀다
+    pub total: f64,
+}
+
+/// 후보 장면에 점수를 매긴다. `layout`이 후보 여러 개 중 total이 가장 높은 것을 고른다
+pub fn score(scene: &Scene) -> Score {
+    // 목록 순서(그리는 순서)를 지킨 채로 역할별로 나눈다
+    let mains: Vec<&PlacedFlower> = scene
+        .flowers
+        .iter()
+        .filter(|f| f.role == Role::Main)
+        .collect();
+    let fillers: Vec<&PlacedFlower> = scene
+        .flowers
+        .iter()
+        .filter(|f| f.role == Role::Filler)
+        .collect();
+
+    let coverage = coverage(&scene.region, &mains, &fillers);
+    let overlap = overlap(&mains);
+    let spread = spread(&mains);
+    let balance = if scene.shape == Shape::Natural {
+        1.0
+    } else {
+        balance(&scene.region, &mains)
+    };
+    let min_visibility = min_visibility(&mains);
+
+    let mut total = WEIGHT_COVERAGE * coverage
+        + WEIGHT_OVERLAP * overlap
+        + WEIGHT_SPREAD * spread
+        + WEIGHT_BALANCE * balance;
+    if min_visibility < MIN_VISIBILITY {
+        total -= HIDDEN_PENALTY;
+    }
+    Score {
+        coverage,
+        overlap,
+        spread,
+        balance,
+        min_visibility,
+        total,
+    }
+}
+
+// 격자 한 변의 점 개수. 클수록 정확하지만 느리다
+const GRID: usize = 41;
+
+// 사각형 (min_x, min_y, max_x, max_y) 위에 GRID × GRID 격자 점을 찍는다
+fn grid_points(
+    (min_x, min_y, max_x, max_y): (f64, f64, f64, f64),
+) -> impl Iterator<Item = (f64, f64)> {
+    let step = |lo: f64, hi: f64, i: usize| lo + (hi - lo) * i as f64 / (GRID - 1) as f64;
+    // move: 클로저가 바깥 값(step, min_x 등)을 복사해 가져가서, 함수가 끝난 뒤에도 쓸 수 있게 한다
+    (0..GRID)
+        .flat_map(move |i| (0..GRID).map(move |j| (step(min_x, max_x, i), step(min_y, max_y, j))))
+}
+
+fn inside(f: &PlacedFlower, (x, y): (f64, f64), scale: f64) -> bool {
+    (f.x_mm - x).hypot(f.y_mm - y) < f.diameter_mm / 2.0 * scale
+}
+
+// 영역 0.9배 안쪽의 격자 점 중 꽃(주인공은 반지름 1.05배, 필러는 0.8배)에 덮인 비율 (시안과 같은 값)
+fn coverage(region: &Region, mains: &[&PlacedFlower], fillers: &[&PlacedFlower]) -> f64 {
+    let (min_x, min_y, max_x, max_y) = region.bounding_box();
+    let (mut total, mut covered) = (0, 0);
+    for p in grid_points((min_x * 0.9, min_y * 0.9, max_x * 0.9, max_y * 0.9)) {
+        if !region.contains(p.0 / 0.9, p.1 / 0.9) {
+            continue;
+        }
+        total += 1;
+        if mains.iter().any(|f| inside(f, p, 1.05)) || fillers.iter().any(|f| inside(f, p, 0.8)) {
+            covered += 1;
+        }
+    }
+    if total == 0 {
+        0.0
+    } else {
+        f64::from(covered) / f64::from(total)
+    }
+}
+
+// 주인공 꽃 쌍마다 중심 거리가 반지름 합의 0.66배보다 가까우면 가까운 만큼 더해 점수를 깎는다 (시안과 같은 값)
+fn overlap(mains: &[&PlacedFlower]) -> f64 {
+    let mut sum = 0.0;
+    for (i, a) in mains.iter().enumerate() {
+        for b in &mains[i + 1..] {
+            let q =
+                (a.x_mm - b.x_mm).hypot(a.y_mm - b.y_mm) / ((a.diameter_mm + b.diameter_mm) / 2.0);
+            if q < 0.66 {
+                sum += (0.66 - q) / 0.66;
+            }
+        }
+    }
+    1.0 - (sum / mains.len().max(1) as f64 * 2.2).min(1.0)
+}
+
+// 주인공 꽃마다 가장 가까운 같은 꽃·색까지의 거리 / (반지름 × 3), 최대 1의 평균
+fn spread(mains: &[&PlacedFlower]) -> f64 {
+    let (mut sum, mut n) = (0.0, 0.0);
+    for (i, a) in mains.iter().enumerate() {
+        let nearest = mains
+            .iter()
+            .enumerate()
+            .filter(|&(j, b)| j != i && b.flower == a.flower && b.color == a.color)
+            .map(|(_, b)| (a.x_mm - b.x_mm).hypot(a.y_mm - b.y_mm))
+            .fold(f64::INFINITY, f64::min);
+        if nearest.is_finite() {
+            sum += (nearest / (a.diameter_mm / 2.0 * 3.0)).min(1.0);
+            n += 1.0;
+        }
+    }
+    if n == 0.0 { 1.0 } else { sum / n }
+}
+
+// 주인공 꽃 x 평균이 가운데(0)에서 영역 가로 반지름 × BALANCE_RANGE만큼 치우치면 0점
+fn balance(region: &Region, mains: &[&PlacedFlower]) -> f64 {
+    if mains.is_empty() {
+        return 1.0;
+    }
+    let (min_x, _, max_x, _) = region.bounding_box();
+    let half_width = (max_x - min_x) / 2.0;
+    let mean_x = mains.iter().map(|f| f.x_mm).sum::<f64>() / mains.len() as f64;
+    1.0 - (mean_x.abs() / (half_width * BALANCE_RANGE)).min(1.0)
+}
+
+// 주인공 꽃마다 원 안의 격자 점 중 "나중에 그려지는(앞에 있는) 주인공 꽃"에 덮이지 않은 비율. 그중 최소값
+fn min_visibility(mains: &[&PlacedFlower]) -> f64 {
+    let mut worst: f64 = 1.0;
+    for (i, back) in mains.iter().enumerate() {
+        let r = back.diameter_mm / 2.0;
+        let bbox = (back.x_mm - r, back.y_mm - r, back.x_mm + r, back.y_mm + r);
+        let (mut total, mut visible) = (0, 0);
+        for p in grid_points(bbox) {
+            if !inside(back, p, 1.0) {
+                continue;
+            }
+            total += 1;
+            if !mains[i + 1..].iter().any(|front| inside(front, p, 1.0)) {
+                visible += 1;
+            }
+        }
+        if total > 0 {
+            worst = worst.min(f64::from(visible) / f64::from(total));
+        }
+    }
+    worst
+}
+
 /// 꽃송이를 놓을 수 있는 영역. 좌표는 mm, 원점은 꽃다발 윗면의 중심, y는 아래로 갈수록 커진다
 /// (이미지 좌표와 같은 방향이라 render가 그대로 옮길 수 있다).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1189,5 +1364,155 @@ mod tests {
         let c = place_candidate(&input, &catalog(), &mut Rng::new(8));
         assert_eq!(a, b);
         assert_ne!(a, c);
+    }
+
+    // ---- score ----
+
+    // 반지름 100mm 원 영역에 꽃들을 직접 놓은 장면
+    fn scene_with(shape: Shape, flowers: Vec<PlacedFlower>) -> Scene {
+        Scene {
+            shape,
+            region: Region::Ellipse {
+                rx: 100.0,
+                ry: 100.0,
+            },
+            wrapping: "kraft".into(),
+            flowers,
+        }
+    }
+
+    fn at(role: Role, color: &str, x: f64, y: f64, diameter: f64) -> PlacedFlower {
+        PlacedFlower {
+            flower: "rose".into(),
+            color: color.into(),
+            role,
+            x_mm: x,
+            y_mm: y,
+            diameter_mm: diameter,
+            rotation_deg: 0.0,
+        }
+    }
+
+    fn main_at(color: &str, x: f64, y: f64) -> PlacedFlower {
+        at(Role::Main, color, x, y, 40.0)
+    }
+
+    #[test]
+    fn coverage_is_full_when_one_big_flower_covers_the_region() {
+        let full = scene_with(Shape::Round, vec![at(Role::Main, "red", 0.0, 0.0, 200.0)]);
+        assert!(score(&full).coverage > 0.99, "{:?}", score(&full));
+        let tiny = scene_with(Shape::Round, vec![at(Role::Main, "red", 0.0, 0.0, 2.0)]);
+        assert!(score(&tiny).coverage < 0.05, "{:?}", score(&tiny));
+    }
+
+    #[test]
+    fn overlap_is_perfect_when_flowers_are_apart_and_zero_when_stacked() {
+        let apart = scene_with(
+            Shape::Round,
+            vec![main_at("red", -50.0, 0.0), main_at("white", 50.0, 0.0)],
+        );
+        assert_close(score(&apart).overlap, 1.0);
+        let stacked = scene_with(
+            Shape::Round,
+            vec![main_at("red", 0.0, 0.0), main_at("white", 0.0, 0.0)],
+        );
+        assert_close(score(&stacked).overlap, 0.0);
+    }
+
+    #[test]
+    fn spread_drops_when_same_colors_sit_side_by_side() {
+        // 지름 40(반지름 20). 같은 색이 반지름의 3배(60) 이상 떨어지면 1점
+        let far = scene_with(
+            Shape::Round,
+            vec![main_at("red", -40.0, 0.0), main_at("red", 40.0, 0.0)],
+        );
+        assert_close(score(&far).spread, 1.0);
+        // 30 떨어지면 30 / 60 = 0.5
+        let near = scene_with(
+            Shape::Round,
+            vec![main_at("red", -15.0, 0.0), main_at("red", 15.0, 0.0)],
+        );
+        assert_close(score(&near).spread, 0.5);
+        // 다른 색끼리는 가까워도 상관없다
+        let mixed = scene_with(
+            Shape::Round,
+            vec![main_at("red", -15.0, 0.0), main_at("white", 15.0, 0.0)],
+        );
+        assert_close(score(&mixed).spread, 1.0);
+    }
+
+    #[test]
+    fn balance_falls_as_mains_lean_to_one_side_except_for_natural() {
+        let centred = vec![main_at("red", -30.0, 0.0), main_at("red", 30.0, 0.0)];
+        assert_close(
+            score(&scene_with(Shape::Round, centred.clone())).balance,
+            1.0,
+        );
+        // 가로 반지름 100 × 0.27 = 27mm 이상 치우치면 0점
+        let right: Vec<PlacedFlower> = centred
+            .iter()
+            .map(|f| PlacedFlower {
+                x_mm: f.x_mm + 30.0,
+                ..f.clone()
+            })
+            .collect();
+        assert_close(score(&scene_with(Shape::Round, right.clone())).balance, 0.0);
+        assert_close(score(&scene_with(Shape::Natural, right)).balance, 1.0);
+    }
+
+    #[test]
+    fn visibility_measures_how_much_of_the_back_flower_shows() {
+        // 목록 뒤쪽 꽃이 앞에 그려진다. 같은 자리면 뒤 꽃은 완전히 가려진다
+        let hidden = scene_with(
+            Shape::Round,
+            vec![main_at("red", 0.0, 0.0), main_at("white", 0.0, 0.0)],
+        );
+        assert!(score(&hidden).min_visibility < 0.05, "{:?}", score(&hidden));
+        let apart = scene_with(
+            Shape::Round,
+            vec![main_at("red", -50.0, 0.0), main_at("white", 50.0, 0.0)],
+        );
+        assert_close(score(&apart).min_visibility, 1.0);
+        // 반지름 20인 두 꽃이 20 떨어지면 뒤 꽃의 약 61%가 보인다 (원 두 개가 겹친 넓이 공식)
+        let half = scene_with(
+            Shape::Round,
+            vec![main_at("red", 0.0, 0.0), main_at("white", 20.0, 0.0)],
+        );
+        let v = score(&half).min_visibility;
+        assert!((v - 0.609).abs() < 0.03, "{v}");
+    }
+
+    #[test]
+    fn fillers_and_leaves_do_not_hide_main_flowers() {
+        // 필러·잎은 주인공 꽃보다 먼저(뒤에) 그려지므로 가리지 않는다
+        let scene = scene_with(
+            Shape::Round,
+            vec![
+                main_at("red", 0.0, 0.0),
+                at(Role::Filler, "white", 0.0, 0.0, 40.0),
+            ],
+        );
+        assert_close(score(&scene).min_visibility, 1.0);
+    }
+
+    #[test]
+    fn total_is_the_weighted_sum_and_hidden_flowers_are_penalised() {
+        let apart = scene_with(
+            Shape::Round,
+            vec![main_at("red", -50.0, 0.0), main_at("white", 50.0, 0.0)],
+        );
+        let s = score(&apart);
+        let weighted = WEIGHT_COVERAGE * s.coverage
+            + WEIGHT_OVERLAP * s.overlap
+            + WEIGHT_SPREAD * s.spread
+            + WEIGHT_BALANCE * s.balance;
+        assert_close(s.total, weighted);
+
+        let hidden = scene_with(
+            Shape::Round,
+            vec![main_at("red", 0.0, 0.0), main_at("white", 0.0, 0.0)],
+        );
+        let h = score(&hidden);
+        assert!(h.total < 0.0, "가려진 후보는 음수: {h:?}");
     }
 }
