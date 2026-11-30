@@ -8,7 +8,7 @@
 ## 레포 구조
 
 ```
-crates/bouquet-core   순수 Rust 도메인 로직 (유효성 검사, 가격, 레이아웃). I/O 없음
+crates/bouquet-core   순수 Rust 도메인 로직 (유효성 검사, 레이아웃. 가격은 나중 단계). I/O 없음
 crates/db             마이그레이션(sqlx), 시드 CSV(seed/)와 적재. `just seed`로 로컬 DB에 넣는다
 crates/render         (Phase 4) 장면 → 밑그림 PNG (꽃 재료 이미지 합성)
 crates/api            (Phase 5) Axum + sqlx + PostgreSQL

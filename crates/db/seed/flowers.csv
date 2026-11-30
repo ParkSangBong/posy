@@ -13,9 +13,9 @@ freesia,프리지아,freesia,main,1 2 3 4,40,일반 상식,true,봄
 hydrangea,수국,hydrangea,main,5 6 7 8,180,일반 상식,true,초여름. 수입은 더 길 수 있음
 stock,스토크,stock flower,main,11 12 1 2 3 4,40,일반 상식,true,꽃대가 길쭉함. 지름은 꽃대 폭
 delphinium,델피니움,delphinium,main,4 5 6 7 8 9,40,일반 상식,true,꽃대가 길쭉함. 지름은 꽃대 폭
-matricaria,마트리카리아,feverfew,filler,4 5 6 7 8 9 10,20,일반 상식,true,계획에서는 main이었지만 작은 데이지라 filler로 둠. AI 인식을 위해 영어 이름은 feverfew
-gypsophila,안개꽃,baby's breath,filler,1 2 3 4 5 6 7 8 9 10 11 12,8,일반 상식,true,
-waxflower,왁스플라워,waxflower,filler,11 12 1 2 3 4 5,10,일반 상식,true,주로 수입
-statice,스타티스,statice,filler,1 2 3 4 5 6 7 8 9 10 11 12,15,일반 상식,true,
-eucalyptus,유칼립투스,eucalyptus,greenery,1 2 3 4 5 6 7 8 9 10 11 12,40,일반 상식,true,잎. 지름은 잎 하나 크기
-ruscus,루스커스,ruscus,greenery,1 2 3 4 5 6 7 8 9 10 11 12,30,일반 상식,true,잎. 지름은 잎 하나 크기
+matricaria,마트리카리아,feverfew,filler,4 5 6 7 8 9 10,35,일반 상식,true,작은 데이지 여러 송이 덩어리 기준. 계획에서는 main이었지만 작은 데이지라 filler로 둠. AI 인식을 위해 영어 이름은 feverfew
+gypsophila,안개꽃,baby's breath,filler,1 2 3 4 5 6 7 8 9 10 11 12,45,일반 상식,true,한 줄기 덩어리 기준 (꽃 한 송이는 약 8mm)
+waxflower,왁스플라워,waxflower,filler,11 12 1 2 3 4 5,40,일반 상식,true,한 줄기 덩어리 기준. 주로 수입
+statice,스타티스,statice,filler,1 2 3 4 5 6 7 8 9 10 11 12,40,일반 상식,true,한 줄기 덩어리 기준
+eucalyptus,유칼립투스,eucalyptus,greenery,1 2 3 4 5 6 7 8 9 10 11 12,90,일반 상식,true,잎 줄기 길이 기준
+ruscus,루스커스,ruscus,greenery,1 2 3 4 5 6 7 8 9 10 11 12,80,일반 상식,true,잎 줄기 길이 기준
