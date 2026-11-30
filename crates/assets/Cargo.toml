@@ -8,3 +8,5 @@ publish = false
 [dependencies]
 # 꽃 역할(Role) 등 도메인 타입을 함께 쓴다
 bouquet-core = { path = "../bouquet-core" }
+# image: PNG 읽기·쓰기와 픽셀 다루기. 필요한 PNG 형식만 켠다
+image = { version = "0.25.10", default-features = false, features = ["png"] }
