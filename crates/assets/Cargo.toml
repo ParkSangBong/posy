@@ -10,3 +10,5 @@ publish = false
 bouquet-core = { path = "../bouquet-core" }
 # image: PNG 읽기·쓰기와 픽셀 다루기. 필요한 PNG 형식만 켠다
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+# serde_json: ComfyUI 워크플로(노드 묶음)를 JSON으로 만든다
+serde_json = "1.0.154"
