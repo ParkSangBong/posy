@@ -8,3 +8,15 @@ members = ["crates/*"]
 [workspace.package]
 edition = "2024"
 license = "MIT"
+
+# 개발 빌드(cargo test, just check)에서도 그림 그리는 라이브러리만은 최적화한다.
+# 최적화 없는 resvg는 800×1000 밑그림 한 장에 몇 초씩 걸려 render 테스트가 느려진다.
+# 우리 코드는 그대로 최적화 없이 빨리 컴파일되고, 이 라이브러리들은 처음 한 번만 다시 빌드된다
+[profile.dev.package.resvg]
+opt-level = 3
+
+[profile.dev.package.tiny-skia]
+opt-level = 3
+
+[profile.dev.package.tiny-skia-path]
+opt-level = 3
