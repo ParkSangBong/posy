@@ -3,3 +3,4 @@
 //! 같은 장면이면 항상 같은 PNG가 나온다(결정적).
 
 pub mod assets;
+pub mod frame;
