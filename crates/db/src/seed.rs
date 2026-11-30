@@ -28,6 +28,12 @@ pub enum SeedError {
     // #[from]: sqlx::Error를 `?`로 반환하면 자동으로 SeedError::Db로 감싸 준다
     #[error("DB 적재 실패: {0}")]
     Db(#[from] sqlx::Error),
+
+    #[error("{file} 형식이 잘못됐다: {source}")]
+    Json {
+        file: String,
+        source: serde_json::Error,
+    },
 }
 
 /// CSV의 구입 가능한 달 칸(예: `"11 12 1 2"`)을 달 목록으로 바꾼다.
@@ -252,6 +258,64 @@ struct WrappingRow {
 fn deserialize_months<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<i16>, D::Error> {
     let cell = String::deserialize(deserializer)?;
     parse_months(&cell).map_err(serde::de::Error::custom)
+}
+
+/// 꽃 재료 목록 파일(assets/manifest.json)을 flower_assets 테이블에 넣고 넣은 개수를 돌려준다.
+/// 시드처럼 한 트랜잭션 + upsert라 여러 번 실행해도 결과가 같다. 파일이 아직 없으면(재료를
+/// 만들기 전) 아무것도 하지 않고 0. 목록 파일 형식은 assets 크레이트의 Manifest와 같다.
+pub async fn load_assets(pool: &PgPool, manifest: &Path) -> Result<usize, SeedError> {
+    let file = manifest.display().to_string();
+    let text = match std::fs::read_to_string(manifest) {
+        Ok(text) => text,
+        // 에러 종류(kind)를 보고 "파일 없음"만 정상으로 본다. 권한 문제 같은 다른 에러는 그대로 알린다
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(source) => return Err(SeedError::Io { file, source }),
+    };
+    let parsed: ManifestFile = match serde_json::from_str(&text) {
+        Ok(parsed) => parsed,
+        Err(source) => return Err(SeedError::Json { file, source }),
+    };
+
+    let mut tx = pool.begin().await?;
+    for a in &parsed.entries {
+        sqlx::query(
+            "INSERT INTO flower_assets (flower_slug, color_slug, variant, file, width, height, workflow)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
+             ON CONFLICT (flower_slug, color_slug, variant) DO UPDATE SET
+               file = EXCLUDED.file, width = EXCLUDED.width, height = EXCLUDED.height,
+               workflow = EXCLUDED.workflow",
+        )
+        .bind(&a.flower)
+        .bind(&a.color)
+        .bind(a.variant)
+        .bind(&a.file)
+        .bind(a.width)
+        .bind(a.height)
+        .bind(&a.workflow)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(parsed.entries.len())
+}
+
+// 목록 파일에서 DB에 넣을 필드만 읽는다. serde는 구조체에 없는 필드(seed, attempts, prompt)를
+// 기본으로 무시하므로, assets 크레이트를 의존하지 않고도 같은 파일을 읽을 수 있다
+#[derive(Deserialize)]
+struct ManifestFile {
+    entries: Vec<AssetRow>,
+}
+
+#[derive(Deserialize)]
+struct AssetRow {
+    flower: String,
+    color: String,
+    // DB 타입에 맞춘다: smallint → i16, integer → i32
+    variant: i16,
+    file: String,
+    width: i32,
+    height: i32,
+    workflow: String,
 }
 
 // #[cfg(test)]: `cargo test`로 빌드할 때만 이 모듈을 컴파일한다.

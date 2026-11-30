@@ -10,6 +10,8 @@ publish = false
 csv = "1.4.0"
 # serde: Rust 값 <-> 외부 형식(CSV, JSON 등) 변환. derive로 구조체에 변환 코드를 만든다
 serde = { version = "1.0.229", features = ["derive"] }
+# serde_json: 꽃 재료 목록 파일(assets/manifest.json) 읽기
+serde_json = "1.0.154"
 # sqlx: SQL을 직접 쓰는 비동기 DB 라이브러리 (ORM 아님). 필요한 기능만 켠다.
 # runtime-tokio = 비동기 실행기, postgres = 드라이버, macros = #[sqlx::test] 등,
 # migrate = migrations/ 폴더의 SQL 적용. 로컬 접속뿐이라 TLS는 켜지 않는다.
