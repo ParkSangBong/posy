@@ -14,9 +14,13 @@ check: rust-check web-check
 db-up:
     docker compose up -d --wait
 
-# 로컬 DB에 마이그레이션을 적용하고 시드를 넣는다. 다른 폴더를 넣으려면 `just seed <폴더>`
+# 로컬 DB에 마이그레이션을 적용하고 시드와 꽃 재료 목록(있으면)을 넣는다. 다른 폴더를 넣으려면 `just seed <폴더>`
 seed *dir: db-up
     cargo run -q -p db --bin seed -- {{dir}}
+
+# 꽃 재료 일괄 생성 (데스크톱 ComfyUI 터널 필요). 예: just assets --only tulip/yellow --variants 1, just assets --dry-run
+assets *args:
+    cargo run -q --release -p assets --bin generate_assets -- {{args}}
 
 # Rust: 포맷 확인, clippy(경고도 실패 처리), 테스트. DB 테스트를 위해 DB를 먼저 띄운다
 rust-check: db-up

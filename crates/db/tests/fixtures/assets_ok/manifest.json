@@ -1,0 +1,40 @@
+{
+  "entries": [
+    {
+      "flower": "rose",
+      "color": "red",
+      "variant": 1,
+      "file": "flowers/rose/red/1.png",
+      "width": 412,
+      "height": 398,
+      "seed": 17990420010751135706,
+      "attempts": 1,
+      "prompt": "a single red rose",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+    },
+    {
+      "flower": "rose",
+      "color": "red",
+      "variant": 2,
+      "file": "flowers/rose/red/2.png",
+      "width": 400,
+      "height": 401,
+      "seed": 17990418911239507495,
+      "attempts": 2,
+      "prompt": "a single red rose",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+    },
+    {
+      "flower": "tulip",
+      "color": "yellow",
+      "variant": 1,
+      "file": "flowers/tulip/yellow/1.png",
+      "width": 260,
+      "height": 512,
+      "seed": 2436045671772390840,
+      "attempts": 1,
+      "prompt": "a single yellow tulip",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+    }
+  ]
+}

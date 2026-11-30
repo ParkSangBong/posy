@@ -1,11 +1,12 @@
-//! 로컬 DB에 마이그레이션을 적용하고 시드 CSV를 넣는다. `just seed`로 실행한다.
+//! 로컬 DB에 마이그레이션을 적용하고 시드 CSV와 꽃 재료 목록(assets/manifest.json)을 넣는다.
+//! `just seed`로 실행한다.
 //!
 //! 사용법: seed [시드 폴더]  (기본: crates/db/seed)
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use db::seed::load_seed;
+use db::seed::{load_assets, load_seed};
 use sqlx::PgPool;
 
 // #[tokio::main]: async fn main을 실제로 돌릴 비동기 실행기를 만들어 준다.
@@ -36,7 +37,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     // migrations/의 SQL 중 아직 적용하지 않은 것만 차례로 적용한다
     sqlx::migrate!().run(&pool).await?;
     load_seed(&pool, &dir).await?;
+    // 재료 목록 파일이 있으면 재료 정보도 넣는다 (재료를 만들기 전에는 파일이 없어 0개)
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/manifest.json");
+    let assets = load_assets(&pool, &manifest).await?;
 
-    println!("시드 적재 완료: {}", dir.display());
+    println!("시드 적재 완료: {} (꽃 재료 {assets}개)", dir.display());
     Ok(())
 }

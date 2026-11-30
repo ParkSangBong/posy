@@ -1,0 +1,23 @@
+[package]
+name = "comfy"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# reqwest: HTTP 클라이언트. ComfyUI는 127.0.0.1(터널)이라 TLS는 끄고 json·multipart·query만 켠다
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "multipart", "query"] }
+# serde / serde_json: ComfyUI 응답(JSON)을 Rust 값으로, 워크플로를 JSON으로
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+# thiserror: 에러 enum에 메시지를 붙인다
+thiserror = "2.0.21"
+# tokio: 비동기 실행기. 작업이 끝났는지 몇 초마다 확인할 때 sleep을 쓴다
+tokio = { version = "1.54.1", features = ["time"] }
+
+[dev-dependencies]
+# 테스트에서 #[tokio::test]로 async 테스트를 돌린다
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+# wiremock: 가짜 HTTP 서버. 데스크톱 없이(CI 포함) 클라이언트를 테스트한다
+wiremock = "0.6.5"
