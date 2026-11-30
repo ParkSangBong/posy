@@ -17,8 +17,9 @@ pub const PACKING_DENSITY: f64 = 0.75;
 pub const ROUND_ASPECT: f64 = 1.3;
 /// 내추럴 타원의 가로:세로 (시안 140:98)
 pub const NATURAL_ASPECT: f64 = 1.43;
-/// 내추럴은 같은 꽃이라도 라운드보다 성기게 놓는다 (시안 면적 비 약 1.4)
-pub const NATURAL_LOOSENESS: f64 = 1.4;
+/// 내추럴은 같은 꽃이라도 라운드보다 성기게 놓는다. 처음엔 시안 면적 비(약 1.4)였지만,
+/// 사진화에서 AI가 성긴 밑그림의 빈자리를 꽃으로 채워 송이 수가 늘어서 1.2로 줄였다 (Phase 4-3)
+pub const NATURAL_LOOSENESS: f64 = 1.2;
 
 /// 꽃송이(주인공 꽃 + 필러) 면적 합으로 꽃다발 윗면의 반지름(mm)을 정한다.
 /// 같은 면적의 원으로 계산하고, 모양(타원·삼각형)은 이 반지름을 바탕으로 만든다.
@@ -1381,6 +1382,21 @@ mod tests {
             // windows(2): 이웃한 두 개씩 묶어 본다
             assert!(ys.windows(2).all(|w| w[0] <= w[1]), "seed {seed}: {ys:?}");
         }
+    }
+
+    #[test]
+    fn natural_is_looser_than_round_but_not_full_of_gaps() {
+        // 사진화에서 AI가 성긴 밑그림의 빈자리를 꽃으로 채워 송이 수가 늘었다.
+        // 내추럴은 라운드보다 성기되, 라운드가 채우는 정도의 80% 이상은 채운다
+        let mean_coverage = |shape| {
+            (0..20)
+                .map(|seed| score(&layout(&t1(shape), &catalog(), seed)).coverage)
+                .sum::<f64>()
+                / 20.0
+        };
+        let (round, natural) = (mean_coverage(Shape::Round), mean_coverage(Shape::Natural));
+        assert!(natural < round, "{natural} vs {round}");
+        assert!(natural >= round * 0.8, "{natural} vs {round}");
     }
 
     #[test]
