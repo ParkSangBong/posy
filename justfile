@@ -14,7 +14,7 @@ check: rust-check web-check
 db-up:
     docker compose up -d --wait
 
-# 로컬 DB에 마이그레이션을 적용하고 시드를 넣는다. 다른 폴더를 넣으려면 `just seed <폴더>`
+# 로컬 DB에 마이그레이션을 적용하고 시드와 꽃 재료 목록(있으면)을 넣는다. 다른 폴더를 넣으려면 `just seed <폴더>`
 seed *dir: db-up
     cargo run -q -p db --bin seed -- {{dir}}
 
