@@ -110,10 +110,16 @@ pub fn color_distance(x: Lab, y: Lab) -> f64 {
 /// 평균 대신 중앙값이라 안개꽃의 가는 초록 줄기처럼 적은 부분에 끌려가지 않는다.
 /// 불투명한 픽셀이 없으면 None
 pub fn dominant_color(image: &RgbaImage) -> Option<Lab> {
+    dominant_color_where(image, |_| true)
+}
+
+// keep을 통과한 불투명 픽셀만으로 대표 색을 잰다 (check_color가 초록 줄기를 뺄 때 쓴다)
+fn dominant_color_where(image: &RgbaImage, keep: impl Fn(Lab) -> bool) -> Option<Lab> {
     let colors: Vec<Lab> = image
         .pixels()
         .filter(|p| p[3] > OPAQUE_THRESHOLD)
         .map(|p| srgb_to_lab([p[0], p[1], p[2]]))
+        .filter(|lab| keep(*lab))
         .collect();
     if colors.is_empty() {
         return None;
@@ -134,6 +140,65 @@ fn median(mut values: Vec<f64>) -> f64 {
     } else {
         values[mid]
     }
+}
+
+/// 색상각이 이보다 많이 틀리면 다시 만든다 (노랑 → 주황 약 34°, 분홍 → 보라 약 43°)
+pub const MAX_HUE_DIFF_DEG: f64 = 30.0;
+/// 목표 색의 채도가 이보다 낮으면 "무채색"(흰색 등)으로 보고 색상각 대신 채도로 판단한다
+pub const NEUTRAL_TARGET_CHROMA: f64 = 12.0;
+/// 무채색 목표인데 재료 채도가 이보다 높으면 다시 만든다 (흰 꽃이 연분홍으로 나온 경우 등)
+pub const NEUTRAL_MAX_CHROMA: f64 = 15.0;
+
+/// 큰 색 실수의 종류
+#[derive(Debug, Clone, PartialEq)]
+pub enum ColorProblem {
+    /// 색상이 목표와 많이 다르다 (노랑이 주황으로 나온 경우 등)
+    HueOff { diff_deg: f64 },
+    /// 무채색이어야 하는데 색이 진하다
+    TooColorful { chroma: f64 },
+    /// 잴 수 있는 픽셀이 없다
+    NoColor,
+}
+
+/// 재료가 목표 색에서 크게 벗어났는지 본다. 미묘한 차이는 사람이 검수 그림에서 본다.
+/// 목표가 초록이 아니면 초록 픽셀(줄기·잎)은 빼고 잰다.
+pub fn check_color(image: &RgbaImage, target: [u8; 3]) -> Result<(), ColorProblem> {
+    let target = srgb_to_lab(target);
+    let skip_green = !is_green(target);
+    let measured = dominant_color_where(image, |lab| !(skip_green && is_green(lab)))
+        .ok_or(ColorProblem::NoColor)?;
+
+    if chroma(target) < NEUTRAL_TARGET_CHROMA {
+        let c = chroma(measured);
+        return if c > NEUTRAL_MAX_CHROMA {
+            Err(ColorProblem::TooColorful { chroma: c })
+        } else {
+            Ok(())
+        };
+    }
+    // 각도 차이를 -180~180으로 맞춘 뒤 크기만 본다 (350°와 10°는 20° 차이)
+    let diff = (hue_deg(measured) - hue_deg(target) + 180.0).rem_euclid(360.0) - 180.0;
+    if diff.abs() > MAX_HUE_DIFF_DEG {
+        return Err(ColorProblem::HueOff {
+            diff_deg: diff.abs(),
+        });
+    }
+    Ok(())
+}
+
+// 채도: a·b 평면에서 원점(무채색)까지 거리
+fn chroma(c: Lab) -> f64 {
+    c.a.hypot(c.b)
+}
+
+// 색상각(도): a·b 평면의 방향. 빨강 약 30°, 노랑 약 90°, 초록 약 130°, 보라 약 -40°
+fn hue_deg(c: Lab) -> f64 {
+    c.b.atan2(c.a).to_degrees()
+}
+
+// 줄기·잎의 초록: 어느 정도 색이 있고 색상각이 100~170°
+fn is_green(c: Lab) -> bool {
+    chroma(c) > 10.0 && (100.0..=170.0).contains(&hue_deg(c))
 }
 
 #[cfg(test)]
@@ -280,5 +345,95 @@ mod tests {
     #[test]
     fn no_dominant_color_without_opaque_pixels() {
         assert_eq!(dominant_color(&RgbaImage::from_pixel(8, 8, CLEAR)), None);
+    }
+
+    // ---- check_color ----
+
+    // 색 a를 (100 - share)%, 색 b를 share% 섞은 10×10 이미지 (b는 앞쪽 열부터)
+    fn mixed(a: [u8; 3], b: [u8; 3], share: u32) -> RgbaImage {
+        RgbaImage::from_fn(10, 10, |x, _| {
+            let [r, g, bl] = if x < share / 10 { b } else { a };
+            Rgba([r, g, bl, 255])
+        })
+    }
+
+    fn hex(h: &str) -> [u8; 3] {
+        parse_hex(h).unwrap()
+    }
+
+    const YELLOW: &str = "#F6D13A";
+    const STEM: &str = "#4F7A3A";
+
+    #[test]
+    fn right_color_with_a_green_stem_passes() {
+        // 노란 튤립 70% + 초록 줄기 30%. 목표가 초록이 아니라 줄기는 빼고 잰다
+        let image = mixed(hex(YELLOW), hex(STEM), 30);
+        assert_eq!(check_color(&image, hex(YELLOW)), Ok(()));
+    }
+
+    #[test]
+    fn orange_instead_of_yellow_is_a_hue_problem() {
+        let image = mixed(hex("#E8731E"), hex(STEM), 0);
+        let result = check_color(&image, hex(YELLOW));
+        assert!(
+            matches!(result, Err(ColorProblem::HueOff { diff_deg }) if diff_deg > MAX_HUE_DIFF_DEG),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn purple_instead_of_pink_is_a_hue_problem() {
+        let image = mixed(hex("#9B59B6"), hex(STEM), 0);
+        assert!(matches!(
+            check_color(&image, hex("#F4C2CF")),
+            Err(ColorProblem::HueOff { .. })
+        ));
+    }
+
+    #[test]
+    fn slightly_different_shades_still_pass() {
+        // 실험 재료의 연핑크(목표보다 진함)와 노란빛 도는 유칼립투스는 눈으로 괜찮았다
+        assert_eq!(
+            check_color(&mixed(hex("#E8A0B4"), hex(STEM), 0), hex("#F4C2CF")),
+            Ok(())
+        );
+        assert_eq!(
+            check_color(&mixed(hex("#7A9A55"), hex(STEM), 0), hex("#9DB4A0")),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn white_baby_s_breath_with_many_stems_passes() {
+        // 안개꽃: 흰 꽃 40% + 가는 초록 줄기 60%
+        let image = mixed(hex("#F7F4EE"), hex(STEM), 60);
+        assert_eq!(check_color(&image, hex("#F7F4EE")), Ok(()));
+    }
+
+    #[test]
+    fn white_target_that_came_out_pink_is_too_colorful() {
+        let image = mixed(hex("#F4C2CF"), hex(STEM), 0);
+        assert!(matches!(
+            check_color(&image, hex("#F7F4EE")),
+            Err(ColorProblem::TooColorful { .. })
+        ));
+    }
+
+    #[test]
+    fn peach_instead_of_cream_is_a_hue_problem() {
+        // 크림은 채도가 낮지만 무채색 기준(12)보다는 높아 색상각으로 본다
+        let image = mixed(hex("#F6B99B"), hex(STEM), 0);
+        assert!(matches!(
+            check_color(&image, hex("#F3E6C8")),
+            Err(ColorProblem::HueOff { .. })
+        ));
+    }
+
+    #[test]
+    fn nothing_to_measure_is_a_problem() {
+        assert_eq!(
+            check_color(&RgbaImage::from_pixel(8, 8, CLEAR), hex(YELLOW)),
+            Err(ColorProblem::NoColor)
+        );
     }
 }
