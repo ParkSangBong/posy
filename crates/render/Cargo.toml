@@ -1,0 +1,15 @@
+[package]
+name = "render"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# 장면(Scene)과 꽃 역할(Role) 같은 도메인 타입
+bouquet-core = { path = "../bouquet-core" }
+# base64: 꽃 재료 PNG를 SVG 안에 data URI로 넣는다(SVG 파일 하나로 완결)
+base64 = "0.23.1"
+# resvg: SVG → PNG (순수 Rust). 글자는 그리지 않아서 글꼴 기능은 끄고,
+# SVG 안의 이미지를 읽는 raster-images만 켠다
+resvg = { version = "0.50.0", default-features = false, features = ["raster-images"] }
