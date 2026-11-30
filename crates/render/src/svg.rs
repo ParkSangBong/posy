@@ -2,7 +2,7 @@
 //! 포장지와 함께 장면 하나의 SVG 전체로 묶는다.
 
 use bouquet_core::catalog::Role;
-use bouquet_core::layout::{PlacedFlower, Scene};
+use bouquet_core::layout::{PlacedFlower, SPIKE_FLOWERS, Scene};
 
 use std::collections::BTreeMap;
 
@@ -50,8 +50,9 @@ pub(crate) struct Look {
 
 /// 옆모습 재료(짧은 줄기 포함). 줄기가 포장지 밖으로 나오지 않게 위쪽만 그린다
 const SIDE_VIEW: &[&str] = &["tulip", "calla"];
-/// 긴 꽃대 재료. 지름은 꽃대 폭이라 폭을 맞추고, 꽃대는 자르지 않는다
-const SPIKES: &[&str] = &["stock", "delphinium"];
+/// 긴 꽃대 재료. 지름은 꽃대 폭이라 폭을 맞추고, 꽃대는 자르지 않는다.
+/// 레이아웃도 이 꽃들을 맨 뒤에 그리도록 순서를 정해서, 목록을 bouquet-core 한곳에 둔다
+const SPIKES: &[&str] = SPIKE_FLOWERS;
 
 pub(crate) fn look(flower: &str, role: Role) -> Look {
     // 꽃 재료는 이미 조금씩 비스듬해서 장면 회전의 절반만 준다. 잎은 그대로 돈다

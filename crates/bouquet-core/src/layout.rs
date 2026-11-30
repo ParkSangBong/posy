@@ -297,12 +297,19 @@ pub fn place_greenery(stems: &[Stem], region: &Region, rng: &mut Rng) -> Vec<Pla
     leaves
 }
 
+/// 꽃대가 길쭉한 꽃(지름 = 꽃대 폭). render는 이 꽃들을 폭에 맞춰 위아래로 길게 그린다
+pub const SPIKE_FLOWERS: &[&str] = &["stock", "delphinium"];
+
+fn is_spike(f: &PlacedFlower) -> bool {
+    SPIKE_FLOWERS.contains(&f.flower.as_str())
+}
+
 /// 라운드·원사이드·한 송이는 주인공 꽃을 영역의 0.88배 안쪽에 둔다(가장자리는 필러·잎 몫).
 /// 내추럴은 성기게 퍼지도록 영역 끝까지 쓴다 (시안과 같은 값)
 pub const MAIN_INNER: f64 = 0.88;
 
 /// 후보 장면 하나를 만든다: 송이를 펼치고, 모양 영역을 정하고, 주인공 꽃 → 필러 → 잎 순서로
-/// 자리를 정한 뒤 그리는 순서(잎 → 필러 → 주인공, 주인공은 위쪽 먼저)로 늘어놓는다.
+/// 자리를 정한 뒤 그리는 순서(잎 → 필러 → 주인공, 주인공은 꽃대 먼저, 그다음 위쪽 먼저)로 늘어놓는다.
 /// 앞에서 보면 아래쪽 꽃이 보는 사람에게 더 가까워서 위쪽 꽃을 살짝 가린다.
 pub fn place_candidate(input: &BouquetInput, catalog: &Catalog, rng: &mut Rng) -> Scene {
     let stems = expand_stems(input, catalog);
@@ -320,8 +327,15 @@ pub fn place_candidate(input: &BouquetInput, catalog: &Catalog, rng: &mut Rng) -
     let fillers = place_fillers(&of_role(Role::Filler), &region, &mains, rng);
     let greenery = place_greenery(&of_role(Role::Greenery), &region, rng);
 
-    // 주인공 꽃은 위쪽(y가 작은 쪽)부터 그린다. total_cmp: NaN까지 포함해 실수의 순서를 정한다
-    mains.sort_by(|a, b| a.y_mm.total_cmp(&b.y_mm));
+    // 주인공 꽃은 꽃대를 먼저(맨 뒤에), 그다음 위쪽(y가 작은 쪽)부터 그린다.
+    // 꽃대는 위아래로 길게 그려져서 앞에 오면 위쪽 꽃을 가린다(꽃집에서도 키 큰 꽃대는 뒤에 꽂는다).
+    // bool은 false < true라서 b와 a를 바꿔 비교하면 꽃대(true)가 앞에 온다.
+    // then: 앞의 비교가 같을 때만 다음 비교를 쓴다. total_cmp: NaN까지 포함해 실수의 순서를 정한다
+    mains.sort_by(|a, b| {
+        is_spike(b)
+            .cmp(&is_spike(a))
+            .then(a.y_mm.total_cmp(&b.y_mm))
+    });
 
     let mut flowers = greenery;
     flowers.extend(fillers);
@@ -670,6 +684,7 @@ mod tests {
         Catalog {
             flowers: vec![
                 flower("rose", Role::Main, 70),
+                flower("stock", Role::Main, 40),
                 flower("gypsophila", Role::Filler, 8),
                 flower("eucalyptus", Role::Greenery, 40),
             ],
@@ -1365,6 +1380,36 @@ mod tests {
             let ys: Vec<f64> = scene.flowers[11..].iter().map(|f| f.y_mm).collect();
             // windows(2): 이웃한 두 개씩 묶어 본다
             assert!(ys.windows(2).all(|w| w[0] <= w[1]), "seed {seed}: {ys:?}");
+        }
+    }
+
+    #[test]
+    fn spike_flowers_are_drawn_behind_the_other_mains() {
+        // 꽃대(스토크 등)는 위아래로 길게 그려져서, 앞에 그리면 위쪽 꽃을 가린다
+        for seed in 0..10 {
+            let scene = place_candidate(
+                &input(&[("rose", 4), ("stock", 3)]),
+                &catalog(),
+                &mut Rng::new(seed),
+            );
+            let mains: Vec<&PlacedFlower> = scene
+                .flowers
+                .iter()
+                .filter(|f| f.role == Role::Main)
+                .collect();
+            let names: Vec<&str> = mains.iter().map(|f| f.flower.as_str()).collect();
+            assert_eq!(
+                names,
+                ["stock", "stock", "stock", "rose", "rose", "rose", "rose"],
+                "seed {seed}"
+            );
+            // 꽃대끼리, 나머지끼리는 위쪽부터
+            for group in [&mains[..3], &mains[3..]] {
+                assert!(
+                    group.windows(2).all(|w| w[0].y_mm <= w[1].y_mm),
+                    "seed {seed}"
+                );
+            }
         }
     }
 
