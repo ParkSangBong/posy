@@ -4,5 +4,6 @@
 pub mod batch;
 pub mod generate;
 pub mod image_ops;
+pub mod manifest;
 pub mod prompt;
 pub mod workflow;
