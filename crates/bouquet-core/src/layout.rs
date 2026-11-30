@@ -509,6 +509,30 @@ fn min_visibility(mains: &[&PlacedFlower]) -> f64 {
     worst
 }
 
+/// seed 하나로 만들어 보는 후보 장면 수
+pub const CANDIDATES: usize = 30;
+
+/// 꽃다발 장면을 만든다. seed에서 후보 CANDIDATES개를 만들어 점수(total)가 가장 높은 것을 고른다.
+/// 같은 입력 + 같은 seed면 항상 같은 장면이다. `validate`를 통과한 입력만 받는다.
+pub fn layout(input: &BouquetInput, catalog: &Catalog, seed: u64) -> Scene {
+    // seed로 만든 생성기에서 후보마다 seed를 하나씩 뽑아 쓴다.
+    // 후보끼리 생성기를 나눠 쓰지 않아서, 한 후보의 배치가 다른 후보에 영향을 주지 않는다
+    let mut seeds = Rng::new(seed);
+    let mut best: Option<(Scene, f64)> = None;
+    for _ in 0..CANDIDATES {
+        let scene = place_candidate(input, catalog, &mut Rng::new(seeds.next_u64()));
+        let total = score(&scene).total;
+        // 점수가 같으면 먼저 만든 후보를 남긴다 (결정적)
+        if best
+            .as_ref()
+            .is_none_or(|(_, best_total)| total > *best_total)
+        {
+            best = Some((scene, total));
+        }
+    }
+    best.expect("CANDIDATES는 1 이상이다").0
+}
+
 /// 꽃송이를 놓을 수 있는 영역. 좌표는 mm, 원점은 꽃다발 윗면의 중심, y는 아래로 갈수록 커진다
 /// (이미지 좌표와 같은 방향이라 render가 그대로 옮길 수 있다).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1514,5 +1538,151 @@ mod tests {
         );
         let h = score(&hidden);
         assert!(h.total < 0.0, "가려진 후보는 음수: {h:?}");
+    }
+
+    // ---- layout ----
+
+    #[test]
+    fn same_seed_same_scene_and_different_seed_different_scene_after_choosing() {
+        let input = t1(Shape::Round);
+        assert_eq!(layout(&input, &catalog(), 1), layout(&input, &catalog(), 1));
+        assert_ne!(layout(&input, &catalog(), 1), layout(&input, &catalog(), 2));
+    }
+
+    #[test]
+    fn chosen_scene_hides_no_main_flower() {
+        // 후보 30개 중에서 고르므로 t1 구성에서는 가려진 주인공 꽃이 없는 장면이 나와야 한다
+        for shape in [Shape::Round, Shape::OneSide, Shape::Natural] {
+            for seed in 0..5 {
+                let s = score(&layout(&t1(shape), &catalog(), seed));
+                assert!(
+                    s.min_visibility >= MIN_VISIBILITY,
+                    "{shape:?} seed {seed}: {s:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn choosing_beats_a_single_candidate_on_average() {
+        // 1위를 고른 장면의 평균 점수가 후보 하나를 그냥 쓴 것보다 높다
+        let input = t1(Shape::Round);
+        let (mut chosen, mut single) = (0.0, 0.0);
+        for seed in 0..10 {
+            chosen += score(&layout(&input, &catalog(), seed)).total;
+            single += score(&place_candidate(&input, &catalog(), &mut Rng::new(seed))).total;
+        }
+        assert!(chosen > single, "고른 것 {chosen} / 하나 {single}");
+    }
+}
+
+// ---- 속성 기반 테스트 ----
+// proptest가 무작위 입력을 만들어 넣고, 실패하면 그 입력을 가장 단순한 형태로 줄여서 보여 준다
+#[cfg(test)]
+mod properties {
+    use super::*;
+    use crate::catalog::{ColorSpec, FlowerSpec};
+    use crate::input::{ItemInput, Size};
+    use proptest::prelude::*;
+
+    fn catalog() -> Catalog {
+        let flower = |slug: &str, role, head_size_mm, colors: &[&str]| FlowerSpec {
+            slug: slug.into(),
+            role,
+            head_size_mm,
+            available_months: (1..=12).collect(),
+            colors: colors
+                .iter()
+                .map(|c| ColorSpec {
+                    slug: c.to_string(),
+                    caution_in: vec![],
+                })
+                .collect(),
+            caution_in: vec![],
+        };
+        Catalog {
+            flowers: vec![
+                flower("rose", Role::Main, 70, &["red", "white"]),
+                flower("sunflower", Role::Main, 150, &["yellow"]),
+                flower("gypsophila", Role::Filler, 45, &["white"]),
+                flower("eucalyptus", Role::Greenery, 90, &["sage_green"]),
+            ],
+            wrappings: vec!["kraft".into()],
+            sizes: vec![],
+        }
+    }
+
+    // (꽃, 색) 후보 중에서 겹치지 않게 1~4종을 고르고 각각 1~8송이
+    fn items() -> impl Strategy<Value = Vec<ItemInput>> {
+        let kinds = vec![
+            ("rose", "red"),
+            ("rose", "white"),
+            ("sunflower", "yellow"),
+            ("gypsophila", "white"),
+            ("eucalyptus", "sage_green"),
+        ];
+        proptest::sample::subsequence(kinds, 1..=4)
+            // 잎만 있는 입력은 송이 수 0이라 validate가 막는다. layout은 validate를 통과한 입력만 받는다
+            .prop_filter("꽃이 하나도 없는 입력", |chosen| {
+                chosen.iter().any(|&(flower, _)| flower != "eucalyptus")
+            })
+            .prop_flat_map(|chosen| {
+                proptest::collection::vec(1u16..=8, chosen.len()).prop_map(move |stems| {
+                    chosen
+                        .iter()
+                        .zip(stems)
+                        .map(|(&(flower, color), stems)| ItemInput {
+                            flower: flower.into(),
+                            color: color.into(),
+                            stems,
+                        })
+                        .collect()
+                })
+            })
+    }
+
+    fn input() -> impl Strategy<Value = BouquetInput> {
+        let shape = prop_oneof![
+            Just(Shape::Round),
+            Just(Shape::OneSide),
+            Just(Shape::Natural)
+        ];
+        (shape, items()).prop_map(|(shape, items)| BouquetInput {
+            shape,
+            size: Some(Size::M),
+            wrapping: "kraft".into(),
+            items,
+        })
+    }
+
+    proptest! {
+        // 레이아웃 한 번이 후보 30개를 만들어서 무겁다. 64가지 입력으로 줄인다
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        #[test]
+        fn every_stem_appears_exactly_once(input in input(), seed in any::<u64>()) {
+            let scene = layout(&input, &catalog(), seed);
+            let expected: usize = input.items.iter().map(|i| usize::from(i.stems)).sum();
+            prop_assert_eq!(scene.flowers.len(), expected);
+            for item in &input.items {
+                let n = scene.flowers.iter().filter(|f| f.flower == item.flower && f.color == item.color).count();
+                prop_assert_eq!(n, usize::from(item.stems), "{}/{}", item.flower, item.color);
+            }
+        }
+
+        #[test]
+        fn flowers_stay_where_they_belong(input in input(), seed in any::<u64>()) {
+            let scene = layout(&input, &catalog(), seed);
+            for f in &scene.flowers {
+                let reach = if f.role == Role::Filler { FILLER_REACH } else { 1.0 };
+                prop_assert!(scene.region.contains(f.x_mm / reach, f.y_mm / reach), "{:?}", f);
+                prop_assert!(f.diameter_mm > 0.0);
+            }
+        }
+
+        #[test]
+        fn same_input_and_seed_always_give_the_same_scene(input in input(), seed in any::<u64>()) {
+            prop_assert_eq!(layout(&input, &catalog(), seed), layout(&input, &catalog(), seed));
+        }
     }
 }

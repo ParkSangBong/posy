@@ -4,3 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 publish = false
+
+[dev-dependencies]
+# proptest: 무작위 입력 수백 개를 만들어 "항상 성립해야 하는 성질"을 확인하는 테스트 도구
+proptest = "1.12.0"
