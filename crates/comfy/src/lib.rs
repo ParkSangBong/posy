@@ -3,6 +3,8 @@
 //!
 //! ComfyUI는 127.0.0.1에만 열려 있고, 맥에서는 SSH 터널(Tailscale)로 접속한다.
 
+use std::collections::HashMap;
+
 /// ComfyUI와 주고받다가 생기는 에러
 #[derive(Debug, thiserror::Error)]
 pub enum ComfyError {
@@ -12,6 +14,25 @@ pub enum ComfyError {
     /// ComfyUI가 실패 상태 코드로 답했다
     #[error("ComfyUI가 {status}로 답했다: {body}")]
     Status { status: u16, body: String },
+    /// 작업을 실행하다가 실패했다 (모델 로드 실패, 메모리 부족 등)
+    #[error("작업 {prompt_id} 실패: {message}")]
+    Failed { prompt_id: String, message: String },
+    /// 정해진 시간 안에 끝나지 않았다 (GPU를 게임이 쓰고 있는 경우 등)
+    #[error("작업 {prompt_id}이 {waited_secs}초 안에 끝나지 않았다")]
+    Timeout { prompt_id: String, waited_secs: u64 },
+    /// 작업은 끝났지만 기대한 노드의 이미지 결과가 없다 (워크플로 노드 번호가 틀린 경우 등)
+    #[error("작업 {prompt_id}의 노드 {node_id}에 이미지 결과가 없다")]
+    MissingOutput { prompt_id: String, node_id: String },
+}
+
+/// ComfyUI가 저장한 결과 이미지 하나의 위치. `download_image`에 넘긴다
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct OutputImage {
+    pub filename: String,
+    pub subfolder: String,
+    /// ComfyUI의 "type" 필드 (보통 "output"). type은 Rust 예약어라 이름을 바꿔 받는다
+    #[serde(rename = "type")]
+    pub kind: String,
 }
 
 /// ComfyUI 서버 하나에 연결하는 클라이언트
@@ -66,6 +87,55 @@ impl Client {
     }
 }
 
+impl Client {
+    /// 작업이 끝날 때까지 `poll` 간격으로 /history를 확인하고, `node_id` 노드(SaveImage)의
+    /// 첫 번째 결과 이미지 위치를 돌려준다. `timeout`이 지나면 Timeout 에러.
+    pub async fn wait_for_output(
+        &self,
+        prompt_id: &str,
+        node_id: &str,
+        poll: std::time::Duration,
+        timeout: std::time::Duration,
+    ) -> Result<OutputImage, ComfyError> {
+        let started = tokio::time::Instant::now();
+        loop {
+            let response = self
+                .http
+                .get(format!("{}/history/{prompt_id}", self.base_url))
+                .send()
+                .await?;
+            // 아직 끝나지 않았으면 빈 객체 {}가 온다. 끝나면 { prompt_id: 기록 }
+            let history: HashMap<String, History> = check_status(response).await?.json().await?;
+            if let Some(entry) = history.get(prompt_id) {
+                if entry.status.status_str == "error" {
+                    return Err(ComfyError::Failed {
+                        prompt_id: prompt_id.to_string(),
+                        message: entry.status.messages.to_string(),
+                    });
+                }
+                if entry.status.completed {
+                    // and_then: 노드가 있으면 그 첫 이미지를 꺼낸다. ok_or_else: 없으면(None) 에러로 바꾼다
+                    return entry
+                        .outputs
+                        .get(node_id)
+                        .and_then(|output| output.images.first().cloned())
+                        .ok_or_else(|| ComfyError::MissingOutput {
+                            prompt_id: prompt_id.to_string(),
+                            node_id: node_id.to_string(),
+                        });
+                }
+            }
+            if started.elapsed() >= timeout {
+                return Err(ComfyError::Timeout {
+                    prompt_id: prompt_id.to_string(),
+                    waited_secs: started.elapsed().as_secs(),
+                });
+            }
+            tokio::time::sleep(poll).await;
+        }
+    }
+}
+
 // /upload/image 응답 중 필요한 부분만 읽는다 (subfolder, type 등은 무시)
 #[derive(serde::Deserialize)]
 struct Uploaded {
@@ -76,6 +146,30 @@ struct Uploaded {
 #[derive(serde::Deserialize)]
 struct Queued {
     prompt_id: String,
+}
+
+// /history/{id} 응답의 기록 하나 중 필요한 부분
+#[derive(serde::Deserialize)]
+struct History {
+    status: RunStatus,
+    #[serde(default)]
+    outputs: HashMap<String, NodeOutput>,
+}
+
+#[derive(serde::Deserialize)]
+struct RunStatus {
+    status_str: String,
+    completed: bool,
+    // 실패 이유가 담긴 메시지 목록. 모양이 일정하지 않아 그대로 받는다
+    #[serde(default)]
+    messages: serde_json::Value,
+}
+
+#[derive(serde::Deserialize)]
+struct NodeOutput {
+    // 이미지가 아닌 결과(텍스트 등)만 내는 노드도 있어서 없으면 빈 목록
+    #[serde(default)]
+    images: Vec<OutputImage>,
 }
 
 // 2xx가 아니면 상태 코드와 본문을 담은 에러로 바꾼다
@@ -212,6 +306,110 @@ mod tests {
             .unwrap_err();
         assert!(
             matches!(&err, ComfyError::Status { status: 400, body } if body.contains("missing clip")),
+            "{err:?}"
+        );
+    }
+
+    // ---- wait_for_output ----
+
+    use std::time::Duration;
+
+    const FAST: Duration = Duration::from_millis(10);
+
+    fn done(node: &str) -> serde_json::Value {
+        serde_json::json!({ "p1": {
+            "status": { "status_str": "success", "completed": true, "messages": [] },
+            "outputs": { node: { "images": [
+                { "filename": "posy_asset_00001_.png", "subfolder": "", "type": "output" }
+            ] } }
+        } })
+    }
+
+    #[tokio::test]
+    async fn waits_while_pending_then_returns_the_image() {
+        let server = MockServer::start().await;
+        // 처음 두 번은 아직 안 끝남(빈 객체), 그다음부터 완료
+        Mock::given(method("GET"))
+            .and(path("/history/p1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .up_to_n_times(2)
+            .with_priority(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/history/p1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(done("16")))
+            .mount(&server)
+            .await;
+
+        let image = Client::new(server.uri())
+            .wait_for_output("p1", "16", FAST, Duration::from_secs(5))
+            .await
+            .unwrap();
+        assert_eq!(
+            image,
+            OutputImage {
+                filename: "posy_asset_00001_.png".into(),
+                subfolder: "".into(),
+                kind: "output".into(),
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn failed_run_is_reported_with_its_message() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/history/p1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({ "p1": {
+                "status": { "status_str": "error", "completed": false,
+                            "messages": [["execution_error", { "exception_message": "CUDA out of memory" }]] },
+                "outputs": {}
+            } })))
+            .mount(&server)
+            .await;
+
+        let err = Client::new(server.uri())
+            .wait_for_output("p1", "16", FAST, Duration::from_secs(5))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, ComfyError::Failed { prompt_id, message } if prompt_id == "p1" && message.contains("CUDA out of memory")),
+            "{err:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn gives_up_after_the_timeout() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/history/p1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .mount(&server)
+            .await;
+
+        let err = Client::new(server.uri())
+            .wait_for_output("p1", "16", FAST, Duration::from_millis(60))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ComfyError::Timeout { .. }), "{err:?}");
+    }
+
+    #[tokio::test]
+    async fn finished_without_the_expected_node_is_an_error() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/history/p1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(done("9")))
+            .mount(&server)
+            .await;
+
+        let err = Client::new(server.uri())
+            .wait_for_output("p1", "16", FAST, Duration::from_secs(5))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, ComfyError::MissingOutput { node_id, .. } if node_id == "16"),
             "{err:?}"
         );
     }
