@@ -1,5 +1,6 @@
 //! 재료 생성 프롬프트. 역할(주인공·필러·잎)마다 기본 문장이 있고,
-//! 모양이 특별한 꽃(옆모습인 튤립, 꽃대가 긴 스토크 등)은 VIEW_OVERRIDES로 바꾼다.
+//! 모양이 특별한 꽃(옆모습인 튤립, 꽃대가 긴 스토크 등)과 이름만으로는 잘못 그려지는 잎
+//! (고사리처럼 나온 루스커스)은 VIEW_OVERRIDES로 바꾼다.
 
 use bouquet_core::catalog::Role;
 
@@ -17,7 +18,7 @@ pub struct AssetSpec {
     pub hex: String,
 }
 
-/// 주인공 꽃 중 "위에서 본 꽃송이"가 아닌 꽃들의 모습. {color}와 {flower}를 바꿔 넣는다
+/// 역할별 기본 모습 대신 쓰는 꽃·잎별 모습. {color}와 {flower}를 바꿔 넣는다
 pub const VIEW_OVERRIDES: &[(&str, &str)] = &[
     (
         "tulip",
@@ -46,6 +47,10 @@ pub const VIEW_OVERRIDES: &[(&str, &str)] = &[
     (
         "hydrangea",
         "a single round {color} {flower} flower cluster seen from slightly above, many small four-petal florets, no stem, no leaves",
+    ),
+    (
+        "ruscus",
+        "a single stem of Italian {flower} with {color} flat oval leaves alternating along the stem, not feathery, not fern-like, the stem pointing straight up",
     ),
 ];
 
@@ -171,6 +176,27 @@ mod tests {
         assert!(p.contains("single stem of eucalyptus"), "{p}");
         assert!(p.contains("sage green leaves"), "{p}");
         assert!(p.contains("pointing straight up"), "{p}");
+    }
+
+    #[test]
+    fn ruscus_has_flat_oval_leaves_instead_of_fern_like_ones() {
+        // 첫 일괄 생성에서 루스커스가 고사리처럼 잘게 갈라진 잎으로 나왔다
+        let p = build_prompt(&spec(
+            "ruscus",
+            "ruscus",
+            Role::Greenery,
+            "deep green",
+            "#3E6B3A",
+        ));
+        for expected in [
+            "single stem of Italian ruscus",
+            "deep green",
+            "flat oval leaves",
+            "not feathery, not fern-like",
+            "pointing straight up",
+        ] {
+            assert!(p.contains(expected), "{expected:?} 없음: {p}");
+        }
     }
 
     #[test]
