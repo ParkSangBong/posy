@@ -22,6 +22,10 @@ seed *dir: db-up
 assets *args:
     cargo run -q --release -p assets --bin generate_assets -- {{args}}
 
+# 실제 꽃 재료로 시험 꽃다발 밑그림을 그린다 (재료 PNG 필요). 예: just guide, just guide target/guide 2
+guide *args:
+    cargo run -q --release -p render --example guide -- {{args}}
+
 # Rust: 포맷 확인, clippy(경고도 실패 처리), 테스트. DB 테스트를 위해 DB를 먼저 띄운다
 rust-check: db-up
     cargo fmt --all --check
