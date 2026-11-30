@@ -136,6 +136,25 @@ impl Client {
     }
 }
 
+impl Client {
+    /// 결과 이미지(`wait_for_output`이 돌려준 위치)의 바이트를 받는다
+    pub async fn download_image(&self, image: &OutputImage) -> Result<Vec<u8>, ComfyError> {
+        // query(): 주소 파라미터를 붙인다. 공백·괄호 같은 문자를 알아서 인코딩한다
+        let response = self
+            .http
+            .get(format!("{}/view", self.base_url))
+            .query(&[
+                ("filename", image.filename.as_str()),
+                ("subfolder", image.subfolder.as_str()),
+                ("type", image.kind.as_str()),
+            ])
+            .send()
+            .await?;
+        let bytes = check_status(response).await?.bytes().await?;
+        Ok(bytes.to_vec())
+    }
+}
+
 // /upload/image 응답 중 필요한 부분만 읽는다 (subfolder, type 등은 무시)
 #[derive(serde::Deserialize)]
 struct Uploaded {
@@ -187,7 +206,7 @@ async fn check_status(response: reqwest::Response) -> Result<reqwest::Response, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::matchers::{body_json, body_string_contains, method, path};
+    use wiremock::matchers::{body_json, body_string_contains, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     // #[tokio::test]: async 테스트 함수를 tokio 실행기 위에서 돌린다
@@ -410,6 +429,58 @@ mod tests {
             .unwrap_err();
         assert!(
             matches!(&err, ComfyError::MissingOutput { node_id, .. } if node_id == "16"),
+            "{err:?}"
+        );
+    }
+
+    // ---- download_image ----
+
+    #[tokio::test]
+    async fn downloads_bytes_using_filename_subfolder_and_type() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/view"))
+            .and(query_param("filename", "posy cut (1).png"))
+            .and(query_param("subfolder", "flowers"))
+            .and(query_param("type", "output"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"\x89PNG...".to_vec()))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        // 파일 이름의 공백·괄호가 주소에서 깨지지 않아야 한다
+        let image = OutputImage {
+            filename: "posy cut (1).png".into(),
+            subfolder: "flowers".into(),
+            kind: "output".into(),
+        };
+        let bytes = Client::new(server.uri())
+            .download_image(&image)
+            .await
+            .unwrap();
+        assert_eq!(bytes, b"\x89PNG...".to_vec());
+    }
+
+    #[tokio::test]
+    async fn missing_file_is_a_status_error() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/view"))
+            .respond_with(ResponseTemplate::new(404).set_body_string("not found"))
+            .mount(&server)
+            .await;
+
+        let image = OutputImage {
+            filename: "gone.png".into(),
+            subfolder: "".into(),
+            kind: "output".into(),
+        };
+        let err = Client::new(server.uri())
+            .download_image(&image)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, ComfyError::Status { status: 404, .. }),
             "{err:?}"
         );
     }
