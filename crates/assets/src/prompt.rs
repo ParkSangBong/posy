@@ -50,7 +50,7 @@ pub const VIEW_OVERRIDES: &[(&str, &str)] = &[
     ),
     (
         "ruscus",
-        "a single stem of Italian {flower} with {color} flat oval leaves alternating along the stem, not feathery, not fern-like, the stem pointing straight up",
+        "a single stem of Italian {flower} with a few broad flat oval leaves in {color}, spaced far apart and alternating along the stem like bay leaves, not feathery, not fern-like, the stem pointing straight up",
     ),
 ];
 
@@ -180,7 +180,9 @@ mod tests {
 
     #[test]
     fn ruscus_has_flat_oval_leaves_instead_of_fern_like_ones() {
-        // 첫 일괄 생성에서 루스커스가 고사리처럼 잘게 갈라진 잎으로 나왔다
+        // 첫 일괄 생성에서 루스커스가 고사리처럼 잘게 갈라진 잎으로 나왔다.
+        // 다시 만든 재료도 잎이 촘촘히 마주 붙어 있어서 사진화하면 고사리가 됐다(Phase 4-3)
+        // → 넓은 잎 몇 장이 서로 떨어져 붙은 모습으로
         let p = build_prompt(&spec(
             "ruscus",
             "ruscus",
@@ -191,7 +193,8 @@ mod tests {
         for expected in [
             "single stem of Italian ruscus",
             "deep green",
-            "flat oval leaves",
+            "a few broad flat oval leaves",
+            "spaced far apart",
             "not feathery, not fern-like",
             "pointing straight up",
         ] {

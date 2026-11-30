@@ -1061,11 +1061,11 @@
       "color": "deep_green",
       "variant": 1,
       "file": "flowers/ruscus/deep_green/1.png",
-      "width": 120,
+      "width": 244,
       "height": 512,
       "seed": 16691088379881531753,
       "attempts": 1,
-      "prompt": "Replace the white canvas with a photo of a single stem of Italian ruscus with deep green flat oval leaves alternating along the stem, not feathery, not fern-like, the stem pointing straight up. The color is deep green (#3E6B3A). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "prompt": "Replace the white canvas with a photo of a single stem of Italian ruscus with a few broad flat oval leaves in deep green, spaced far apart and alternating along the stem like bay leaves, not feathery, not fern-like, the stem pointing straight up. The color is deep green (#3E6B3A). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
       "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
     },
     {
@@ -1073,11 +1073,11 @@
       "color": "deep_green",
       "variant": 2,
       "file": "flowers/ruscus/deep_green/2.png",
-      "width": 147,
+      "width": 221,
       "height": 512,
       "seed": 16691085081346647120,
       "attempts": 1,
-      "prompt": "Replace the white canvas with a photo of a single stem of Italian ruscus with deep green flat oval leaves alternating along the stem, not feathery, not fern-like, the stem pointing straight up. The color is deep green (#3E6B3A). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "prompt": "Replace the white canvas with a photo of a single stem of Italian ruscus with a few broad flat oval leaves in deep green, spaced far apart and alternating along the stem like bay leaves, not feathery, not fern-like, the stem pointing straight up. The color is deep green (#3E6B3A). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
       "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
     },
     {
