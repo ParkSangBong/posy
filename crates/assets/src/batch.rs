@@ -9,8 +9,12 @@ use db::seed::{SeedError, read_csv};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::manifest::Manifest;
+use comfy::{Client, ComfyError};
+
+use crate::generate::{AssetError, GenerateOptions, generate_asset};
+use crate::manifest::{Manifest, ManifestEntry, ManifestError};
 use crate::prompt::AssetSpec;
+use crate::workflow::WORKFLOW_VERSION;
 
 /// 시드 CSV(flowers.csv + flower_colors.csv)에서 꽃·색마다 재료 정보를 만든다. 시드 순서를 지킨다
 pub fn load_specs(seed_dir: &Path) -> Result<Vec<AssetSpec>, SeedError> {
@@ -89,6 +93,94 @@ pub fn plan_jobs(
         }
     }
     jobs
+}
+
+/// 일괄 생성 결과
+#[derive(Debug, Default, PartialEq)]
+pub struct BatchReport {
+    /// 만든 재료의 저장 경로
+    pub made: Vec<String>,
+    /// 만들지 못한 재료의 저장 경로와 이유 (나머지는 계속 만든다)
+    pub failed: Vec<(String, String)>,
+    /// 데스크톱 ComfyUI에 연결할 수 없어 멈췄다면 그 이유 (남은 재료는 다음 실행에서)
+    pub stopped: Option<String>,
+}
+
+/// 할 일을 하나씩 만들어 assets 폴더에 저장하고, **한 장마다** 목록 파일을 갱신한다.
+/// 그래서 언제 끊겨도 다음 실행(plan_jobs)이 남은 것부터 이어 간다.
+/// `log`에는 진행 상황 한 줄씩이 들어온다 (실행 명령이 화면에 출력한다).
+pub async fn run_batch(
+    client: &Client,
+    jobs: &[Job],
+    assets_dir: &Path,
+    options: &GenerateOptions,
+    mut log: impl FnMut(&str),
+) -> Result<BatchReport, ManifestError> {
+    let manifest_path = assets_dir.join("manifest.json");
+    let mut manifest = Manifest::load(&manifest_path)?;
+    let mut report = BatchReport::default();
+
+    for (i, job) in jobs.iter().enumerate() {
+        log(&format!(
+            "[{}/{}] {} (seed {})",
+            i + 1,
+            jobs.len(),
+            job.file,
+            job.seed
+        ));
+        match generate_asset(client, &job.spec, job.seed, options).await {
+            Ok(asset) => {
+                if let Err(e) = save_png(&asset.image, &assets_dir.join(&job.file)) {
+                    log(&format!("  저장 실패: {e}"));
+                    report
+                        .failed
+                        .push((job.file.clone(), format!("저장 실패: {e}")));
+                    continue;
+                }
+                manifest.upsert(ManifestEntry {
+                    flower: job.spec.flower_slug.clone(),
+                    color: job.spec.color_slug.clone(),
+                    variant: job.variant,
+                    file: job.file.clone(),
+                    width: asset.image.width(),
+                    height: asset.image.height(),
+                    seed: asset.seed,
+                    attempts: asset.attempts,
+                    prompt: asset.prompt,
+                    workflow: WORKFLOW_VERSION.to_string(),
+                });
+                // 한 장마다 저장해서 언제 끊겨도 여기까지는 남는다
+                manifest.save(&manifest_path)?;
+                log(&format!(
+                    "  완료: {}×{}, {}번째 시도",
+                    asset.image.width(),
+                    asset.image.height(),
+                    asset.attempts
+                ));
+                report.made.push(job.file.clone());
+            }
+            // 연결 자체가 안 되면 남은 재료도 모두 실패하므로 멈춘다
+            Err(AssetError::Comfy(ComfyError::Http(e))) => {
+                let reason = format!("ComfyUI에 연결할 수 없다: {e}");
+                log(&reason);
+                report.stopped = Some(reason);
+                break;
+            }
+            Err(e) => {
+                log(&format!("  실패: {e}"));
+                report.failed.push((job.file.clone(), e.to_string()));
+            }
+        }
+    }
+    Ok(report)
+}
+
+// 폴더가 없으면 만들고 PNG로 저장한다
+fn save_png(image: &image::RgbaImage, path: &Path) -> Result<(), image::ImageError> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    image.save(path)
 }
 
 // 시드 CSV에서 필요한 열만 읽는다 (나머지 열은 read_csv가 무시한다)
@@ -220,8 +312,6 @@ mod tests {
 
     // ---- plan_jobs ----
 
-    use crate::manifest::ManifestEntry;
-
     fn spec(flower: &str, color: &str) -> AssetSpec {
         AssetSpec {
             flower_slug: flower.into(),
@@ -319,5 +409,124 @@ mod tests {
         let dir = assets_with("unrecorded", &[asset_file("rose", "red", 1)]);
         let jobs = plan_jobs(&specs, 1, &Manifest::default(), &dir);
         assert_eq!(keys(&jobs), vec![("rose".into(), "red".into(), 1)]);
+    }
+
+    // ---- run_batch ----
+
+    use crate::test_support::{ORANGE, YELLOW, fake_comfyui, fast, png};
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, ResponseTemplate};
+
+    fn yellow(flower: &str) -> AssetSpec {
+        AssetSpec {
+            hex: "#F6D13A".into(),
+            ..spec(flower, "yellow")
+        }
+    }
+
+    fn job(flower: &str, variant: u32) -> Job {
+        Job {
+            spec: yellow(flower),
+            variant,
+            seed: asset_seed(flower, "yellow", variant),
+            file: asset_file(flower, "yellow", variant),
+        }
+    }
+
+    #[tokio::test]
+    async fn saves_each_image_and_records_it_in_the_manifest() {
+        let server = fake_comfyui().await;
+        Mock::given(method("GET"))
+            .and(path("/view"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(png(YELLOW)))
+            .mount(&server)
+            .await;
+        let dir = assets_with("batch-ok", &[]);
+        let jobs = [job("tulip", 1), job("tulip", 2)];
+
+        let mut lines = Vec::new();
+        let report = run_batch(&Client::new(server.uri()), &jobs, &dir, &fast(), |l| {
+            lines.push(l.to_string())
+        })
+        .await
+        .unwrap();
+
+        assert_eq!(
+            report.made,
+            vec!["flowers/tulip/yellow/1.png", "flowers/tulip/yellow/2.png"]
+        );
+        assert!(report.failed.is_empty() && report.stopped.is_none());
+        // 이미지 파일이 실제로 저장되고 잘라낸 크기(40×40)다
+        let saved = image::open(dir.join("flowers/tulip/yellow/2.png")).unwrap();
+        assert_eq!((saved.width(), saved.height()), (40, 40));
+        // 목록 파일에 seed·크기·워크플로 버전까지 기록된다
+        let manifest = Manifest::load(&dir.join("manifest.json")).unwrap();
+        let second = manifest.entries.iter().find(|e| e.variant == 2).unwrap();
+        assert_eq!(
+            (second.seed, second.width, second.workflow.as_str()),
+            (asset_seed("tulip", "yellow", 2), 40, WORKFLOW_VERSION)
+        );
+        // 진행 상황이 한 장마다 한 줄 이상 나온다
+        assert!(lines.len() >= 2, "{lines:?}");
+    }
+
+    #[tokio::test]
+    async fn keeps_going_after_a_failed_asset_and_keeps_earlier_records() {
+        let server = fake_comfyui().await;
+        // 첫 재료는 노랑(성공), 그 뒤로는 계속 주황(색 검사 실패)
+        Mock::given(method("GET"))
+            .and(path("/view"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(png(YELLOW)))
+            .up_to_n_times(1)
+            .with_priority(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/view"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(png(ORANGE)))
+            .mount(&server)
+            .await;
+        let dir = assets_with("batch-fail", &[]);
+
+        let report = run_batch(
+            &Client::new(server.uri()),
+            &[job("tulip", 1), job("tulip", 2)],
+            &dir,
+            &fast(),
+            |_| {},
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(report.made, vec!["flowers/tulip/yellow/1.png"]);
+        assert_eq!(report.failed.len(), 1);
+        assert_eq!(report.failed[0].0, "flowers/tulip/yellow/2.png");
+        assert!(
+            report.failed[0].1.contains("색 검사"),
+            "{:?}",
+            report.failed
+        );
+        // 실패한 것은 기록하지 않고, 앞서 만든 것은 남아 있다
+        let manifest = Manifest::load(&dir.join("manifest.json")).unwrap();
+        assert!(
+            manifest.contains("tulip", "yellow", 1) && !manifest.contains("tulip", "yellow", 2)
+        );
+    }
+
+    #[tokio::test]
+    async fn stops_when_comfyui_is_unreachable() {
+        // 데스크톱이 꺼졌거나 터널이 끊겼다: 130장을 하나씩 실패시키지 않고 바로 멈춘다
+        let dir = assets_with("batch-down", &[]);
+        let report = run_batch(
+            &Client::new("http://127.0.0.1:9"),
+            &[job("tulip", 1), job("tulip", 2)],
+            &dir,
+            &fast(),
+            |_| {},
+        )
+        .await
+        .unwrap();
+        assert!(report.made.is_empty() && report.failed.is_empty());
+        assert!(report.stopped.is_some());
     }
 }

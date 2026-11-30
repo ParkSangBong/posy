@@ -7,3 +7,7 @@ pub mod image_ops;
 pub mod manifest;
 pub mod prompt;
 pub mod workflow;
+
+// cfg(test): 테스트를 빌드할 때만 들어가는 모듈
+#[cfg(test)]
+mod test_support;

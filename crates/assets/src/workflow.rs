@@ -4,6 +4,9 @@
 
 use serde_json::Value;
 
+/// 워크플로(모델·설정) 버전. 목록 파일에 함께 기록한다. 모델이나 설정을 바꾸면 올린다
+pub const WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1";
+
 /// 결과 이미지를 저장하는 노드 번호. `wait_for_output`에 넘긴다
 pub const SAVE_NODE: &str = "20";
 
