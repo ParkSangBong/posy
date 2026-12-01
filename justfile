@@ -7,6 +7,9 @@ default:
 # DB 테스트(#[sqlx::test])가 접속할 주소. 환경 변수가 있으면 그 값을 쓴다
 export DATABASE_URL := env("DATABASE_URL", "postgres://posy:posy@127.0.0.1:5433/posy")
 
+# API와 워커가 함께 쓰는 워커 토큰. 로컬 개발용 기본값(API는 127.0.0.1에만 열린다). 배포 때는 환경 변수로 바꾼다
+export WORKER_TOKEN := env("WORKER_TOKEN", "local-dev-worker-token")
+
 # 커밋 전 필수 검사: CI와 같은 검사를 로컬에서 한 번에 돌린다
 check: rust-check web-check
 
@@ -21,6 +24,10 @@ seed *dir: db-up
 # API 서버 실행 (http://127.0.0.1:8080). 시드를 먼저 넣는다. 주소를 바꾸려면 API_ADDR=0.0.0.0:9000 just api
 api: seed
     cargo run -q -p api
+
+# AI 워커 실행: 작업을 가져와 데스크톱 ComfyUI로 사진화한다(just api가 켜져 있고, 데스크톱 ComfyUI 터널 필요)
+worker:
+    cargo run -q -p worker
 
 # 꽃 재료 일괄 생성 (데스크톱 ComfyUI 터널 필요). 예: just assets --only tulip/yellow --variants 1, just assets --dry-run
 assets *args:
