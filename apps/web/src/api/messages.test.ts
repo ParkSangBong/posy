@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { errorMessage, topic, warningMessage } from "./messages";
+import { errorMessage, topic, warningMessage, withAnd } from "./messages";
 import type { CatalogView } from "./types/CatalogView";
 
 // 실제 시드의 일부만 옮긴 작은 카탈로그
@@ -57,6 +57,17 @@ describe("topic(은/는 붙이기)", () => {
   test("한글로 끝나지 않으면 '은(는)'을 붙인다", () => {
     expect(topic("rose")).toBe("rose은(는)");
     expect(topic("")).toBe("은(는)");
+  });
+});
+
+describe("withAnd(과/와 붙이기)", () => {
+  test("받침이 있으면 '과', 없으면 '와'", () => {
+    expect(withAnd("튤립")).toBe("튤립과");
+    expect(withAnd("장미")).toBe("장미와");
+  });
+
+  test("한글로 끝나지 않으면 '과(와)'", () => {
+    expect(withAnd("rose")).toBe("rose과(와)");
   });
 });
 
