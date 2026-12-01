@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 
-use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
-use axum::http::StatusCode;
+use axum::extract::{Path, State};
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use bouquet_core::catalog::Catalog;
@@ -13,6 +14,7 @@ use bouquet_core::validate::Warning;
 use render::assets::AssetLibrary;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use sqlx::types::Json as SqlJson;
 use time::{OffsetDateTime, UtcOffset};
 
 use crate::catalog::CatalogView;
@@ -40,6 +42,8 @@ pub fn router(state: AppState) -> Router {
         // get(...): 이 경로의 GET만 받는다. 다른 메서드는 axum이 405로 답한다
         .route("/api/catalog", get(get_catalog))
         .route("/api/previews", post(post_preview))
+        .route("/api/previews/{id}", get(get_preview))
+        .route("/api/previews/{id}/guide.png", get(get_guide))
         // with_state: 핸들러들이 State(...) 추출기로 이 값을 꺼내 쓴다
         .with_state(state)
 }
@@ -60,6 +64,18 @@ pub struct PreviewCreated {
     pub seed: u32,
     pub reused: bool,
     pub warnings: Vec<Warning>,
+    pub guide_url: String,
+}
+
+/// `GET /api/previews/{id}` 응답. 공유 링크 화면이 쓴다
+#[derive(Debug, Serialize)]
+pub struct PreviewView {
+    pub id: String,
+    pub seed: u32,
+    /// 정리된 입력 (꽃 줄은 (꽃, 색) 순)
+    pub input: BouquetInput,
+    /// UTC, RFC 3339 (예: 2026-12-01T07:21:05Z)
+    pub created_at: String,
     pub guide_url: String,
 }
 
@@ -96,6 +112,55 @@ async fn post_preview(
     ))
 }
 
+// Path(id): 경로의 {id} 자리 값을 꺼낸다
+async fn get_preview(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<PreviewView>, ApiError> {
+    // created_at은 RFC 3339 문자열로 바로 만들어 읽는다(시각 타입·변환 기능을 따로 켜지 않는다)
+    let row: Option<(i64, SqlJson<BouquetInput>, String)> = sqlx::query_as(
+        r#"SELECT seed, input, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+           FROM previews WHERE id = $1"#,
+    )
+    .bind(&id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(internal)?;
+    let (seed, SqlJson(input), created_at) = row.ok_or(ApiError::NotFound)?;
+    Ok(Json(PreviewView {
+        seed: u32::try_from(seed).expect("0 ~ 2^32-1 (CHECK)"),
+        input,
+        created_at,
+        guide_url: format!("/api/previews/{id}/guide.png"),
+        id,
+    }))
+}
+
+async fn get_guide(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let png: Option<Vec<u8>> = sqlx::query_scalar("SELECT guide_png FROM previews WHERE id = $1")
+        .bind(&id)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(internal)?;
+    let png = png.ok_or(ApiError::NotFound)?;
+    // 한 번 만든 밑그림은 바뀌지 않는다 → 1년 동안 다시 묻지 않아도 된다(immutable)
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        png,
+    )
+        .into_response())
+}
+
+fn internal(e: sqlx::Error) -> ApiError {
+    ApiError::Internal(e.to_string())
+}
+
 /// 제철 검사에 쓰는 이번 달(1~12). 사용자는 한국에 있으므로 한국 시간(UTC+9) 기준
 fn month_in_korea(now: OffsetDateTime) -> u8 {
     let korea = UtcOffset::from_hms(9, 0, 0).expect("+9시간은 올바른 시차다");
@@ -121,12 +186,13 @@ mod tests {
         assert_eq!(month_in_korea(datetime!(2027-06-15 03:00 UTC)), 6);
     }
 
+    // 꽃 줄을 일부러 정렬되지 않은 순서(white → red)로 보낸다
     fn ten_roses() -> Value {
         json!({
             "shape": "round", "size": "m", "wrapping": "kraft",
             "items": [
-                { "flower": "rose", "color": "red", "stems": 6 },
-                { "flower": "rose", "color": "white", "stems": 4 }
+                { "flower": "rose", "color": "white", "stems": 4 },
+                { "flower": "rose", "color": "red", "stems": 6 }
             ]
         })
     }
@@ -240,6 +306,95 @@ mod tests {
             assert_eq!(status, StatusCode::BAD_REQUEST, "{case}");
             assert_eq!(json["error"], "bad_request", "{case}");
             assert!(json["message"].is_string(), "{case}");
+        }
+    }
+
+    // ---- GET /api/previews/{id}, guide.png ----
+
+    async fn get(state: &AppState, uri: &str) -> axum::response::Response {
+        let request = Request::get(uri).body(Body::empty()).unwrap();
+        router(state.clone()).oneshot(request).await.unwrap()
+    }
+
+    async fn json_of(response: axum::response::Response) -> Value {
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_preview_shows_its_sorted_input_seed_and_guide(pool: PgPool) {
+        let state = test_state(pool).await;
+        let (_, created) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        let id = created["id"].as_str().unwrap();
+
+        let response = get(&state, &format!("/api/previews/{id}")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = json_of(response).await;
+        assert_eq!(body["id"], id);
+        assert_eq!(body["seed"], 7);
+        // 꽃 줄은 (꽃, 색) 순으로 정리된 채 저장돼 있다: red → white
+        assert_eq!(body["input"]["items"][0]["color"], "red");
+        assert_eq!(body["input"]["items"][1]["color"], "white");
+        assert_eq!(body["input"]["shape"], "round");
+        assert_eq!(body["guide_url"], format!("/api/previews/{id}/guide.png"));
+        // 2026-12-01T07:21:05Z 모양
+        let created_at = body["created_at"].as_str().unwrap();
+        assert_eq!(created_at.len(), 20, "{created_at}");
+        assert!(
+            created_at.ends_with('Z') && created_at.as_bytes()[10] == b'T',
+            "{created_at}"
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn the_guide_is_a_png_cached_for_good(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let (_, created) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        let id = created["id"].as_str().unwrap();
+
+        let response = get(&state, &format!("/api/previews/{id}/guide.png")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "image/png");
+        // 한 번 만든 밑그림은 바뀌지 않으므로 브라우저가 다시 묻지 않게 한다
+        let cache = response.headers()["cache-control"]
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(
+            cache.contains("immutable") && cache.contains("max-age=31536000"),
+            "{cache}"
+        );
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let stored: Vec<u8> = sqlx::query_scalar("SELECT guide_png FROM previews WHERE id = $1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(bytes.as_ref(), stored.as_slice());
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn an_unknown_preview_is_404(pool: PgPool) {
+        let state = test_state(pool).await;
+        for uri in [
+            "/api/previews/NoSuchId00",
+            "/api/previews/NoSuchId00/guide.png",
+        ] {
+            let response = get(&state, uri).await;
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+            assert_eq!(
+                json_of(response).await,
+                json!({ "error": "not_found" }),
+                "{uri}"
+            );
         }
     }
 }
