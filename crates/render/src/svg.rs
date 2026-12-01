@@ -64,9 +64,10 @@ pub(crate) fn look(flower: &str, role: Role) -> Look {
         rotation_k: 0.5,
     };
     match role {
+        // 잎은 꽃보다 작게(길이 × 0.85). 1.15일 때는 장미보다 커서 꽃보다 잎이 먼저 보였다
         Role::Greenery => Look {
             fit: Fit::Height,
-            size_k: 1.15,
+            size_k: 0.85,
             anchor: (0.5, 1.0),
             keep: 1.0,
             rotation_k: 1.0,
@@ -276,13 +277,13 @@ mod tests {
 
     #[test]
     fn greenery_grows_from_its_base_by_its_length() {
-        // 유칼립투스 길이 90mm × 2 × 1.15 = 207px 높이, 밑동(아래 가운데)이 기준점
+        // 유칼립투스 길이 90mm × 2 × 0.85 = 153px 높이, 밑동(아래 가운데)이 기준점
         let b = place_flower(
             &placed("eucalyptus", Role::Greenery, 90.0, 0.0),
             &image(200, 400),
             &frame(),
         );
-        assert!(close(b.height, 207.0) && close(b.width, 103.5), "{b:?}");
+        assert!(close(b.height, 153.0) && close(b.width, 76.5), "{b:?}");
         assert_eq!(b.anchor, (0.5, 1.0));
     }
 
