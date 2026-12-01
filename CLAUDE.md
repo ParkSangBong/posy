@@ -15,7 +15,7 @@ crates/assets         꽃 재료 일괄 생성 도구. `just assets`(데스크�
 crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성). `just guide`로 눈으로 확인 (ADR-0003)
 crates/api            Axum + sqlx + PostgreSQL. `just api`로 실행. 미리보기·사진은 DB에, 작업 대기열은 photo_jobs (ADR-0004)
 crates/worker         AI 워커: 작업을 가져와 ComfyUI(Qwen)로 사진화. `just worker`로 실행(Phase 8 전까지 맥에서, ComfyUI는 SSH 터널) (ADR-0005)
-apps/web              Next.js (App Router) + TypeScript, 모바일 우선
+apps/web              Next.js (App Router) + TypeScript, 모바일 우선. `just web`으로 실행(/api는 rewrites로 API에). API 타입은 ts-rs 생성(src/api/types, 손으로 고치지 않는다) (ADR-0006)
 docs/adr              기술 결정 기록
 docs/devlog           Phase별 회고와 학습 노트
 ```
@@ -25,6 +25,7 @@ docs/devlog           Phase별 회고와 학습 노트
 - `just check`: 커밋 전 필수 검사 (Rust fmt·clippy·test + 웹 lint·test·build). CI도 같은 명령을 쓴다.
 - `just fmt`: Rust 자동 포맷
 - 웹만: `pnpm --filter web <스크립트>` / Rust 크레이트 하나만: `cargo test -p <크레이트>`
+- 웹 테스트(Vitest)는 타입을 검사하지 않는다. 타입 오류는 `next build`(just check)에서만 잡히니 커밋 전에 꼭 `just check`까지 본다.
 
 ## 진행 방식
 
