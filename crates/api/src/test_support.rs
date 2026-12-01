@@ -47,6 +47,14 @@ fn fake_library(view: &CatalogView) -> AssetLibrary {
     AssetLibrary::from_images(kinds)
 }
 
+/// photo_jobs 행 수
+pub async fn job_count(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM photo_jobs")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
 /// previews 행 수
 pub async fn preview_count(pool: &PgPool) -> i64 {
     sqlx::query_scalar("SELECT count(*) FROM previews")
