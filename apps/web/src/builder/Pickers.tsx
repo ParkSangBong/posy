@@ -4,7 +4,8 @@ import type { Size } from "@/api/types/Size";
 import type { SizeView } from "@/api/types/SizeView";
 import type { WrappingView } from "@/api/types/WrappingView";
 
-const SHAPES: { value: Shape; label: string; icon: React.ReactNode }[] = [
+// 모양 이름은 결과 화면 제목에서도 쓴다
+export const SHAPES: { value: Shape; label: string; icon: React.ReactNode }[] = [
   {
     value: "round",
     label: "라운드",
