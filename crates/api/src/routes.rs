@@ -20,6 +20,7 @@ use time::{OffsetDateTime, UtcOffset};
 use crate::catalog::CatalogView;
 use crate::error::ApiError;
 use crate::preview::create_preview;
+use crate::worker::worker_router;
 
 /// 모든 요청이 함께 쓰는 상태. 서버가 켜질 때 한 번 만든다.
 // Arc: 여러 스레드가 같은 값을 함께 읽게 하는 "참조 개수를 세는" 포인터.
@@ -34,6 +35,8 @@ pub struct AppState {
     pub catalog_view: Arc<CatalogView>,
     /// 꽃 재료 이미지 (약 36MB). 서버가 켜질 때 한 번 읽는다
     pub library: Arc<AssetLibrary>,
+    /// 워커 API 토큰(`Authorization: Bearer …`). 없으면 워커 API를 모두 거절한다
+    pub worker_token: Option<Arc<str>>,
 }
 
 /// API 경로 전체
@@ -44,6 +47,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/previews", post(post_preview))
         .route("/api/previews/{id}", get(get_preview))
         .route("/api/previews/{id}/guide.png", get(get_guide))
+        // merge: 다른 Router의 경로를 합친다(워커 경로에는 토큰 검사가 따로 걸려 있다)
+        .merge(worker_router(state.clone()))
         // with_state: 핸들러들이 State(...) 추출기로 이 값을 꺼내 쓴다
         .with_state(state)
 }
@@ -124,8 +129,7 @@ async fn get_preview(
     )
     .bind(&id)
     .fetch_optional(&state.pool)
-    .await
-    .map_err(internal)?;
+    .await?;
     let (seed, SqlJson(input), created_at) = row.ok_or(ApiError::NotFound)?;
     Ok(Json(PreviewView {
         seed: u32::try_from(seed).expect("0 ~ 2^32-1 (CHECK)"),
@@ -143,8 +147,7 @@ async fn get_guide(
     let png: Option<Vec<u8>> = sqlx::query_scalar("SELECT guide_png FROM previews WHERE id = $1")
         .bind(&id)
         .fetch_optional(&state.pool)
-        .await
-        .map_err(internal)?;
+        .await?;
     let png = png.ok_or(ApiError::NotFound)?;
     // 한 번 만든 밑그림은 바뀌지 않는다 → 1년 동안 다시 묻지 않아도 된다(immutable)
     Ok((
@@ -155,10 +158,6 @@ async fn get_guide(
         png,
     )
         .into_response())
-}
-
-fn internal(e: sqlx::Error) -> ApiError {
-    ApiError::Internal(e.to_string())
 }
 
 /// 제철 검사에 쓰는 이번 달(1~12). 사용자는 한국에 있으므로 한국 시간(UTC+9) 기준

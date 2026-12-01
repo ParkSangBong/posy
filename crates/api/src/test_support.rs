@@ -22,8 +22,12 @@ pub async fn test_state(pool: PgPool) -> AppState {
         catalog: Arc::new(catalog),
         catalog_view: Arc::new(view),
         library: Arc::new(library),
+        worker_token: Some(WORKER_TOKEN.into()),
     }
 }
+
+/// 테스트 상태의 워커 토큰
+pub const WORKER_TOKEN: &str = "test-worker-token";
 
 // 카탈로그의 꽃·색마다 그 색 hex로 칠한 작은 PNG 한 장 (CI에는 진짜 재료가 없다)
 fn fake_library(view: &CatalogView) -> AssetLibrary {

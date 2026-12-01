@@ -1,0 +1,353 @@
+//! 워커 API: 데스크톱 AI 워커가 작업을 가져가고(claim) 사진을 올리거나(complete) 실패를 알린다(fail).
+//! 모든 요청에 `Authorization: Bearer <WORKER_TOKEN>`이 있어야 한다.
+
+use axum::body::Bytes;
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{DefaultBodyLimit, Path, Request, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use subtle::ConstantTimeEq;
+
+use crate::error::ApiError;
+use crate::jobs::{AfterFailure, claim_job, complete_job, fail_job};
+use crate::routes::AppState;
+
+/// PNG 파일의 첫 8바이트
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+/// 사진 업로드 최대 크기. axum 기본값(2MB)은 사진 한 장에 빠듯하다
+pub const MAX_PHOTO_BYTES: usize = 20 * 1024 * 1024;
+
+/// `/api/worker/...` 경로. 토큰 검사 미들웨어를 모든 경로에 건다
+pub fn worker_router(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route("/api/worker/jobs/claim", post(claim))
+        .route(
+            "/api/worker/jobs/{id}/complete",
+            // 이 경로만 본문 한도를 늘린다
+            post(complete).layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES)),
+        )
+        .route("/api/worker/jobs/{id}/fail", post(fail))
+        // route_layer: 위 경로에 맞는 요청에만 미들웨어를 건다(모르는 경로는 401이 아니라 404)
+        .route_layer(middleware::from_fn_with_state(state, require_token))
+}
+
+// 미들웨어: 핸들러 앞에서 요청을 먼저 보고, 통과시키거나(next.run) 바로 응답한다(Express의 미들웨어와 같다)
+async fn require_token(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let expected = state
+        .worker_token
+        .as_deref()
+        .ok_or(ApiError::Unauthorized)?;
+    let given = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .ok_or(ApiError::Unauthorized)?;
+    // ct_eq: 앞 글자가 틀리면 바로 멈추는 ==와 달리 항상 끝까지 비교한다.
+    // 응답 시간 차이로 토큰을 한 글자씩 알아내는 공격(타이밍 공격)을 막는다
+    if bool::from(given.as_bytes().ct_eq(expected.as_bytes())) {
+        Ok(next.run(request).await)
+    } else {
+        Err(ApiError::Unauthorized)
+    }
+}
+
+// 작업이 있으면 200 + 작업, 없으면 204(본문 없음). 워커는 204면 잠시 쉬었다 다시 묻는다
+async fn claim(State(state): State<AppState>) -> Result<Response, ApiError> {
+    Ok(match claim_job(&state.pool).await? {
+        Some(job) => Json(job).into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    })
+}
+
+// 본문은 PNG 그대로(Bytes), 워크플로 버전은 헤더로 받는다(base64 JSON보다 작고 단순하다)
+async fn complete(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    let version = headers
+        .get("x-workflow-version")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| ApiError::BadRequest("X-Workflow-Version 헤더가 필요하다".into()))?;
+    if !body.starts_with(PNG_SIGNATURE) {
+        return Err(ApiError::BadRequest("본문이 PNG가 아니다".into()));
+    }
+    if complete_job(&state.pool, &id, &body, version).await? {
+        Ok(Json(json!({ "status": "done" })))
+    } else {
+        Err(ApiError::Conflict("running인 작업이 아니다".into()))
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FailRequest {
+    error: String,
+}
+
+async fn fail(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    body: Result<Json<FailRequest>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let Json(request) = body.map_err(|rejection| ApiError::BadRequest(rejection.body_text()))?;
+    if request.error.trim().is_empty() {
+        return Err(ApiError::BadRequest("실패 이유가 비어 있다".into()));
+    }
+    let status = match fail_job(&state.pool, &id, &request.error).await? {
+        Some(AfterFailure::Queued) => "queued",
+        Some(AfterFailure::Failed) => "failed",
+        None => return Err(ApiError::Conflict("running인 작업이 아니다".into())),
+    };
+    Ok(Json(json!({ "status": status })))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::routes::{AppState, router};
+    use crate::test_support::{WORKER_TOKEN, test_state};
+    use axum::body::{Body, to_bytes};
+    use axum::http::{Request, StatusCode};
+    use serde_json::{Value, json};
+    use sqlx::PgPool;
+    use tower::ServiceExt;
+
+    const PNG: &[u8] = &[0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', 1, 2, 3];
+
+    // (이름, 값) 헤더 한 줄
+    type Header<'a> = (&'a str, &'a str);
+
+    // 워커처럼 토큰을 붙여 POST한다. (상태 코드, 본문 JSON — 본문이 없으면 Null)
+    async fn worker_post(
+        state: &AppState,
+        uri: &str,
+        token: Option<&str>,
+        headers: &[Header<'_>],
+        body: Vec<u8>,
+    ) -> (StatusCode, Value) {
+        let mut request = Request::post(uri);
+        if let Some(token) = token {
+            request = request.header("authorization", format!("Bearer {token}"));
+        }
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let response = router(state.clone())
+            .oneshot(request.body(Body::from(body)).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let json = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        };
+        (status, json)
+    }
+
+    async fn claim(state: &AppState) -> (StatusCode, Value) {
+        worker_post(
+            state,
+            "/api/worker/jobs/claim",
+            Some(WORKER_TOKEN),
+            &[],
+            vec![],
+        )
+        .await
+    }
+
+    // 웹처럼 미리보기를 하나 만든다(작업도 하나 쌓인다)
+    async fn new_preview(state: &AppState, seed: u32) -> String {
+        let body = json!({
+            "input": {
+                "shape": "round", "size": "m", "wrapping": "kraft",
+                "items": [{ "flower": "rose", "color": "red", "stems": 10 }]
+            },
+            "seed": seed
+        });
+        let request = Request::post("/api/previews")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = router(state.clone()).oneshot(request).await.unwrap();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let json: Value = serde_json::from_slice(&bytes).unwrap();
+        json["id"].as_str().unwrap().to_string()
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn every_worker_route_needs_the_token(pool: PgPool) {
+        let state = test_state(pool).await;
+        let routes = [
+            "/api/worker/jobs/claim",
+            "/api/worker/jobs/Ab3dE6gH9k/complete",
+            "/api/worker/jobs/Ab3dE6gH9k/fail",
+        ];
+        for uri in routes {
+            for token in [None, Some("wrong-token"), Some("test-worker-toke")] {
+                let (status, body) = worker_post(&state, uri, token, &[], vec![]).await;
+                assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri} {token:?}");
+                assert_eq!(body, json!({ "error": "unauthorized" }), "{uri}");
+            }
+        }
+        // "Bearer " 없이 토큰만 보내도 거절
+        let (status, _) = worker_post(
+            &state,
+            "/api/worker/jobs/claim",
+            None,
+            &[("authorization", WORKER_TOKEN)],
+            vec![],
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn without_a_configured_token_the_worker_api_is_closed(pool: PgPool) {
+        let state = AppState {
+            worker_token: None,
+            ..test_state(pool).await
+        };
+        let (status, _) = claim(&state).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn claim_gives_a_job_or_204_when_there_is_none(pool: PgPool) {
+        let state = test_state(pool).await;
+        let (status, body) = claim(&state).await;
+        assert_eq!((status, body), (StatusCode::NO_CONTENT, Value::Null));
+
+        let id = new_preview(&state, 7).await;
+        let (status, job) = claim(&state).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(job["preview_id"], id.as_str());
+        assert_eq!(job["seed"], 7);
+        assert_eq!(job["attempt"], 1);
+        assert_eq!(job["input"]["items"][0]["flower"], "rose");
+        assert_eq!(job["guide_url"], format!("/api/previews/{id}/guide.png"));
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn complete_takes_a_png_body_and_its_workflow_version(pool: PgPool) {
+        let state = test_state(pool).await;
+        let id = new_preview(&state, 7).await;
+        claim(&state).await;
+        let uri = format!("/api/worker/jobs/{id}/complete");
+        let version = [("x-workflow-version", "qwen-2511-q4km/1")];
+
+        let (status, body) =
+            worker_post(&state, &uri, Some(WORKER_TOKEN), &version, PNG.to_vec()).await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::OK, json!({ "status": "done" }))
+        );
+        // 이미 끝났다
+        let (status, body) =
+            worker_post(&state, &uri, Some(WORKER_TOKEN), &version, PNG.to_vec()).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["error"], "conflict");
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn complete_rejects_a_non_png_or_a_missing_version(pool: PgPool) {
+        let state = test_state(pool).await;
+        let id = new_preview(&state, 7).await;
+        claim(&state).await;
+        let uri = format!("/api/worker/jobs/{id}/complete");
+        let version = [("x-workflow-version", "qwen-2511-q4km/1")];
+        let cases: [(&[Header], Vec<u8>, &str); 4] = [
+            (&version, vec![], "빈 본문"),
+            (&version, b"GIF89a....".to_vec(), "PNG가 아님"),
+            (&[], PNG.to_vec(), "버전 없음"),
+            (&[("x-workflow-version", " ")], PNG.to_vec(), "빈 버전"),
+        ];
+        for (headers, body, case) in cases {
+            let (status, json) = worker_post(&state, &uri, Some(WORKER_TOKEN), headers, body).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{case}");
+            assert_eq!(json["error"], "bad_request", "{case}");
+        }
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_photo_larger_than_axum_s_default_limit_is_accepted(pool: PgPool) {
+        // axum은 기본으로 본문을 2MB까지만 받는다. 사진은 그보다 클 수 있다
+        let state = test_state(pool).await;
+        let id = new_preview(&state, 7).await;
+        claim(&state).await;
+        let mut big = PNG.to_vec();
+        big.resize(3 * 1024 * 1024, 0);
+        let (status, _) = worker_post(
+            &state,
+            &format!("/api/worker/jobs/{id}/complete"),
+            Some(WORKER_TOKEN),
+            &[("x-workflow-version", "qwen-2511-q4km/1")],
+            big,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn fail_tells_whether_the_job_waits_again(pool: PgPool) {
+        let state = test_state(pool).await;
+        let id = new_preview(&state, 7).await;
+        let uri = format!("/api/worker/jobs/{id}/fail");
+        let reason = json!({ "error": "ComfyUI에 연결할 수 없다" })
+            .to_string()
+            .into_bytes();
+        let json_header = [("content-type", "application/json")];
+
+        // 아직 가져가지 않았다
+        let (status, _) = worker_post(
+            &state,
+            &uri,
+            Some(WORKER_TOKEN),
+            &json_header,
+            reason.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+
+        claim(&state).await;
+        let (status, body) = worker_post(
+            &state,
+            &uri,
+            Some(WORKER_TOKEN),
+            &json_header,
+            reason.clone(),
+        )
+        .await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::OK, json!({ "status": "queued" }))
+        );
+
+        // 이유가 없으면 400
+        claim(&state).await;
+        let (status, _) = worker_post(
+            &state,
+            &uri,
+            Some(WORKER_TOKEN),
+            &json_header,
+            b"{}".to_vec(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+}
