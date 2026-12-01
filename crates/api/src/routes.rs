@@ -47,6 +47,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/previews", post(post_preview))
         .route("/api/previews/{id}", get(get_preview))
         .route("/api/previews/{id}/guide.png", get(get_guide))
+        .route("/api/previews/{id}/photo.png", get(get_photo))
         // merge: 다른 Router의 경로를 합친다(워커 경로에는 토큰 검사가 따로 걸려 있다)
         .merge(worker_router(state.clone()))
         // with_state: 핸들러들이 State(...) 추출기로 이 값을 꺼내 쓴다
@@ -82,6 +83,16 @@ pub struct PreviewView {
     /// UTC, RFC 3339 (예: 2026-12-01T07:21:05Z)
     pub created_at: String,
     pub guide_url: String,
+    pub photo: PhotoView,
+}
+
+/// 사진화 상태. 웹은 queued·running이면 밑그림을 보여 주며 기다리고, done이면 사진으로 바꾼다
+#[derive(Debug, Serialize)]
+pub struct PhotoView {
+    /// "queued" | "running" | "done" | "failed"
+    pub status: String,
+    /// done일 때만
+    pub url: Option<String>,
 }
 
 // 핸들러: 인자 자리에 "요청에서 무엇을 꺼낼지"(추출기)를 적으면 axum이 채워 준다.
@@ -122,22 +133,57 @@ async fn get_preview(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<PreviewView>, ApiError> {
-    // created_at은 RFC 3339 문자열로 바로 만들어 읽는다(시각 타입·변환 기능을 따로 켜지 않는다)
-    let row: Option<(i64, SqlJson<BouquetInput>, String)> = sqlx::query_as(
-        r#"SELECT seed, input, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-           FROM previews WHERE id = $1"#,
+    // created_at은 RFC 3339 문자열로 바로 만들어 읽는다(시각 타입·변환 기능을 따로 켜지 않는다).
+    // 사진화 작업은 미리보기와 한 트랜잭션으로 만들어서 항상 있다. 그래도 LEFT JOIN으로 읽어,
+    // 없으면 404가 아니라 "있어야 할 것이 없다"(500 + 로그)로 드러낸다
+    let row: Option<(i64, SqlJson<BouquetInput>, String, Option<String>)> = sqlx::query_as(
+        r#"SELECT p.seed, p.input,
+                  to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                  j.status
+           FROM previews p LEFT JOIN photo_jobs j ON j.preview_id = p.id
+           WHERE p.id = $1"#,
     )
     .bind(&id)
     .fetch_optional(&state.pool)
     .await?;
-    let (seed, SqlJson(input), created_at) = row.ok_or(ApiError::NotFound)?;
+    let (seed, SqlJson(input), created_at, status) = row.ok_or(ApiError::NotFound)?;
+    let status =
+        status.ok_or_else(|| ApiError::Internal(format!("미리보기 {id}에 사진화 작업이 없다")))?;
+    let url = (status == "done").then(|| format!("/api/previews/{id}/photo.png"));
     Ok(Json(PreviewView {
         seed: u32::try_from(seed).expect("0 ~ 2^32-1 (CHECK)"),
         input,
         created_at,
         guide_url: format!("/api/previews/{id}/guide.png"),
+        photo: PhotoView { status, url },
         id,
     }))
+}
+
+async fn get_photo(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    // done이 아니면 사진이 없다(CHECK) → 404. 웹은 상태가 done일 때만 이 주소를 쓴다
+    let png: Option<Vec<u8>> = sqlx::query_scalar(
+        "SELECT photo_png FROM photo_jobs WHERE preview_id = $1 AND status = 'done'",
+    )
+    .bind(&id)
+    .fetch_optional(&state.pool)
+    .await?;
+    Ok(immutable_png(png.ok_or(ApiError::NotFound)?))
+}
+
+// 한 번 만든 밑그림·사진은 바뀌지 않는다 → 1년 동안 다시 묻지 않아도 된다(immutable)
+fn immutable_png(png: Vec<u8>) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        png,
+    )
+        .into_response()
 }
 
 async fn get_guide(
@@ -148,16 +194,7 @@ async fn get_guide(
         .bind(&id)
         .fetch_optional(&state.pool)
         .await?;
-    let png = png.ok_or(ApiError::NotFound)?;
-    // 한 번 만든 밑그림은 바뀌지 않는다 → 1년 동안 다시 묻지 않아도 된다(immutable)
-    Ok((
-        [
-            (header::CONTENT_TYPE, "image/png"),
-            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
-        ],
-        png,
-    )
-        .into_response())
+    Ok(immutable_png(png.ok_or(ApiError::NotFound)?))
 }
 
 /// 제철 검사에 쓰는 이번 달(1~12). 사용자는 한국에 있으므로 한국 시간(UTC+9) 기준
@@ -169,6 +206,7 @@ fn month_in_korea(now: OffsetDateTime) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::jobs::{claim_job, complete_job, fail_job};
     use crate::test_support::test_state;
     use axum::body::{Body, to_bytes};
     use axum::http::Request;
@@ -395,5 +433,95 @@ mod tests {
                 "{uri}"
             );
         }
+    }
+
+    // ---- 사진화 상태, photo.png ----
+
+    const PHOTO: &[u8] = &[0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', 7, 7, 7];
+
+    async fn photo_of(state: &AppState, id: &str) -> Value {
+        json_of(get(state, &format!("/api/previews/{id}")).await).await["photo"].clone()
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_preview_shows_how_its_photo_is_going(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let (_, created) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        let id = created["id"].as_str().unwrap();
+
+        assert_eq!(
+            photo_of(&state, id).await,
+            json!({ "status": "queued", "url": null })
+        );
+        claim_job(&pool).await.unwrap().unwrap();
+        assert_eq!(
+            photo_of(&state, id).await,
+            json!({ "status": "running", "url": null })
+        );
+        complete_job(&pool, id, PHOTO, "qwen/1").await.unwrap();
+        assert_eq!(
+            photo_of(&state, id).await,
+            json!({ "status": "done", "url": format!("/api/previews/{id}/photo.png") })
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_photo_that_kept_failing_shows_failed(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let (_, created) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        let id = created["id"].as_str().unwrap();
+        for _ in 0..crate::jobs::MAX_ATTEMPTS {
+            claim_job(&pool).await.unwrap().unwrap();
+            fail_job(&pool, id, "송이 수가 틀렸다").await.unwrap();
+        }
+        assert_eq!(
+            photo_of(&state, id).await,
+            json!({ "status": "failed", "url": null })
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn the_photo_is_served_only_once_it_is_done(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let (_, created) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        let id = created["id"].as_str().unwrap();
+        let uri = format!("/api/previews/{id}/photo.png");
+
+        let waiting = get(&state, &uri).await;
+        assert_eq!(waiting.status(), StatusCode::NOT_FOUND);
+        assert_eq!(json_of(waiting).await, json!({ "error": "not_found" }));
+
+        claim_job(&pool).await.unwrap().unwrap();
+        complete_job(&pool, id, PHOTO, "qwen/1").await.unwrap();
+        let response = get(&state, &uri).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "image/png");
+        // 한 번 끝난 사진도 바뀌지 않는다
+        let cache = response.headers()["cache-control"]
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(cache.contains("immutable"), "{cache}");
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(bytes.as_ref(), PHOTO);
+
+        assert_eq!(
+            get(&state, "/api/previews/NoSuchId00/photo.png")
+                .await
+                .status(),
+            StatusCode::NOT_FOUND
+        );
     }
 }
