@@ -2,7 +2,9 @@
 // 결과 화면 본문. 사진화 상태 확인(polling)과 버튼 동작이 있어 브라우저에서 돈다
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { createPreview } from "@/api/client";
 import { warningMessage } from "@/api/messages";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PreviewView } from "@/api/types/PreviewView";
@@ -39,6 +41,44 @@ export function ResultView({
   const [showGuide, setShowGuide] = useState(false);
   const photoUrl = photo.status === "done" ? photo.url : null;
   const showingPhoto = photoUrl !== null && !showGuide;
+  const imageUrl = showingPhoto ? photoUrl : preview.guide_url;
+
+  // 링크 공유: 휴대폰은 공유 창(Web Share), 없으면 주소 복사
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
+  async function shareLink() {
+    const url = window.location.href;
+    // 타입상 share는 늘 있지만, 데스크톱 브라우저 등에는 실제로 없다
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: `${title} | posy`, url });
+      } catch {
+        // 사용자가 공유 창을 닫은 경우. 할 일이 없다
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareNotice("링크를 복사했어요");
+    } catch {
+      setShareNotice("링크를 복사하지 못했어요. 주소창의 주소를 복사해 주세요.");
+    }
+  }
+
+  // 다른 배치 보기: 같은 고른 값으로 다시 만든다. seed를 보내지 않으면 서버가 새로 뽑는다
+  const router = useRouter();
+  const [remaking, setRemaking] = useState(false);
+  const [remakeFailed, setRemakeFailed] = useState(false);
+  async function remake() {
+    setRemaking(true);
+    setRemakeFailed(false);
+    const result = await createPreview({ input: preview.input });
+    if (result.ok) {
+      router.push(`/p/${encodeURIComponent(result.data.id)}`);
+      return;
+    }
+    setRemaking(false);
+    setRemakeFailed(true);
+  }
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col">
@@ -52,6 +92,18 @@ export function ResultView({
           </svg>
           다시 고르기
         </Link>
+        <button
+          type="button"
+          aria-label="링크 공유하기"
+          onClick={shareLink}
+          className="flex size-11 items-center justify-center"
+        >
+          <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <path d="M11 3V14" />
+            <path d="M7 7L11 3L15 7" />
+            <path d="M5 11V18H17V11" />
+          </svg>
+        </button>
       </header>
       <main className="flex flex-col gap-4 px-4 pt-1 pb-7">
         <div className="flex flex-col gap-2.5">
@@ -59,7 +111,7 @@ export function ResultView({
             {/* 이미지 PNG는 API가 이미 알맞은 크기(800×1000)로 만들고 오래 캐시하게 해서, next/image의 변환을 거치지 않는다 */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={showingPhoto ? photoUrl : preview.guide_url}
+              src={imageUrl}
               alt={`${title} 꽃다발 ${showingPhoto ? "AI 사진" : "밑그림"}`}
               className="block aspect-[4/5] w-full object-cover"
             />
@@ -160,6 +212,51 @@ export function ResultView({
             {warningMessage(warning, catalog)}
           </p>
         ))}
+        <div className="flex flex-col gap-2">
+          {/* download: 같은 주소(/api, rewrites)의 파일이라 브라우저가 이 이름으로 내려받는다 */}
+          <a
+            href={imageUrl}
+            download={`posy-${preview.id}.png`}
+            className="flex h-13 items-center justify-center gap-2 rounded-[14px] bg-accent text-base font-bold text-white"
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <path d="M10 3V13" />
+              <path d="M6 9L10 13L14 9" />
+              <path d="M4 16H16" />
+            </svg>
+            이미지 저장
+          </a>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={shareLink}
+              className="h-12 rounded-[14px] border border-[#dcd4ca] bg-white text-[15px] font-medium"
+            >
+              링크 공유
+            </button>
+            <button
+              type="button"
+              disabled={remaking}
+              onClick={remake}
+              className="h-12 rounded-[14px] border border-[#dcd4ca] bg-white text-[15px] font-medium disabled:opacity-50"
+            >
+              {remaking ? "만드는 중…" : "다른 배치 보기"}
+            </button>
+          </div>
+          {shareNotice && (
+            <p aria-live="polite" className="text-center text-[13px] font-medium text-accent">
+              {shareNotice}
+            </p>
+          )}
+          {remakeFailed && (
+            <p role="alert" className="text-center text-[13px] text-[#8a1c1c]">
+              다른 배치를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.
+            </p>
+          )}
+          <p className="mt-1 text-center text-xs leading-normal text-muted">
+            카카오톡에서 열었다면 사진을 길게 눌러 저장할 수 있어요.
+          </p>
+        </div>
       </main>
     </div>
   );

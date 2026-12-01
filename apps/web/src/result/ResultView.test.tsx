@@ -5,6 +5,10 @@ import type { PhotoView } from "@/api/types/PhotoView";
 import type { PreviewView } from "@/api/types/PreviewView";
 import { ResultView } from "./ResultView";
 
+// 화면 이동은 기록만 하는 가짜 라우터로
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
 const catalog: CatalogView = {
   flowers: [
     {
@@ -142,5 +146,97 @@ describe("ResultView: 고른 꽃과 꽃말", () => {
     render(<ResultView preview={preview(done)} catalog={catalog} />);
 
     expect(screen.queryByText(/조심할 꽃말/)).toBeNull();
+  });
+});
+
+describe("ResultView: 저장·공유·다른 배치", () => {
+  afterEach(() => {
+    push.mockClear();
+    // 테스트에서 붙인 navigator.share / clipboard를 지운다
+    Reflect.deleteProperty(navigator, "share");
+    Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  test("이미지 저장은 지금 보이는 이미지를 내려받는다", () => {
+    render(<ResultView preview={preview(done)} catalog={catalog} />);
+    const save = () => screen.getByRole("link", { name: "이미지 저장" });
+
+    expect(save().getAttribute("href")).toBe("/api/previews/abc/photo.png");
+    expect(save().getAttribute("download")).toBe("posy-abc.png");
+
+    fireEvent.click(screen.getByRole("button", { name: "밑그림" }));
+    expect(save().getAttribute("href")).toBe("/api/previews/abc/guide.png");
+  });
+
+  test("카카오톡처럼 내려받기가 안 되는 곳을 위해 길게 눌러 저장하는 법을 알려 준다", () => {
+    render(<ResultView preview={preview(done)} catalog={catalog} />);
+
+    expect(screen.getByText("카카오톡에서 열었다면 사진을 길게 눌러 저장할 수 있어요.")).toBeDefined();
+  });
+
+  test("공유하기가 되는 브라우저면 제목과 이 화면 주소로 공유 창을 연다", async () => {
+    const share = vi.fn(async () => {});
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    render(<ResultView preview={preview(done)} catalog={catalog} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "링크 공유" }));
+
+    await vi.waitFor(() =>
+      expect(share).toHaveBeenCalledWith({ title: "장미 4송이 | posy", url: window.location.href }),
+    );
+  });
+
+  test("공유하기가 없으면 주소를 복사하고 알려 준다", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<ResultView preview={preview(done)} catalog={catalog} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "링크 공유" }));
+
+    expect(await screen.findByText("링크를 복사했어요")).toBeDefined();
+    expect(writeText).toHaveBeenCalledWith(window.location.href);
+  });
+
+  test("머리의 공유 아이콘도 같은 일을 한다", async () => {
+    const share = vi.fn(async () => {});
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    render(<ResultView preview={preview(done)} catalog={catalog} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "링크 공유하기" }));
+
+    await vi.waitFor(() => expect(share).toHaveBeenCalled());
+  });
+
+  test("다른 배치 보기는 같은 고른 값을 새 seed로 만들고(seed는 서버가 뽑는다) 그 화면으로 간다", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({ id: "new123", seed: 9, reused: false, warnings: [], guide_url: "/x" }, { status: 201 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ResultView preview={preview(done)} catalog={catalog} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "다른 배치 보기" }));
+
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/p/new123"));
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/previews",
+      expect.objectContaining({ body: JSON.stringify({ input: preview(done).input }) }),
+    );
+  });
+
+  test("다른 배치를 만들지 못하면 알려 준다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("fetch failed");
+      }),
+    );
+    render(<ResultView preview={preview(done)} catalog={catalog} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "다른 배치 보기" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "다른 배치를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+    );
+    expect(push).not.toHaveBeenCalled();
   });
 });
