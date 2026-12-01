@@ -3,6 +3,7 @@
 
 pub mod catalog;
 pub mod error;
+pub mod jobs;
 pub mod preview;
 pub mod routes;
 
