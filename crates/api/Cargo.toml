@@ -1,0 +1,30 @@
+[package]
+name = "api"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# 검사·레이아웃과 그 입력·카탈로그 타입
+bouquet-core = { path = "../bouquet-core" }
+# axum: tokio 위에서 도는 웹 프레임워크. 경로별 함수(핸들러)와 요청 꺼내기(추출기)
+axum = "0.8.9"
+# serde / serde_json: 요청·응답 JSON
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+# sqlx: DB 크레이트와 같은 버전·기능. 카탈로그를 읽는다
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
+# thiserror: 에러 enum에 메시지를 붙인다
+thiserror = "2.0.21"
+# tokio: 비동기 실행기. 서버를 띄우고 요청을 동시에 처리한다
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net"] }
+# tracing: 요청·에러 로그. tracing-subscriber는 로그를 터미널에 찍는다
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+
+[dev-dependencies]
+# 테스트 DB에 실제 시드 CSV를 넣는다
+db = { path = "../db" }
+# tower: 서버를 띄우지 않고 라우터에 요청을 바로 넣는다(ServiceExt::oneshot)
+tower = { version = "0.5.3", features = ["util"] }
