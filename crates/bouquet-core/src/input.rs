@@ -1,7 +1,12 @@
 //! 사용자가 고른 꽃다발 구성.
+//! 웹이 JSON으로 보내고 DB에도 JSON으로 저장한다. 값은 소문자 snake_case("one_side", "m").
+
+use serde::{Deserialize, Serialize};
 
 /// 꽃다발 모양
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+// rename_all: Rust 이름(OneSide)을 JSON 이름("one_side")으로 바꾸는 규칙
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Shape {
     Round,
     OneSide,
@@ -11,7 +16,8 @@ pub enum Shape {
 }
 
 /// 꽃다발 크기. 한 송이 모양에서는 고르지 않는다
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Size {
     S,
     M,
@@ -19,7 +25,9 @@ pub enum Size {
 }
 
 /// 꽃 한 종류(꽃 + 색)와 송이 수
-#[derive(Debug, Clone, PartialEq, Eq)]
+// deny_unknown_fields: 모르는 필드가 오면 에러. 웹의 오타("colour")를 조용히 넘기지 않는다
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ItemInput {
     pub flower: String,
     pub color: String,
@@ -27,7 +35,8 @@ pub struct ItemInput {
     pub stems: u16,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BouquetInput {
     pub shape: Shape,
     // Option: 한 송이 모양이면 None

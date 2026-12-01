@@ -4,6 +4,8 @@
 
 use std::f64::consts::PI;
 
+use serde::Serialize;
+
 use crate::catalog::{Catalog, Role};
 use crate::input::{BouquetInput, Shape};
 use crate::rng::Rng;
@@ -45,8 +47,9 @@ pub fn bouquet_radius(input: &BouquetInput, catalog: &Catalog) -> f64 {
     (head_area / PACKING_DENSITY / PI).sqrt()
 }
 
-/// 완성된 장면. render가 이대로 밑그림을 그린다
-#[derive(Debug, Clone, PartialEq)]
+/// 완성된 장면. render가 이대로 밑그림을 그린다.
+/// 미리보기와 함께 DB에 JSON으로 저장해 두고, 밑그림이 왜 그렇게 나왔는지 나중에 다시 본다
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Scene {
     pub shape: Shape,
     pub region: Region,
@@ -56,7 +59,7 @@ pub struct Scene {
 }
 
 /// 장면에 놓인 꽃 한 송이(또는 잎 한 줄기)
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PlacedFlower {
     pub flower: String,
     pub color: String,
@@ -550,7 +553,8 @@ pub fn layout(input: &BouquetInput, catalog: &Catalog, seed: u64) -> Scene {
 
 /// 꽃송이를 놓을 수 있는 영역. 좌표는 mm, 원점은 꽃다발 윗면의 중심, y는 아래로 갈수록 커진다
 /// (이미지 좌표와 같은 방향이라 render가 그대로 옮길 수 있다).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Region {
     /// 라운드·내추럴: 가로 반지름 rx, 세로 반지름 ry인 타원
     Ellipse { rx: f64, ry: f64 },

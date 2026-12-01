@@ -1,11 +1,14 @@
 //! 검사와 레이아웃에 필요한 꽃 카탈로그. DB를 읽는 쪽(api)이 만들어서 넘겨준다.
 //! core는 DB를 모르고 이 구조체만 본다.
 
+use serde::Serialize;
+
 /// 꽃다발 안에서 꽃이 맡는 역할. 레이아웃 배치 방식과 송이 수 세기가 달라진다.
 // #[derive(...)]: 자주 쓰는 기능을 자동으로 만들어 준다.
 // Debug = {:?} 출력, Clone = 복사, Copy = 대입할 때 값이 그대로 복사됨(작은 값만),
 // PartialEq/Eq = == 비교
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Role {
     /// 주인공 꽃 (장미, 튤립)
     Main,
@@ -16,7 +19,8 @@ pub enum Role {
 }
 
 /// 꽃말 문화권
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Culture {
     Kr,
     West,
