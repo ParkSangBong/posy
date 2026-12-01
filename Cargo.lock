@@ -30,6 +30,7 @@ dependencies = [
  "axum",
  "bouquet-core",
  "db",
+ "rand",
  "serde",
  "serde_json",
  "sqlx",

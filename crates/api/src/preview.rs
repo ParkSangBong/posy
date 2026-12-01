@@ -1,6 +1,9 @@
 //! 미리보기 만들기: 입력 정리 → 검사 → 레이아웃 → 밑그림 → 저장.
 
 use bouquet_core::input::BouquetInput;
+// RngExt: 난수 생성기에 sample_iter 같은 편의 메서드를 붙이는 트레이트(가져와야 메서드가 보인다)
+use rand::RngExt;
+use rand::distr::Alphanumeric;
 
 /// 꽃 줄을 (꽃, 색) 순으로 정렬한다. 레이아웃은 꽃 줄 순서에 따라 배치가 달라지므로,
 /// 웹에서 고른 순서와 상관없이 같은 꽃다발이면 같은 입력 → 같은 장면·같은 미리보기가 되게 한다
@@ -13,10 +16,47 @@ pub fn normalize(mut input: BouquetInput) -> BouquetInput {
     input
 }
 
+/// 미리보기 id 길이. 62^10 ≈ 8×10^17가지라 남의 공유 링크를 추측하기 어렵다
+pub const ID_LEN: usize = 10;
+
+/// 공유 링크에도 쓰는 미리보기 id: 영문 대소문자·숫자 ID_LEN자
+pub fn new_preview_id() -> String {
+    // rand::rng(): 스레드마다 하나씩 있는, OS 난수로 시작한 암호용 난수 생성기.
+    // Alphanumeric: 62글자 중 하나를 고르게(치우침 없이) 뽑는다
+    rand::rng()
+        .sample_iter(Alphanumeric)
+        .take(ID_LEN)
+        .map(char::from)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use bouquet_core::input::{ItemInput, Shape, Size};
+
+    #[test]
+    fn preview_id_is_ten_letters_or_digits() {
+        // DB CHECK(^[A-Za-z0-9]{10}$)와 같은 모양
+        for _ in 0..1000 {
+            let id = new_preview_id();
+            assert_eq!(id.len(), ID_LEN, "{id}");
+            assert!(id.chars().all(|c| c.is_ascii_alphanumeric()), "{id}");
+        }
+    }
+
+    #[test]
+    fn preview_ids_do_not_repeat_and_use_every_kind_of_character() {
+        let ids: Vec<String> = (0..1000).map(|_| new_preview_id()).collect();
+        // 1000개가 겹칠 확률은 약 10^-12
+        let unique: std::collections::HashSet<&String> = ids.iter().collect();
+        assert_eq!(unique.len(), ids.len());
+        // 1만 글자 안에 대문자·소문자·숫자가 모두 나온다 (한 종류만 쓰면 추측하기 쉬워진다)
+        let all: String = ids.concat();
+        assert!(all.chars().any(|c| c.is_ascii_uppercase()));
+        assert!(all.chars().any(|c| c.is_ascii_lowercase()));
+        assert!(all.chars().any(|c| c.is_ascii_digit()));
+    }
 
     fn item(flower: &str, color: &str, stems: u16) -> ItemInput {
         ItemInput {
