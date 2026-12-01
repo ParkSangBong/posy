@@ -287,6 +287,7 @@ mod tests {
 
     use crate::test_support::{preview_count, test_state};
     use bouquet_core::validate::ValidationError;
+    use render::assets::{AssetImage, AssetLibrary};
     use sqlx::PgPool;
 
     fn roses(shape: Shape, items: Vec<ItemInput>) -> BouquetInput {
@@ -432,5 +433,102 @@ mod tests {
         );
         assert_eq!(a.unwrap().id, b.unwrap().id);
         assert_eq!(preview_count(&pool).await, 1);
+    }
+
+    // ---- 엔진 골든 테스트 ----
+
+    // FNV-1a 64비트 해시. std의 해시는 Rust 버전마다 바뀔 수 있어서 직접 쓴다(assets의 asset_seed와 같은 이유)
+    fn fnv1a(bytes: &[u8]) -> u64 {
+        bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &b| {
+            (hash ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
+    }
+
+    /// 이 ENGINE_VERSION에서 아래 꽃다발들을 그린 SVG의 해시
+    const GOLDEN: (&str, u64) = ("1", 6_686_015_754_295_545_648);
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn the_engine_draws_what_it_drew_when_its_version_was_set(pool: PgPool) {
+        // 레이아웃·render·시드 카탈로그를 바꿔 같은 입력·seed의 밑그림이 달라지면 이 테스트가 깨진다.
+        // 그때는 ENGINE_VERSION을 올리고 GOLDEN을 (새 버전, 새 해시)로 바꾼다. 그래야 예전 엔진으로
+        // 그린 미리보기와 새 엔진의 미리보기가 섞이지 않는다(공유 링크의 밑그림은 저장된 그대로다).
+        // resvg를 올려 픽셀만 바뀌는 경우는 SVG가 같아서 못 잡으니 그때도 직접 올린다
+        let state = test_state(pool).await;
+        // 재료는 카탈로그 색과 상관없는 회색 한 장 (시드 hex를 고쳐도 해시가 바뀌지 않게)
+        let gray = AssetImage {
+            png: svg_to_png(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#888888"/></svg>"##,
+            )
+            .unwrap(),
+            width: 16,
+            height: 16,
+        };
+        let kinds = state
+            .catalog_view
+            .flowers
+            .iter()
+            .flat_map(|f| {
+                f.colors
+                    .iter()
+                    .map(move |c| (f.slug.as_str(), c.slug.as_str()))
+            })
+            .map(|(flower, color)| (flower, color, vec![gray.clone()]))
+            .collect();
+        let library = AssetLibrary::from_images(kinds);
+
+        let bouquets = [
+            (
+                Shape::Round,
+                Some(Size::M),
+                vec![
+                    item("rose", "light_pink", 4),
+                    item("rose", "hot_pink", 3),
+                    item("rose", "cream", 3),
+                    item("gypsophila", "white", 6),
+                    item("eucalyptus", "sage_green", 5),
+                ],
+            ),
+            (
+                Shape::OneSide,
+                Some(Size::M),
+                vec![
+                    item("tulip", "yellow", 3),
+                    item("rose", "cream", 2),
+                    item("stock", "lavender", 2),
+                    item("ruscus", "deep_green", 3),
+                ],
+            ),
+            (
+                Shape::Natural,
+                Some(Size::S),
+                vec![
+                    item("lisianthus", "white", 3),
+                    item("waxflower", "white", 3),
+                ],
+            ),
+            (
+                Shape::Single,
+                None,
+                vec![item("rose", "red", 1), item("eucalyptus", "sage_green", 2)],
+            ),
+        ];
+        let mut all = String::new();
+        for (shape, size, items) in bouquets {
+            let input = normalize(BouquetInput {
+                shape,
+                size,
+                wrapping: "kraft".into(),
+                items,
+            });
+            for seed in [1, 2, 3] {
+                let scene = layout(&input, &state.catalog, seed);
+                all += &scene_svg(&scene, &library, "#C8A27A").unwrap();
+            }
+        }
+        assert_eq!(
+            (ENGINE_VERSION, fnv1a(all.as_bytes())),
+            GOLDEN,
+            "밑그림이 바뀌었다. 의도한 변경이면 ENGINE_VERSION을 올리고 GOLDEN을 바꾼다"
+        );
     }
 }
