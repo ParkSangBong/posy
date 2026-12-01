@@ -21,6 +21,8 @@ serde_json = "1.0.154"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
 # thiserror: 에러 enum에 메시지를 붙인다
 thiserror = "2.0.21"
+# time: 제철 검사에 쓰는 "한국 시간 기준 이번 달"
+time = "0.3.55"
 # tokio: 비동기 실행기. 서버를 띄우고 요청을 동시에 처리한다
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net"] }
 # tracing: 요청·에러 로그. tracing-subscriber는 로그를 터미널에 찍는다
@@ -28,6 +30,8 @@ tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 
 [dev-dependencies]
+# time의 datetime! 매크로로 테스트 시각을 적는다
+time = { version = "0.3.55", features = ["macros"] }
 # 테스트 DB에 실제 시드 CSV를 넣는다
 db = { path = "../db" }
 # tower: 서버를 띄우지 않고 라우터에 요청을 바로 넣는다(ServiceExt::oneshot)
