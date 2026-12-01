@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     // Node에서 브라우저 DOM을 흉내 내는 환경
     environment: "jsdom",
+    // 테스트 파일마다 먼저 실행할 파일(화면 정리)
+    setupFiles: ["./vitest.setup.ts"],
   },
 });
