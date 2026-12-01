@@ -73,3 +73,8 @@ export function toInput(selection: Selection): BouquetInput {
     size: selection.shape === "single" ? null : selection.size,
   };
 }
+
+/** API 입력 → 고른 값("다시 고르기"). 한 송이 입력은 크기가 없으니 기억해 둘 크기를 S로 채운다 */
+export function fromInput(input: BouquetInput): Selection {
+  return { ...input, size: input.size ?? "s" };
+}

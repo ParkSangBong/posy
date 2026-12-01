@@ -35,13 +35,24 @@ function rangeHint(status: RangeStatus, subject: string, min: number, max: numbe
   }
 }
 
-export function Builder({ catalog }: { catalog: CatalogView }) {
-  const [selection, setSelection] = useState<Selection>({
-    shape: "round",
-    size: "s",
-    wrapping: catalog.wrappings[0]?.slug ?? "",
-    items: [],
-  });
+export function Builder({
+  catalog,
+  initial,
+}: {
+  catalog: CatalogView;
+  /** "다시 고르기"로 왔을 때 예전 미리보기의 고른 값 */
+  initial?: Selection;
+}) {
+  // useState(() => ...): 처음 그릴 때 한 번만 시작 값을 정한다
+  const [selection, setSelection] = useState<Selection>(
+    () =>
+      initial ?? {
+        shape: "round",
+        size: "s",
+        wrapping: catalog.wrappings[0]?.slug ?? "",
+        items: [],
+      },
+  );
   // 바꿀 필드만 넘기면 나머지는 그대로 둔 새 값으로 바꾼다
   const update = (patch: Partial<Selection>) =>
     setSelection((current) => ({ ...current, ...patch }));

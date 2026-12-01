@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { CatalogView } from "@/api/types/CatalogView";
-import { rangeStatus, setStems, sizeRange, stemTotal, toInput } from "./selection";
+import { fromInput, rangeStatus, setStems, sizeRange, stemTotal, toInput } from "./selection";
 import type { ItemInput } from "@/api/types/ItemInput";
 import type { SizeView } from "@/api/types/SizeView";
 
@@ -151,6 +151,28 @@ describe("toInput", () => {
       shape: "round",
       size: "s",
       wrapping: "pink",
+      items,
+    });
+  });
+});
+
+describe("fromInput", () => {
+  const items: ItemInput[] = [{ flower: "rose", color: "red", stems: 7 }];
+
+  test("예전 입력을 그대로 고른 값으로 되살린다", () => {
+    expect(fromInput({ shape: "round", size: "m", wrapping: "pink", items })).toEqual({
+      shape: "round",
+      size: "m",
+      wrapping: "pink",
+      items,
+    });
+  });
+
+  test("한 송이 입력(size: null)이면 기억해 둘 크기를 S로 채운다", () => {
+    expect(fromInput({ shape: "single", size: null, wrapping: "kraft", items })).toEqual({
+      shape: "single",
+      size: "s",
+      wrapping: "kraft",
       items,
     });
   });
