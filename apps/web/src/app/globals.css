@@ -1,1 +1,21 @@
 @import "tailwindcss";
+
+/* 시안(posy 웹 시안)의 색. Tailwind 4는 --color-이름을 bg-이름, text-이름 같은 클래스로 만든다 */
+@theme {
+  --color-paper: #faf8f5; /* 화면 바탕 */
+  --color-ink: #24201d; /* 본문 글자 */
+  --color-muted: #6b635c; /* 보조 글자 */
+  --color-subtle: #57504a; /* 고르지 않은 버튼 글자 */
+  --color-line: #ece6de; /* 카드 테두리 */
+  --color-field: #e3dcd3; /* 버튼 테두리 */
+  --color-track: #f2eee8; /* 세그먼트 바탕 */
+  --color-accent: #2e5e4e; /* 강조(차분한 그린) */
+  --color-accent-soft: #eef4f1; /* 고른 버튼 바탕 */
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  /* 한글을 글자 중간이 아니라 띄어쓰기에서 줄바꿈한다("드려/요." 방지) */
+  word-break: keep-all;
+}
