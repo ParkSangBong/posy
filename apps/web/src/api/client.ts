@@ -1,0 +1,69 @@
+// posy API를 부르는 함수. 응답 타입은 Rust에서 생성한 ./types를 쓴다.
+// 실패도 throw하지 않고 값으로 돌려줘서, 화면이 kind별로 나눠 처리하게 한다.
+import type { CatalogView } from "./types/CatalogView";
+import type { CreatePreviewRequest } from "./types/CreatePreviewRequest";
+import type { PreviewCreated } from "./types/PreviewCreated";
+import type { PreviewView } from "./types/PreviewView";
+import type { Report } from "./types/Report";
+
+export type ApiFailure =
+  /** 422: 꽃다발을 만들 수 없다(사용자가 고칠 일). 에러와 경고를 함께 담는다 */
+  | { kind: "invalid"; report: Report }
+  | { kind: "not_found" }
+  /** 서버에 닿지 않았다(API 꺼짐, 인터넷 끊김) */
+  | { kind: "network" }
+  /** 그 밖의 상태 코드(400, 500 등). 웹이나 서버의 버그다 */
+  | { kind: "unexpected"; status: number };
+
+export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiFailure };
+
+// base: 브라우저에서는 ""(같은 주소, rewrites가 API로 넘긴다).
+// 서버 컴포넌트에서는 rewrites를 거치지 않으니 API 주소를 넘긴다
+async function request<T>(
+  base: string,
+  path: string,
+  init?: RequestInit,
+): Promise<ApiResult<T>> {
+  let response: Response;
+  try {
+    response = await fetch(`${base}${path}`, init);
+  } catch {
+    return { ok: false, error: { kind: "network" } };
+  }
+  if (response.ok) {
+    return { ok: true, data: (await response.json()) as T };
+  }
+  if (response.status === 422) {
+    return {
+      ok: false,
+      error: { kind: "invalid", report: (await response.json()) as Report },
+    };
+  }
+  if (response.status === 404) {
+    return { ok: false, error: { kind: "not_found" } };
+  }
+  return { ok: false, error: { kind: "unexpected", status: response.status } };
+}
+
+export function fetchCatalog(base = ""): Promise<ApiResult<CatalogView>> {
+  return request(base, "/api/catalog");
+}
+
+/** 201(새로 만듦)과 200(같은 꽃다발 다시 씀) 모두 성공이다. 구분은 data.reused */
+export function createPreview(
+  body: CreatePreviewRequest,
+  base = "",
+): Promise<ApiResult<PreviewCreated>> {
+  return request(base, "/api/previews", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function getPreview(
+  id: string,
+  base = "",
+): Promise<ApiResult<PreviewView>> {
+  return request(base, `/api/previews/${encodeURIComponent(id)}`);
+}
