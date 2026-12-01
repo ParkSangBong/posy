@@ -2,7 +2,7 @@
 
 꽃 선물 초보를 위한 꽃다발 미리보기 서비스
 
-> 🚧 개발 중입니다. Phase 5(API: 카탈로그, 미리보기, 사진화 작업 대기열)까지 마쳤어요. 다음은 Phase 6(데스크톱 AI 워커)예요. 미리보기 방식은 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md), 밑그림 그리는 방식은 [ADR-0003](docs/adr/0003-render-svg-resvg.md), 저장과 작업 대기열은 [ADR-0004](docs/adr/0004-preview-storage-and-photo-queue.md)에 정리했어요.
+> 🚧 개발 중입니다. Phase 6(데스크톱 AI 워커)까지 마쳐서, 미리보기를 요청하면 밑그림이 바로 나오고 약 1분 뒤 사진이 생겨요. 다음은 Phase 7(웹 화면)이에요. 미리보기 방식은 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md), 밑그림 그리는 방식은 [ADR-0003](docs/adr/0003-render-svg-resvg.md), 저장과 작업 대기열은 [ADR-0004](docs/adr/0004-preview-storage-and-photo-queue.md), 사진화 워커는 [ADR-0005](docs/adr/0005-photo-worker.md)에 정리했어요.
 
 ## 어떤 서비스인가요?
 
@@ -48,7 +48,9 @@ flowchart LR
 - 같은 입력과 같은 seed면 밑그림은 항상 같아요. AI 결과는 한 번 만들면 저장해서 다시 써요.
 - 이렇게 정한 이유는 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md)에 있어요. Phase 4 마지막 시험에서 밑그림 24장 중 23장을 AI가 꽃 종류·색·송이 수 그대로 사진화했어요.
 
-현재 구현된 부분은 `db`(꽃 카탈로그·꽃 재료·미리보기·사진화 작업 테이블, 시드 데이터), `bouquet-core`(입력 유효성 검사, 레이아웃 엔진), `comfy`·`assets`(데스크톱 ComfyUI로 꽃 재료 118장 만들기), `render`(장면 → 밑그림 PNG), `api`(아래 API), `apps/web`(기본 골격)이에요.
+현재 구현된 부분은 `db`(꽃 카탈로그·꽃 재료·미리보기·사진화 작업 테이블, 시드 데이터), `bouquet-core`(입력 유효성 검사, 레이아웃 엔진), `comfy`·`assets`(데스크톱 ComfyUI로 꽃 재료 118장 만들기), `render`(장면 → 밑그림 PNG), `api`(아래 API), `worker`(작업을 가져와 데스크톱 ComfyUI로 사진화), `apps/web`(기본 골격)이에요.
+
+AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 틀려요(Phase 6 첫 실행 5장 중 2장이 색 하나·꽃대 하나가 달랐어요). 송이 수를 자동으로 세는 오픈 모델을 시험했는데 아직 믿을 만하지 않아서, 자동 검사는 미뤘어요([ADR-0005](docs/adr/0005-photo-worker.md)).
 
 ### API
 
@@ -69,7 +71,7 @@ flowchart LR
 | 3 | `bouquet-core`: 유효성 검사, 레이아웃(장면 계산) ✅ |
 | 4 | `render`: 장면 → 밑그림 PNG, 꽃 재료 만들기 ✅ |
 | 5 | `api`: 미리보기 생성, 작업 상태, 공유 링크 ✅ |
-| 6 | AI 워커: 데스크톱 ComfyUI 연동 |
+| 6 | AI 워커: 데스크톱 ComfyUI 연동 ✅ (송이 수 자동 검사는 보류) |
 | 7 | 웹: 선택 화면, 미리보기, 저장·공유 |
 | 8 | 배포·운영 |
 | 나중 | 가격 범위, AI 결과 송이 수 자동 검사 |
@@ -105,7 +107,8 @@ flowchart LR
 pnpm install              # 웹 의존성 설치
 just check                # 전체 검사 (Rust fmt·clippy·test + 웹 lint·test·build)
 just seed                 # 로컬 DB에 마이그레이션 적용 + 꽃 카탈로그 시드·꽃 재료 목록 적재
-just api                  # API 서버 (http://127.0.0.1:8080). 워커 API를 쓰려면 WORKER_TOKEN=... just api
+just api                  # API 서버 (http://127.0.0.1:8080)
+just worker               # AI 워커 (API가 켜져 있고, 데스크톱 ComfyUI SSH 터널 필요). 로컬은 justfile의 개발용 토큰을 함께 쓴다
 just guide                # 실제 꽃 재료로 시험 꽃다발 밑그림 8장 (target/guide/, 재료 PNG 필요)
 just assets --dry-run     # 꽃 재료 생성 계획 보기 (실제 생성은 데스크톱 ComfyUI 터널 필요)
 cargo run -q --release -p bouquet-core --example layout_svg   # 레이아웃 디버그 그림 (target/layout-debug.svg)
@@ -121,6 +124,7 @@ crates/comfy          ComfyUI HTTP 클라이언트 (재료 생성, 나중에 AI 
 crates/assets         꽃 재료 일괄 생성 도구 (프롬프트, 배경 제거, 색 검사, 목록 파일)
 crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성, 포장지·리본)
 crates/api            Axum API 서버: 카탈로그, 미리보기, 사진화 작업 대기열과 워커 API
+crates/worker         AI 워커: 작업을 가져와 데스크톱 ComfyUI(Qwen)로 사진화하고 결과를 올린다
 assets/manifest.json  꽃 재료 목록 (이미지 PNG는 용량 때문에 git 밖)
 apps/web              Next.js 웹 앱
 docs/adr              기술 결정 기록 (ADR)

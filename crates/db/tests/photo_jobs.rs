@@ -20,23 +20,25 @@ async fn insert_preview(pool: &PgPool, id: &str) {
     .expect("기준 미리보기");
 }
 
-// 상태·가져간 시각·사진·워크플로 버전을 정해 작업 하나를 넣는다
+// 상태·가져간 시각·사진·워크플로 버전·사진 seed를 정해 작업 하나를 넣는다
 async fn insert_job(
     pool: &PgPool,
     status: &str,
     claimed: bool,
     photo: Option<&[u8]>,
     workflow: Option<&str>,
+    seed: Option<i64>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO photo_jobs (preview_id, status, claimed_at, photo_png, workflow_version)
-         VALUES ($1, $2, CASE WHEN $3 THEN now() END, $4, $5)",
+        "INSERT INTO photo_jobs (preview_id, status, claimed_at, photo_png, workflow_version, photo_seed)
+         VALUES ($1, $2, CASE WHEN $3 THEN now() END, $4, $5, $6)",
     )
     .bind(PREVIEW)
     .bind(status)
     .bind(claimed)
     .bind(photo)
     .bind(workflow)
+    .bind(seed)
     .execute(pool)
     .await?;
     Ok(())
@@ -63,11 +65,11 @@ async fn a_new_job_waits_with_no_attempts(pool: PgPool) {
 #[sqlx::test]
 async fn one_job_per_existing_preview(pool: PgPool) {
     insert_preview(&pool, PREVIEW).await;
-    insert_job(&pool, "queued", false, None, None)
+    insert_job(&pool, "queued", false, None, None, None)
         .await
         .unwrap();
     assert_violation(
-        insert_job(&pool, "queued", false, None, None).await,
+        insert_job(&pool, "queued", false, None, None, None).await,
         ErrorKind::UniqueViolation,
         "같은 미리보기에 작업 둘",
     );
@@ -82,7 +84,7 @@ async fn one_job_per_existing_preview(pool: PgPool) {
 async fn status_is_one_of_four(pool: PgPool) {
     insert_preview(&pool, PREVIEW).await;
     assert_check_violation(
-        insert_job(&pool, "pending", false, None, None).await,
+        insert_job(&pool, "pending", false, None, None, None).await,
         "모르는 상태",
     );
 }
@@ -92,10 +94,10 @@ async fn a_running_job_knows_when_it_was_claimed(pool: PgPool) {
     // 오래 끝나지 않은 작업을 되찾으려면 가져간 시각이 필요하다
     insert_preview(&pool, PREVIEW).await;
     assert_check_violation(
-        insert_job(&pool, "running", false, None, None).await,
+        insert_job(&pool, "running", false, None, None, None).await,
         "가져간 시각 없는 running",
     );
-    insert_job(&pool, "running", true, None, None)
+    insert_job(&pool, "running", true, None, None, None)
         .await
         .expect("가져간 시각 있는 running");
 }
@@ -112,13 +114,40 @@ async fn only_a_done_job_has_a_photo_and_it_must(pool: PgPool) {
         ("failed", Some(png), Some("w1"), "사진 있는 failed"),
     ] {
         assert_check_violation(
-            insert_job(&pool, status, false, photo, workflow).await,
+            insert_job(&pool, status, false, photo, workflow, Some(7)).await,
             case,
         );
     }
-    insert_job(&pool, "done", false, Some(png), Some("w1"))
+    insert_job(&pool, "done", false, Some(png), Some("w1"), Some(7))
         .await
-        .expect("사진과 버전이 있는 done");
+        .expect("사진·버전·seed가 있는 done");
+}
+
+#[sqlx::test]
+async fn a_done_photo_keeps_its_32_bit_seed(pool: PgPool) {
+    // AI 결과는 결정적이지 않아서 같은 사진을 다시 만들려면 seed가 필요하다
+    insert_preview(&pool, PREVIEW).await;
+    let png: &[u8] = &[0x89, b'P', b'N', b'G'];
+    for (seed, case) in [
+        (None, "seed 없는 done"),
+        (Some(-1), "음수 seed"),
+        (Some(4_294_967_296), "2^32 seed"),
+    ] {
+        assert_check_violation(
+            insert_job(&pool, "done", false, Some(png), Some("w1"), seed).await,
+            case,
+        );
+    }
+    insert_job(
+        &pool,
+        "done",
+        false,
+        Some(png),
+        Some("w1"),
+        Some(4_294_967_295),
+    )
+    .await
+    .expect("2^32 - 1");
 }
 
 #[sqlx::test]

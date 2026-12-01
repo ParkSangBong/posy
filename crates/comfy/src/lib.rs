@@ -5,6 +5,8 @@
 
 use std::collections::HashMap;
 
+pub mod qwen;
+
 /// ComfyUI와 주고받다가 생기는 에러
 #[derive(Debug, thiserror::Error)]
 pub enum ComfyError {
@@ -132,6 +134,22 @@ impl Client {
                 });
             }
             tokio::time::sleep(poll).await;
+        }
+    }
+}
+
+impl Client {
+    /// ComfyUI가 켜져 있고 답하는가 (`/system_stats`가 200). 워커는 꺼져 있으면 작업을 가져가지 않는다
+    pub async fn is_up(&self) -> bool {
+        // 연결이 안 되거나(Err) 200이 아니면 꺼진 것으로 본다
+        match self
+            .http
+            .get(format!("{}/system_stats", self.base_url))
+            .send()
+            .await
+        {
+            Ok(response) => response.status().is_success(),
+            Err(_) => false,
         }
     }
 }
@@ -483,5 +501,29 @@ mod tests {
             matches!(err, ComfyError::Status { status: 404, .. }),
             "{err:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn is_up_when_system_stats_answers_200() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/system_stats"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .mount(&server)
+            .await;
+        assert!(Client::new(server.uri()).is_up().await);
+    }
+
+    #[tokio::test]
+    async fn is_not_up_when_it_errors_or_is_unreachable() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/system_stats"))
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&server)
+            .await;
+        assert!(!Client::new(server.uri()).is_up().await);
+        // 9번 포트에는 아무도 없다 (데스크톱이 꺼졌거나 터널이 끊긴 경우)
+        assert!(!Client::new("http://127.0.0.1:9").is_up().await);
     }
 }

@@ -70,7 +70,7 @@ async fn claim(State(state): State<AppState>) -> Result<Response, ApiError> {
     })
 }
 
-// 본문은 PNG 그대로(Bytes), 워크플로 버전은 헤더로 받는다(base64 JSON보다 작고 단순하다)
+// 본문은 PNG 그대로(Bytes), 워크플로 버전과 사진 seed는 헤더로 받는다(base64 JSON보다 작고 단순하다)
 async fn complete(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -83,10 +83,16 @@ async fn complete(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .ok_or_else(|| ApiError::BadRequest("X-Workflow-Version 헤더가 필요하다".into()))?;
+    // parse::<u32>(): 숫자가 아니거나 음수, 2^32 이상이면 에러
+    let seed = headers
+        .get("x-photo-seed")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u32>().ok())
+        .ok_or_else(|| ApiError::BadRequest("X-Photo-Seed 헤더(0 ~ 2^32-1)가 필요하다".into()))?;
     if !body.starts_with(PNG_SIGNATURE) {
         return Err(ApiError::BadRequest("본문이 PNG가 아니다".into()));
     }
-    if complete_job(&state.pool, &id, &body, version).await? {
+    if complete_job(&state.pool, &id, &body, version, seed).await? {
         Ok(Json(json!({ "status": "done" })))
     } else {
         Err(ApiError::Conflict("running인 작업이 아니다".into()))
@@ -249,7 +255,10 @@ mod tests {
         let id = new_preview(&state, 7).await;
         claim(&state).await;
         let uri = format!("/api/worker/jobs/{id}/complete");
-        let version = [("x-workflow-version", "qwen-2511-q4km/1")];
+        let version = [
+            ("x-workflow-version", "qwen-2511-q4km/1"),
+            ("x-photo-seed", "77"),
+        ];
 
         let (status, body) =
             worker_post(&state, &uri, Some(WORKER_TOKEN), &version, PNG.to_vec()).await;
@@ -270,12 +279,32 @@ mod tests {
         let id = new_preview(&state, 7).await;
         claim(&state).await;
         let uri = format!("/api/worker/jobs/{id}/complete");
-        let version = [("x-workflow-version", "qwen-2511-q4km/1")];
-        let cases: [(&[Header], Vec<u8>, &str); 4] = [
+        let version = [
+            ("x-workflow-version", "qwen-2511-q4km/1"),
+            ("x-photo-seed", "77"),
+        ];
+        let v = ("x-workflow-version", "qwen-2511-q4km/1");
+        let cases: [(&[Header], Vec<u8>, &str); 8] = [
             (&version, vec![], "빈 본문"),
             (&version, b"GIF89a....".to_vec(), "PNG가 아님"),
-            (&[], PNG.to_vec(), "버전 없음"),
-            (&[("x-workflow-version", " ")], PNG.to_vec(), "빈 버전"),
+            (&[("x-photo-seed", "77")], PNG.to_vec(), "버전 없음"),
+            (
+                &[("x-workflow-version", " "), ("x-photo-seed", "77")],
+                PNG.to_vec(),
+                "빈 버전",
+            ),
+            (&[v], PNG.to_vec(), "seed 없음"),
+            (
+                &[v, ("x-photo-seed", "abc")],
+                PNG.to_vec(),
+                "숫자가 아닌 seed",
+            ),
+            (&[v, ("x-photo-seed", "-1")], PNG.to_vec(), "음수 seed"),
+            (
+                &[v, ("x-photo-seed", "4294967296")],
+                PNG.to_vec(),
+                "2^32 seed",
+            ),
         ];
         for (headers, body, case) in cases {
             let (status, json) = worker_post(&state, &uri, Some(WORKER_TOKEN), headers, body).await;
@@ -296,7 +325,10 @@ mod tests {
             &state,
             &format!("/api/worker/jobs/{id}/complete"),
             Some(WORKER_TOKEN),
-            &[("x-workflow-version", "qwen-2511-q4km/1")],
+            &[
+                ("x-workflow-version", "qwen-2511-q4km/1"),
+                ("x-photo-seed", "77"),
+            ],
             big,
         )
         .await;

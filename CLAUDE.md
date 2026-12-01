@@ -14,7 +14,7 @@ crates/comfy          ComfyUI HTTP 클라이언트 (재료 생성, Phase 6 워�
 crates/assets         꽃 재료 일괄 생성 도구. `just assets`(데스크톱 ComfyUI 터널 필요)
 crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성). `just guide`로 눈으로 확인 (ADR-0003)
 crates/api            Axum + sqlx + PostgreSQL. `just api`로 실행. 미리보기·사진은 DB에, 작업 대기열은 photo_jobs (ADR-0004)
-crates/worker         (Phase 6) AI 워커: 데스크톱에서 ComfyUI로 밑그림을 사진화
+crates/worker         AI 워커: 작업을 가져와 ComfyUI(Qwen)로 사진화. `just worker`로 실행(Phase 8 전까지 맥에서, ComfyUI는 SSH 터널) (ADR-0005)
 apps/web              Next.js (App Router) + TypeScript, 모바일 우선
 docs/adr              기술 결정 기록
 docs/devlog           Phase별 회고와 학습 노트

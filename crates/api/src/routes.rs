@@ -462,7 +462,7 @@ mod tests {
             photo_of(&state, id).await,
             json!({ "status": "running", "url": null })
         );
-        complete_job(&pool, id, PHOTO, "qwen/1").await.unwrap();
+        complete_job(&pool, id, PHOTO, "qwen/1", 77).await.unwrap();
         assert_eq!(
             photo_of(&state, id).await,
             json!({ "status": "done", "url": format!("/api/previews/{id}/photo.png") })
@@ -504,7 +504,7 @@ mod tests {
         assert_eq!(json_of(waiting).await, json!({ "error": "not_found" }));
 
         claim_job(&pool).await.unwrap().unwrap();
-        complete_job(&pool, id, PHOTO, "qwen/1").await.unwrap();
+        complete_job(&pool, id, PHOTO, "qwen/1", 77).await.unwrap();
         let response = get(&state, &uri).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()["content-type"], "image/png");

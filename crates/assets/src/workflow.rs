@@ -2,6 +2,7 @@
 //! 흰 캔버스 → Qwen-Image-Edit-2511(GGUF Q4 + Lightning 4단계)로 꽃 그리기
 //! → BiRefNet Matting으로 배경 제거 → 투명 PNG로 저장.
 
+use comfy::qwen::{IMAGE_NODE, edit_nodes};
 use serde_json::Value;
 
 /// 워크플로(모델·설정) 버전. 목록 파일에 함께 기록한다. 모델이나 설정을 바꾸면 올린다
@@ -10,49 +11,32 @@ pub const WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4+birefne
 /// 결과 이미지를 저장하는 노드 번호. `wait_for_output`에 넘긴다
 pub const SAVE_NODE: &str = "20";
 
-// 데스크톱 ComfyUI에 설치된 모델 파일
-pub const UNET: &str = "qwen-image-edit-2511-Q4_K_M.gguf";
-pub const CLIP: &str = "qwen_2.5_vl_7b_fp8_scaled.safetensors";
-pub const VAE: &str = "qwen_image_vae.safetensors";
-pub const LORA: &str = "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors";
+// 배경 제거 모델 파일 (재료 만들기에만 쓴다)
 pub const MATTING: &str = "Matting.safetensors";
 
 /// `canvas`(업로드한 흰 캔버스 이름)에 `prompt`대로 꽃을 그리고 배경을 지우는 워크플로
 pub fn asset_workflow(canvas: &str, prompt: &str, seed: u64) -> Value {
-    // json!: JSON을 그대로 적는다. 연결은 ["노드번호", 출력번호] 꼴이다
-    serde_json::json!({
-        // 1~15: Qwen-Image-Edit-2511 공식 템플릿의 turbo 설정 (재료 실험·AI 테스트와 같음)
-        "1": { "class_type": "UnetLoaderGGUF", "inputs": { "unet_name": UNET } },
-        "2": { "class_type": "CLIPLoader", "inputs": { "clip_name": CLIP, "type": "qwen_image", "device": "default" } },
-        "3": { "class_type": "VAELoader", "inputs": { "vae_name": VAE } },
-        "4": { "class_type": "LoadImage", "inputs": { "image": canvas } },
-        "5": { "class_type": "FluxKontextImageScale", "inputs": { "image": ["4", 0] } },
-        "6": { "class_type": "ModelSamplingAuraFlow", "inputs": { "model": ["1", 0], "shift": 3.1 } },
-        "7": { "class_type": "CFGNorm", "inputs": { "model": ["6", 0], "strength": 1 } },
-        "8": { "class_type": "LoraLoaderModelOnly", "inputs": { "model": ["7", 0], "lora_name": LORA, "strength_model": 1 } },
-        "9": { "class_type": "TextEncodeQwenImageEditPlus", "inputs": { "clip": ["2", 0], "vae": ["3", 0], "image1": ["5", 0], "prompt": prompt } },
-        "10": { "class_type": "TextEncodeQwenImageEditPlus", "inputs": { "clip": ["2", 0], "vae": ["3", 0], "image1": ["5", 0], "prompt": "" } },
-        "11": { "class_type": "FluxKontextMultiReferenceLatentMethod", "inputs": { "conditioning": ["9", 0], "reference_latents_method": "index_timestep_zero" } },
-        "12": { "class_type": "FluxKontextMultiReferenceLatentMethod", "inputs": { "conditioning": ["10", 0], "reference_latents_method": "index_timestep_zero" } },
-        "13": { "class_type": "VAEEncode", "inputs": { "pixels": ["5", 0], "vae": ["3", 0] } },
-        "14": { "class_type": "KSampler", "inputs": {
-            "model": ["8", 0], "positive": ["11", 0], "negative": ["12", 0], "latent_image": ["13", 0],
-            "seed": seed, "steps": 4, "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1
-        } },
-        "15": { "class_type": "VAEDecode", "inputs": { "samples": ["14", 0], "vae": ["3", 0] } },
-        // 16~20: 배경 제거 후 알파를 붙여 저장
+    // 1~15: Qwen-Image-Edit-2511 편집 (사진화 워커와 같은 모델·설정, comfy::qwen)
+    let mut workflow = edit_nodes(canvas, prompt, seed);
+    // 16~20: 배경 제거 후 알파를 붙여 저장
+    let rest = serde_json::json!({
         "16": { "class_type": "LoadRembgByBiRefNetModel", "inputs": { "model": MATTING, "device": "AUTO", "dtype": "float16" } },
-        "17": { "class_type": "RembgByBiRefNet", "inputs": { "model": ["16", 0], "images": ["15", 0] } },
+        "17": { "class_type": "RembgByBiRefNet", "inputs": { "model": ["16", 0], "images": [IMAGE_NODE, 0] } },
         // JoinImageWithAlpha는 마스크를 뒤집어 알파로 쓰므로 먼저 뒤집는다 (꽃 = 불투명)
         "18": { "class_type": "InvertMask", "inputs": { "mask": ["17", 1] } },
-        "19": { "class_type": "JoinImageWithAlpha", "inputs": { "image": ["15", 0], "alpha": ["18", 0] } },
+        "19": { "class_type": "JoinImageWithAlpha", "inputs": { "image": [IMAGE_NODE, 0], "alpha": ["18", 0] } },
         SAVE_NODE: { "class_type": "SaveImage", "inputs": { "images": ["19", 0], "filename_prefix": "posy_asset" } }
-    })
+    });
+    if let Value::Object(rest) = rest {
+        workflow.extend(rest);
+    }
+    Value::Object(workflow)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use comfy::qwen::{CLIP, LORA, UNET, VAE};
 
     fn workflow() -> Value {
         asset_workflow("white.png", "a single red rose", 42)

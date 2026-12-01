@@ -1,0 +1,260 @@
+//! posy API 클라이언트(워커 쪽). 작업 가져오기, 밑그림 받기, 사진 올리기, 실패 알리기.
+//! 모든 요청에 `Authorization: Bearer <WORKER_TOKEN>`을 붙인다.
+
+use crate::job::Job;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ApiError {
+    /// 연결 실패, 응답 읽기 실패 등 (API 서버가 꺼졌거나 네트워크가 끊긴 경우)
+    #[error("API 요청 실패: {0}")]
+    Http(#[from] reqwest::Error),
+    /// API가 실패 상태 코드로 답했다 (401 토큰, 409 이미 끝난 작업 등)
+    #[error("API가 {status}로 답했다: {body}")]
+    Status { status: u16, body: String },
+}
+
+/// API 서버 하나에 연결하는 클라이언트
+#[derive(Debug, Clone)]
+pub struct ApiClient {
+    base_url: String,
+    token: String,
+    http: reqwest::Client,
+}
+
+impl ApiClient {
+    /// `base_url` 예: `http://127.0.0.1:8080`
+    pub fn new(base_url: impl Into<String>, token: impl Into<String>) -> Self {
+        Self {
+            base_url: base_url.into(),
+            token: token.into(),
+            http: reqwest::Client::new(),
+        }
+    }
+
+    /// 작업 하나를 가져온다. 할 일이 없으면(204) None
+    pub async fn claim(&self) -> Result<Option<Job>, ApiError> {
+        let response = self
+            .http
+            .post(self.url("/api/worker/jobs/claim"))
+            .bearer_auth(&self.token)
+            .send()
+            .await?;
+        let response = check_status(response).await?;
+        if response.status() == reqwest::StatusCode::NO_CONTENT {
+            return Ok(None);
+        }
+        Ok(Some(response.json().await?))
+    }
+
+    /// 작업의 밑그림 PNG를 받는다
+    pub async fn guide_png(&self, job: &Job) -> Result<Vec<u8>, ApiError> {
+        // 밑그림은 공개 주소라 토큰이 필요 없다
+        let response = self.http.get(self.url(&job.guide_url)).send().await?;
+        Ok(check_status(response).await?.bytes().await?.to_vec())
+    }
+
+    /// 사진을 올려 작업을 끝낸다. 사진을 만든 워크플로 버전과 seed를 헤더로 함께 보낸다
+    pub async fn complete(
+        &self,
+        preview_id: &str,
+        photo_png: Vec<u8>,
+        workflow_version: &str,
+        photo_seed: u32,
+    ) -> Result<(), ApiError> {
+        let response = self
+            .http
+            .post(self.url(&format!("/api/worker/jobs/{preview_id}/complete")))
+            .bearer_auth(&self.token)
+            .header("content-type", "image/png")
+            .header("x-workflow-version", workflow_version)
+            .header("x-photo-seed", photo_seed.to_string())
+            .body(photo_png)
+            .send()
+            .await?;
+        check_status(response).await?;
+        Ok(())
+    }
+
+    /// 실패를 알린다(이유는 API에 저장된다)
+    pub async fn fail(&self, preview_id: &str, reason: &str) -> Result<(), ApiError> {
+        let response = self
+            .http
+            .post(self.url(&format!("/api/worker/jobs/{preview_id}/fail")))
+            .bearer_auth(&self.token)
+            .json(&serde_json::json!({ "error": reason }))
+            .send()
+            .await?;
+        check_status(response).await?;
+        Ok(())
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base_url)
+    }
+}
+
+// 2xx가 아니면 상태 코드와 본문을 에러로 (comfy 클라이언트와 같은 방식)
+async fn check_status(response: reqwest::Response) -> Result<reqwest::Response, ApiError> {
+    let status = response.status();
+    if status.is_success() {
+        return Ok(response);
+    }
+    let body = response.text().await.unwrap_or_default();
+    Err(ApiError::Status {
+        status: status.as_u16(),
+        body,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use wiremock::matchers::{body_bytes, body_json, header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    const TOKEN: &str = "test-token";
+    const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 1, 2, 3];
+
+    fn job_json() -> serde_json::Value {
+        json!({
+            "preview_id": "Ab3dE6gH9k",
+            "input": {
+                "shape": "round", "size": "m", "wrapping": "kraft",
+                "items": [{ "flower": "rose", "color": "red", "stems": 10 }]
+            },
+            "seed": 7,
+            "attempt": 1,
+            "guide_url": "/api/previews/Ab3dE6gH9k/guide.png",
+            "flowers": [{ "flower_en": "rose", "color_en": "red", "role": "main", "stems": 10 }],
+            "wrapping_en": "brown kraft paper"
+        })
+    }
+
+    fn job() -> Job {
+        serde_json::from_value(job_json()).unwrap()
+    }
+
+    async fn server() -> (MockServer, ApiClient) {
+        let server = MockServer::start().await;
+        let client = ApiClient::new(server.uri(), TOKEN);
+        (server, client)
+    }
+
+    #[tokio::test]
+    async fn claim_sends_the_token_and_reads_the_job() {
+        let (server, client) = server().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/jobs/claim"))
+            .and(header("authorization", "Bearer test-token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(job_json()))
+            .expect(1)
+            .mount(&server)
+            .await;
+        assert_eq!(client.claim().await.unwrap(), Some(job()));
+    }
+
+    #[tokio::test]
+    async fn claim_with_nothing_to_do_is_none() {
+        let (server, client) = server().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/jobs/claim"))
+            .respond_with(ResponseTemplate::new(204))
+            .mount(&server)
+            .await;
+        assert_eq!(client.claim().await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_rejected_token_is_a_status_error_with_the_body() {
+        let (server, client) = server().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/jobs/claim"))
+            .respond_with(ResponseTemplate::new(401).set_body_string(r#"{"error":"unauthorized"}"#))
+            .mount(&server)
+            .await;
+        let err = client.claim().await.unwrap_err();
+        assert!(
+            matches!(&err, ApiError::Status { status: 401, body } if body.contains("unauthorized")),
+            "{err:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_guide_comes_from_the_job_s_guide_url() {
+        let (server, client) = server().await;
+        Mock::given(method("GET"))
+            .and(path("/api/previews/Ab3dE6gH9k/guide.png"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(PNG))
+            .expect(1)
+            .mount(&server)
+            .await;
+        assert_eq!(client.guide_png(&job()).await.unwrap(), PNG);
+    }
+
+    #[tokio::test]
+    async fn complete_sends_the_png_with_its_version_and_seed() {
+        let (server, client) = server().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/jobs/Ab3dE6gH9k/complete"))
+            .and(header("authorization", "Bearer test-token"))
+            .and(header("content-type", "image/png"))
+            .and(header("x-workflow-version", "qwen/photo-1"))
+            .and(header("x-photo-seed", "4294967295"))
+            .and(body_bytes(PNG))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "status": "done" })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        client
+            .complete("Ab3dE6gH9k", PNG.to_vec(), "qwen/photo-1", u32::MAX)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn completing_a_job_that_is_no_longer_running_is_409() {
+        // 시간 초과로 다른 워커가 이미 끝낸 경우 등
+        let (server, client) = server().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/jobs/Ab3dE6gH9k/complete"))
+            .respond_with(ResponseTemplate::new(409).set_body_string("conflict"))
+            .mount(&server)
+            .await;
+        let err = client
+            .complete("Ab3dE6gH9k", PNG.to_vec(), "v", 1)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, ApiError::Status { status: 409, .. }),
+            "{err:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn fail_sends_the_reason() {
+        let (server, client) = server().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/jobs/Ab3dE6gH9k/fail"))
+            .and(header("authorization", "Bearer test-token"))
+            .and(body_json(json!({ "error": "ComfyUI에 연결할 수 없다" })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "status": "queued" })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        client
+            .fail("Ab3dE6gH9k", "ComfyUI에 연결할 수 없다")
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_api_is_an_http_error() {
+        // 9번 포트에는 아무도 없다
+        let client = ApiClient::new("http://127.0.0.1:9", TOKEN);
+        assert!(matches!(
+            client.claim().await.unwrap_err(),
+            ApiError::Http(_)
+        ));
+    }
+}
