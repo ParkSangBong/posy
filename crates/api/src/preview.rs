@@ -123,6 +123,9 @@ async fn create_preview_with(
 
     for _ in 0..ID_TRIES {
         let id = new_id();
+        // 미리보기와 사진화 작업을 한 트랜잭션으로 넣는다. 미리보기만 있고 작업이 없는 상태가 생기지 않는다.
+        // 실패해서 tx가 버려지면(drop) 자동으로 롤백된다
+        let mut tx = state.pool.begin().await?;
         // ON CONFLICT ... DO NOTHING: 같은 꽃다발이 그사이 저장됐으면 넣지 않고 행도 돌려주지 않는다.
         // id만 겹친 경우는 다른 제약(기본 키)이라 에러로 온다
         let inserted: Result<Option<String>, sqlx::Error> = sqlx::query_scalar(
@@ -137,10 +140,16 @@ async fn create_preview_with(
         .bind(ENGINE_VERSION)
         .bind(Json(&scene))
         .bind(&png)
-        .fetch_optional(&state.pool)
+        // &mut *tx: 트랜잭션 안의 연결을 빌려 그 안에서 실행한다
+        .fetch_optional(&mut *tx)
         .await;
         match inserted {
             Ok(Some(id)) => {
+                sqlx::query("INSERT INTO photo_jobs (preview_id) VALUES ($1)")
+                    .bind(&id)
+                    .execute(&mut *tx)
+                    .await?;
+                tx.commit().await?;
                 return Ok(Created {
                     id,
                     warnings,
@@ -285,7 +294,7 @@ mod tests {
 
     // ---- create_preview (실제 시드를 넣은 DB + 색만 칠한 가짜 재료) ----
 
-    use crate::test_support::{preview_count, test_state};
+    use crate::test_support::{job_count, preview_count, test_state};
     use bouquet_core::validate::ValidationError;
     use render::assets::{AssetImage, AssetLibrary};
     use sqlx::PgPool;
@@ -335,6 +344,22 @@ mod tests {
         assert_eq!(flowers, 13);
         // PNG 파일 서명
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_new_preview_queues_one_photo_job(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let created = create_preview(&state, ten_roses(), 7, MAY).await.unwrap();
+        let (status, attempts): (String, i16) =
+            sqlx::query_as("SELECT status, attempts FROM photo_jobs WHERE preview_id = $1")
+                .bind(&created.id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!((status.as_str(), attempts), ("queued", 0));
+        // 다시 쓴 미리보기는 사진화도 다시 하지 않는다
+        create_preview(&state, ten_roses(), 7, MAY).await.unwrap();
+        assert_eq!(job_count(&pool).await, 1);
     }
 
     #[sqlx::test(migrations = "../db/migrations")]
@@ -421,6 +446,8 @@ mod tests {
             .unwrap();
         assert_eq!(created.id, "Fresh12345");
         assert_eq!(preview_count(&pool).await, 2);
+        // 실패한 첫 시도는 작업을 남기지 않는다
+        assert_eq!(job_count(&pool).await, 2);
     }
 
     #[sqlx::test(migrations = "../db/migrations")]
@@ -433,6 +460,7 @@ mod tests {
         );
         assert_eq!(a.unwrap().id, b.unwrap().id);
         assert_eq!(preview_count(&pool).await, 1);
+        assert_eq!(job_count(&pool).await, 1);
     }
 
     // ---- 엔진 골든 테스트 ----

@@ -1,7 +1,7 @@
 //! API 서버 실행 파일. `just api`로 실행한다(시드를 먼저 넣는다).
 //!
 //! 환경 변수: DATABASE_URL(필수, justfile이 넣어 준다), API_ADDR(기본 127.0.0.1:8080),
-//! ASSETS_DIR(꽃 재료 폴더, 기본 레포의 assets/)
+//! ASSETS_DIR(꽃 재료 폴더, 기본 레포의 assets/), WORKER_TOKEN(워커 API 토큰, 없으면 워커 API를 끈다)
 
 use std::error::Error;
 use std::path::PathBuf;
@@ -30,11 +30,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
         tracing::warn!("카탈로그가 비어 있다. `just seed`로 시드를 먼저 넣는다");
     }
     let library = AssetLibrary::load(&assets_dir)?;
+    let worker_token = std::env::var("WORKER_TOKEN").ok().filter(|t| !t.is_empty());
+    if worker_token.is_none() {
+        tracing::warn!("WORKER_TOKEN이 없어서 워커 API를 모두 거절한다");
+    }
     let app = router(AppState {
         pool,
         catalog: Arc::new(catalog),
         catalog_view: Arc::new(catalog_view),
         library: Arc::new(library),
+        worker_token: worker_token.map(Arc::from),
     });
 
     let listener = tokio::net::TcpListener::bind(&addr).await?;

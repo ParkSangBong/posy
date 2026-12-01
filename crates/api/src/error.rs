@@ -15,6 +15,10 @@ pub enum ApiError {
     /// 모양은 맞지만 꽃다발을 만들 수 없다(카탈로그에 없는 꽃, 송이 수 범위 등). 사용자가 고칠 일이라 422
     Invalid(Report),
     NotFound,
+    /// 워커 토큰이 없거나 틀렸다
+    Unauthorized,
+    /// 지금 상태에서는 할 수 없다(예: running이 아닌 작업을 끝내기)
+    Conflict(String),
     /// 서버 쪽 문제. 자세한 내용은 로그에만 남기고 응답에는 숨긴다
     Internal(String),
 }
@@ -36,6 +40,16 @@ impl IntoResponse for ApiError {
             ApiError::NotFound => {
                 (StatusCode::NOT_FOUND, Json(json!({ "error": "not_found" }))).into_response()
             }
+            ApiError::Unauthorized => (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({ "error": "unauthorized" })),
+            )
+                .into_response(),
+            ApiError::Conflict(message) => (
+                StatusCode::CONFLICT,
+                Json(json!({ "error": "conflict", "message": message })),
+            )
+                .into_response(),
             ApiError::Internal(detail) => {
                 tracing::error!("{detail}");
                 (
@@ -45,6 +59,13 @@ impl IntoResponse for ApiError {
                     .into_response()
             }
         }
+    }
+}
+
+// DB 에러는 모두 서버 쪽 문제(500)다. 핸들러에서 DB 호출 뒤 ?만 붙이면 된다
+impl From<sqlx::Error> for ApiError {
+    fn from(e: sqlx::Error) -> ApiError {
+        ApiError::Internal(e.to_string())
     }
 }
 
