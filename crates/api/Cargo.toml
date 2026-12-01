@@ -10,8 +10,8 @@ publish = false
 bouquet-core = { path = "../bouquet-core" }
 # axum: tokio 위에서 도는 웹 프레임워크. 경로별 함수(핸들러)와 요청 꺼내기(추출기)
 axum = "0.8.9"
-# serde / serde_json: 요청·응답 JSON
-serde = { version = "1.0.229", features = ["derive"] }
+# serde / serde_json: 요청·응답 JSON. rc: Arc로 공유하는 값도 그대로 JSON으로 쓴다
+serde = { version = "1.0.229", features = ["derive", "rc"] }
 serde_json = "1.0.154"
 # sqlx: DB 크레이트와 같은 버전·기능. 카탈로그를 읽는다
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }

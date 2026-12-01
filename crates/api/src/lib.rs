@@ -2,3 +2,4 @@
 //! 검사·레이아웃은 `bouquet-core`, 밑그림은 `render`가 하고, 이 크레이트는 HTTP와 DB를 잇는다.
 
 pub mod catalog;
+pub mod routes;
