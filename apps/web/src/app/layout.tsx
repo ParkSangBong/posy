@@ -7,6 +7,8 @@ import "./globals.css";
 const notoSansKr = Noto_Sans_KR({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
+  // 공유 카드 이미지처럼 절대 주소가 필요한 값의 기준 주소. 배포 때는 SITE_URL로 바꾼다
+  metadataBase: new URL(process.env.SITE_URL ?? "http://localhost:3000"),
   // 하위 화면이 title을 정하면 "제목 | posy"가 된다
   title: { default: "posy · 꽃다발 미리보기", template: "%s | posy" },
   description:

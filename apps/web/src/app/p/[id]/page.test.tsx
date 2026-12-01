@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PreviewView } from "@/api/types/PreviewView";
-import ResultPage from "./page";
+import ResultPage, { generateMetadata } from "./page";
 
 // notFound(): 실제로는 던져서 Next.js가 not-found 화면을 그린다. 테스트에서는 던지기만 한다
 const { notFound } = vi.hoisted(() => ({
@@ -98,4 +98,21 @@ test("API에 닿지 않으면 잠시 뒤 다시 열어 달라고 안내한다", 
   render(await ResultPage(props("abc123XYZ0")));
 
   expect(screen.getByRole("alert").textContent).toContain("미리보기를 불러오지 못했어요");
+});
+
+test("공유 카드(OG)에 꽃다발 이름과 이미지를 넣는다", async () => {
+  stubApi({ "/api/catalog": [200, catalog], "/api/previews/abc123XYZ0": [200, preview] });
+
+  const meta = await generateMetadata(props("abc123XYZ0"));
+
+  expect(meta.title).toBe("장미 4송이");
+  expect(meta.openGraph?.images).toEqual([
+    { url: "/api/previews/abc123XYZ0/guide.png", alt: "장미 4송이 꽃다발 밑그림" },
+  ]);
+});
+
+test("없는 미리보기면 사이트 기본 메타데이터를 쓴다", async () => {
+  stubApi({ "/api/catalog": [200, catalog] });
+
+  expect(await generateMetadata(props("nope"))).toEqual({});
 });
