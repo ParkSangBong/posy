@@ -116,9 +116,10 @@ impl AssetLibrary {
 }
 
 /// 테스트용: 파일 없이 메모리의 이미지로 만든다 (다른 모듈 테스트에서 쓴다)
-#[cfg(test)]
 impl AssetLibrary {
-    pub(crate) fn from_images(kinds: Vec<(&str, &str, Vec<AssetImage>)>) -> AssetLibrary {
+    /// 파일 없이 메모리의 이미지로 만든다. 재료 PNG가 없는 곳(CI의 API 테스트 등)에서 쓴다.
+    /// 이미지는 꽃·색마다 번호 순으로 넣는다
+    pub fn from_images(kinds: Vec<(&str, &str, Vec<AssetImage>)>) -> AssetLibrary {
         let by_kind = kinds
             .into_iter()
             .map(|(flower, color, images)| ((flower.to_string(), color.to_string()), images))

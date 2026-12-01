@@ -3,10 +3,16 @@
 
 use std::collections::HashSet;
 
+use serde::Serialize;
+
 use crate::catalog::{Catalog, Culture, Role, SizeCode};
 use crate::input::{BouquetInput, Shape, Size};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+// tag = "kind": 어떤 종류인지를 "kind" 필드에 적고 값은 같은 객체에 펼친다.
+// 예: UnknownColor { flower, color } → {"kind": "unknown_color", "flower": .., "color": ..}
+// (TS의 판별 유니온과 같은 모양이라 웹이 kind로 나눠 문장을 만든다)
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ValidationError {
     /// 꽃을 하나도 고르지 않았다
     NoItems,
@@ -46,7 +52,8 @@ pub enum ValidationError {
 }
 
 /// 꽃다발은 만들 수 있지만 사용자에게 알려 줄 것
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Warning {
     /// 송이 수(잎 제외)가 권장 범위보다 적다
     StemTotalBelowRecommended {
@@ -236,7 +243,7 @@ pub fn check_caution(input: &BouquetInput, catalog: &Catalog) -> Vec<Warning> {
 }
 
 /// 검사 결과. errors가 비어 있어야 꽃다발을 만들 수 있다. warnings는 보여 주기만 한다
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct Report {
     pub errors: Vec<ValidationError>,
     pub warnings: Vec<Warning>,

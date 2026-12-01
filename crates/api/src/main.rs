@@ -1,12 +1,15 @@
 //! API 서버 실행 파일. `just api`로 실행한다(시드를 먼저 넣는다).
 //!
-//! 환경 변수: DATABASE_URL(필수, justfile이 넣어 준다), API_ADDR(기본 127.0.0.1:8080)
+//! 환경 변수: DATABASE_URL(필수, justfile이 넣어 준다), API_ADDR(기본 127.0.0.1:8080),
+//! ASSETS_DIR(꽃 재료 폴더, 기본 레포의 assets/)
 
 use std::error::Error;
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use api::catalog::load_catalog_view;
+use api::catalog::{load_catalog, load_catalog_view};
 use api::routes::{AppState, router};
+use render::assets::AssetLibrary;
 use sqlx::PgPool;
 
 #[tokio::main]
@@ -16,14 +19,22 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let database_url = std::env::var("DATABASE_URL").map_err(|_| "DATABASE_URL이 없다")?;
     let addr = std::env::var("API_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".into());
+    let assets_dir = std::env::var("ASSETS_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets"));
 
     let pool = PgPool::connect(&database_url).await?;
+    let catalog = load_catalog(&pool).await?;
     let catalog_view = load_catalog_view(&pool).await?;
     if catalog_view.flowers.is_empty() {
         tracing::warn!("카탈로그가 비어 있다. `just seed`로 시드를 먼저 넣는다");
     }
+    let library = AssetLibrary::load(&assets_dir)?;
     let app = router(AppState {
+        pool,
+        catalog: Arc::new(catalog),
         catalog_view: Arc::new(catalog_view),
+        library: Arc::new(library),
     });
 
     let listener = tokio::net::TcpListener::bind(&addr).await?;

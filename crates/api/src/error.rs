@@ -1,0 +1,59 @@
+//! API 에러 응답. 핸들러는 `Result<_, ApiError>`를 돌려주고, 에러는 여기서 상태 코드 + JSON이 된다.
+
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use bouquet_core::validate::Report;
+use serde_json::json;
+
+use crate::preview::PreviewError;
+
+#[derive(Debug)]
+pub enum ApiError {
+    /// 요청 모양이 잘못됐다(JSON 문법, 모르는 필드, 범위 밖 숫자). 웹의 버그라 400
+    BadRequest(String),
+    /// 모양은 맞지만 꽃다발을 만들 수 없다(카탈로그에 없는 꽃, 송이 수 범위 등). 사용자가 고칠 일이라 422
+    Invalid(Report),
+    NotFound,
+    /// 서버 쪽 문제. 자세한 내용은 로그에만 남기고 응답에는 숨긴다
+    Internal(String),
+}
+
+// IntoResponse: 핸들러가 돌려준 값을 HTTP 응답으로 바꾸는 트레이트.
+// (상태 코드, Json(...)) 튜플도 IntoResponse라 그대로 응답이 된다
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        match self {
+            ApiError::BadRequest(message) => (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "bad_request", "message": message })),
+            )
+                .into_response(),
+            // { "errors": [...], "warnings": [...] } (core의 Report 그대로)
+            ApiError::Invalid(report) => {
+                (StatusCode::UNPROCESSABLE_ENTITY, Json(report)).into_response()
+            }
+            ApiError::NotFound => {
+                (StatusCode::NOT_FOUND, Json(json!({ "error": "not_found" }))).into_response()
+            }
+            ApiError::Internal(detail) => {
+                tracing::error!("{detail}");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": "internal" })),
+                )
+                    .into_response()
+            }
+        }
+    }
+}
+
+// From을 구현해 두면 핸들러에서 `create_preview(..).await?`의 ?가 알아서 ApiError로 바꾼다
+impl From<PreviewError> for ApiError {
+    fn from(e: PreviewError) -> ApiError {
+        match e {
+            PreviewError::Invalid(report) => ApiError::Invalid(report),
+            other => ApiError::Internal(other.to_string()),
+        }
+    }
+}
