@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { CatalogView } from "@/api/types/CatalogView";
-import { rangeStatus, sizeRange, stemTotal } from "./selection";
+import { rangeStatus, setStems, sizeRange, stemTotal } from "./selection";
+import type { ItemInput } from "@/api/types/ItemInput";
 import type { SizeView } from "@/api/types/SizeView";
 
 // 역할만 필요한 작은 카탈로그
@@ -92,5 +93,43 @@ describe("rangeStatus", () => {
     [16, "above_max"],
   ] as const)("%i송이 → %s", (total, expected) => {
     expect(rangeStatus(total, s)).toBe(expected);
+  });
+});
+
+describe("setStems", () => {
+  const items: ItemInput[] = [
+    { flower: "rose", color: "red", stems: 3 },
+    { flower: "eucalyptus", color: "sage", stems: 5 },
+  ];
+
+  test("이미 있는 꽃이면 그 자리에서 송이 수를 바꾼다", () => {
+    expect(setStems(items, "rose", "red", 4)).toEqual([
+      { flower: "rose", color: "red", stems: 4 },
+      { flower: "eucalyptus", color: "sage", stems: 5 },
+    ]);
+  });
+
+  test("새 꽃이면 맨 뒤에 더한다", () => {
+    expect(setStems(items, "rose", "white", 2)).toEqual([
+      ...items,
+      { flower: "rose", color: "white", stems: 2 },
+    ]);
+  });
+
+  test("0송이로 바꾸면 그 꽃을 뺀다", () => {
+    expect(setStems(items, "rose", "red", 0)).toEqual([
+      { flower: "eucalyptus", color: "sage", stems: 5 },
+    ]);
+  });
+
+  test("없는 꽃을 0송이로 하면 그대로다", () => {
+    expect(setStems(items, "rose", "white", 0)).toEqual(items);
+  });
+
+  test("원래 배열은 바꾸지 않는다(React 상태는 새 값으로 바꿔야 다시 그린다)", () => {
+    const before = structuredClone(items);
+    setStems(items, "rose", "red", 9);
+    setStems(items, "rose", "white", 1);
+    expect(items).toEqual(before);
   });
 });

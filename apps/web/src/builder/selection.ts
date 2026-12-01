@@ -38,3 +38,21 @@ export function rangeStatus(total: number, range: SizeView): RangeStatus {
   if (total > range.stems_recommended_max) return "above_recommended";
   return "ok";
 }
+
+/**
+ * (꽃, 색)의 송이 수를 정한 새 목록을 돌려준다. 있으면 그 자리에서 바꾸고, 없으면 맨 뒤에 더하고,
+ * 0 이하면 뺀다. 원래 배열은 바꾸지 않는다(React는 새 값이 와야 다시 그린다)
+ */
+export function setStems(
+  items: ItemInput[],
+  flower: string,
+  color: string,
+  stems: number,
+): ItemInput[] {
+  const same = (item: ItemInput) => item.flower === flower && item.color === color;
+  if (stems <= 0) return items.filter((item) => !same(item));
+  if (items.some(same)) {
+    return items.map((item) => (same(item) ? { ...item, stems } : item));
+  }
+  return [...items, { flower, color, stems }];
+}
