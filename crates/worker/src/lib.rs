@@ -3,5 +3,6 @@
 
 pub mod api;
 pub mod job;
+pub mod process;
 pub mod prompt;
 pub mod workflow;
