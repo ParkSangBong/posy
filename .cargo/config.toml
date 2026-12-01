@@ -1,0 +1,4 @@
+# cargo가 빌드·테스트할 때 넣는 환경 변수
+[env]
+# ts-rs가 `cargo test` 때 TypeScript 타입 파일을 쓰는 곳(레포 루트 기준). 웹이 이 타입을 import한다
+TS_RS_EXPORT_DIR = { value = "apps/web/src/api/types", relative = true }

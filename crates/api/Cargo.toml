@@ -30,6 +30,8 @@ tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "net"] }
 # tracing: 요청·에러 로그. tracing-subscriber는 로그를 터미널에 찍는다
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
+# ts-rs: 카탈로그·미리보기 응답과 같은 모양의 TypeScript 타입을 만든다(`cargo test` 때 apps/web/src/api/types에 쓴다)
+ts-rs = "12.0.1"
 
 [dev-dependencies]
 # time의 datetime! 매크로로 테스트 시각을 적는다

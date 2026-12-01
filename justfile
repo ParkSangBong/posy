@@ -25,6 +25,10 @@ seed *dir: db-up
 api: seed
     cargo run -q -p api
 
+# 웹 개발 서버 실행 (http://localhost:3000). /api/*는 just api로 켠 API 서버로 넘어간다
+web:
+    pnpm --filter web dev
+
 # AI 워커 실행: 작업을 가져와 데스크톱 ComfyUI로 사진화한다(just api가 켜져 있고, 데스크톱 ComfyUI 터널 필요)
 worker:
     cargo run -q -p worker

@@ -1,0 +1,173 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { createPreview, fetchCatalog, getPreview } from "./client";
+import type { BouquetInput } from "./types/BouquetInput";
+import type { CatalogView } from "./types/CatalogView";
+import type { PreviewCreated } from "./types/PreviewCreated";
+import type { PreviewView } from "./types/PreviewView";
+import type { Report } from "./types/Report";
+
+// fetch를 가짜로 바꿔 정해 둔 응답을 돌려주고, 어떻게 불렸는지 기록한다
+function stubFetch(status: number, body: unknown) {
+  const fetchMock = vi.fn(async () => Response.json(body, { status }));
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const input: BouquetInput = {
+  shape: "round",
+  size: "s",
+  wrapping: "kraft",
+  items: [{ flower: "rose", color: "red", stems: 7 }],
+};
+
+const created: PreviewCreated = {
+  id: "abc123XYZ0",
+  seed: 42,
+  reused: false,
+  warnings: [],
+  guide_url: "/api/previews/abc123XYZ0/guide.png",
+};
+
+const preview: PreviewView = {
+  id: "abc123XYZ0",
+  seed: 42,
+  input,
+  created_at: "2026-12-01T07:21:05Z",
+  guide_url: "/api/previews/abc123XYZ0/guide.png",
+  photo: { status: "queued", url: null },
+};
+
+describe("fetchCatalog", () => {
+  test("200이면 카탈로그를 돌려준다", async () => {
+    const catalog: CatalogView = { flowers: [], sizes: [], wrappings: [] };
+    const fetchMock = stubFetch(200, catalog);
+
+    await expect(fetchCatalog()).resolves.toEqual({ ok: true, data: catalog });
+    expect(fetchMock).toHaveBeenCalledWith("/api/catalog", undefined);
+  });
+
+  test("서버 주소를 주면 그 주소 앞에 붙여 부른다(서버 컴포넌트용)", async () => {
+    const fetchMock = stubFetch(200, { flowers: [], sizes: [], wrappings: [] });
+
+    await fetchCatalog("http://127.0.0.1:8080");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8080/api/catalog",
+      undefined,
+    );
+  });
+});
+
+describe("createPreview", () => {
+  test("입력과 seed를 JSON으로 POST한다", async () => {
+    const fetchMock = stubFetch(201, created);
+
+    await createPreview({ input, seed: 42 });
+    expect(fetchMock).toHaveBeenCalledWith("/api/previews", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ input, seed: 42 }),
+    });
+  });
+
+  test("201(새로 만듦)이면 결과를 돌려준다", async () => {
+    stubFetch(201, created);
+
+    await expect(createPreview({ input })).resolves.toEqual({
+      ok: true,
+      data: created,
+    });
+  });
+
+  test("200(같은 꽃다발 다시 씀)도 성공이다", async () => {
+    const reused = { ...created, reused: true };
+    stubFetch(200, reused);
+
+    await expect(createPreview({ input })).resolves.toEqual({
+      ok: true,
+      data: reused,
+    });
+  });
+
+  test("422면 검사 결과(에러·경고)를 invalid로 돌려준다", async () => {
+    const report: Report = {
+      errors: [{ kind: "no_items" }],
+      warnings: [{ kind: "off_season", flower: "tulip" }],
+    };
+    stubFetch(422, report);
+
+    await expect(createPreview({ input })).resolves.toEqual({
+      ok: false,
+      error: { kind: "invalid", report },
+    });
+  });
+
+  test("400(요청 모양이 틀림)은 예상 밖 응답이다", async () => {
+    stubFetch(400, { error: "bad_request", message: "unknown field" });
+
+    await expect(createPreview({ input })).resolves.toEqual({
+      ok: false,
+      error: { kind: "unexpected", status: 400 },
+    });
+  });
+});
+
+describe("getPreview", () => {
+  test("200이면 미리보기를 돌려준다", async () => {
+    const fetchMock = stubFetch(200, preview);
+
+    await expect(getPreview("abc123XYZ0")).resolves.toEqual({
+      ok: true,
+      data: preview,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/previews/abc123XYZ0",
+      undefined,
+    );
+  });
+
+  test("404면 not_found를 돌려준다", async () => {
+    stubFetch(404, { error: "not_found" });
+
+    await expect(getPreview("nope")).resolves.toEqual({
+      ok: false,
+      error: { kind: "not_found" },
+    });
+  });
+
+  test("id에 경로 문자(/ ? #)가 있어도 다른 경로로 새지 않게 인코딩한다", async () => {
+    const fetchMock = stubFetch(404, { error: "not_found" });
+
+    await getPreview("../catalog?x#y");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/previews/..%2Fcatalog%3Fx%23y",
+      undefined,
+    );
+  });
+
+  test("500이면 예상 밖 응답과 상태 코드를 돌려준다", async () => {
+    stubFetch(500, { error: "internal" });
+
+    await expect(getPreview("abc123XYZ0")).resolves.toEqual({
+      ok: false,
+      error: { kind: "unexpected", status: 500 },
+    });
+  });
+});
+
+test("서버에 닿지 않으면(fetch 실패) network를 돌려준다", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new TypeError("fetch failed");
+    }),
+  );
+
+  await expect(fetchCatalog()).resolves.toEqual({
+    ok: false,
+    error: { kind: "network" },
+  });
+});

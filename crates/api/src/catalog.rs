@@ -7,21 +7,25 @@
 use bouquet_core::catalog::{Catalog, ColorSpec, Culture, FlowerSpec, Role, SizeCode, SizeSpec};
 use serde::Serialize;
 use sqlx::PgPool;
+use ts_rs::TS;
 
 /// 웹 선택 화면용 카탈로그. `GET /api/catalog`가 이대로 JSON으로 보낸다.
 /// 값 문자열(역할, 문화권, 크기)은 소문자 snake_case로 통일한다
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
 pub struct CatalogView {
     pub flowers: Vec<FlowerView>,
     pub sizes: Vec<SizeView>,
     pub wrappings: Vec<WrappingView>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct FlowerView {
     pub slug: String,
     pub name_ko: String,
     /// "main" | "filler" | "greenery"
+    // ts(as): TS 타입은 core의 Role(같은 세 문자열)로 적는다. Rust 쪽은 DB 값 그대로 String
+    #[ts(as = "Role")]
     pub role: String,
     pub available_months: Vec<u8>,
     pub colors: Vec<ColorView>,
@@ -29,7 +33,7 @@ pub struct FlowerView {
     pub meanings: Vec<MeaningView>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct ColorView {
     pub slug: String,
     pub name_ko: String,
@@ -38,18 +42,20 @@ pub struct ColorView {
     pub meanings: Vec<MeaningView>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct MeaningView {
     /// "kr" | "west"
+    #[ts(as = "Culture")]
     pub culture: String,
     pub meaning: String,
     /// 선물할 때 조심해야 하는 꽃말
     pub caution: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct SizeView {
     /// "single" | "s" | "m" | "l"
+    #[ts(type = r#""single" | "s" | "m" | "l""#)]
     pub code: String,
     pub stems_hard_min: u16,
     pub stems_recommended_min: u16,
@@ -57,7 +63,7 @@ pub struct SizeView {
     pub stems_hard_max: u16,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 pub struct WrappingView {
     pub slug: String,
     pub name_ko: String,
