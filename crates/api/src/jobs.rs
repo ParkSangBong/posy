@@ -75,6 +75,63 @@ pub async fn claim_job(pool: &PgPool) -> Result<Option<ClaimedJob>, sqlx::Error>
     )
 }
 
+/// 사진을 올려 작업을 끝낸다. running인 작업만 끝낼 수 있다(없거나 이미 끝났으면 false).
+/// 시간 초과로 다른 워커가 다시 가져간 작업이면 먼저 끝낸 쪽의 사진을 쓴다(같은 미리보기의 사진이라 괜찮다)
+pub async fn complete_job(
+    pool: &PgPool,
+    preview_id: &str,
+    photo_png: &[u8],
+    workflow_version: &str,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "UPDATE photo_jobs
+         SET status = 'done', photo_png = $2, workflow_version = $3, finished_at = now(), error = NULL
+         WHERE preview_id = $1 AND status = 'running'",
+    )
+    .bind(preview_id)
+    .bind(photo_png)
+    .bind(workflow_version)
+    .execute(pool)
+    .await?;
+    // 바뀐 행이 있으면 끝낸 것
+    Ok(result.rows_affected() == 1)
+}
+
+/// 실패를 알린다. 시도가 남았으면 다시 대기(Some(Queued)), 다 썼으면 포기(Some(Failed)).
+/// running인 작업이 아니면 None
+pub async fn fail_job(
+    pool: &PgPool,
+    preview_id: &str,
+    error: &str,
+) -> Result<Option<AfterFailure>, sqlx::Error> {
+    // attempts는 가져갈 때 이미 올렸으므로, 지금 값이 최대면 이번이 마지막 시도였다
+    let status: Option<String> = sqlx::query_scalar(
+        "UPDATE photo_jobs
+         SET status = CASE WHEN attempts >= $3 THEN 'failed' ELSE 'queued' END,
+             error = $2,
+             finished_at = CASE WHEN attempts >= $3 THEN now() END
+         WHERE preview_id = $1 AND status = 'running'
+         RETURNING status",
+    )
+    .bind(preview_id)
+    .bind(error)
+    .bind(MAX_ATTEMPTS)
+    .fetch_optional(pool)
+    .await?;
+    Ok(status.map(|s| match s.as_str() {
+        "queued" => AfterFailure::Queued,
+        "failed" => AfterFailure::Failed,
+        other => unreachable!("CASE가 만들 수 없는 상태: {other}"),
+    }))
+}
+
+/// 실패를 알린 뒤 작업의 상태
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AfterFailure {
+    Queued,
+    Failed,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,5 +245,97 @@ mod tests {
         let (a, b) = tokio::join!(claim_job(&pool), claim_job(&pool));
         let (a, b) = (a.unwrap().unwrap(), b.unwrap().unwrap());
         assert_ne!(a.preview_id, b.preview_id);
+    }
+
+    // ---- complete_job / fail_job ----
+
+    const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 1, 2, 3];
+    const WORKFLOW: &str = "qwen-image-edit-2511-q4km-lightning4/1";
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn completing_stores_the_photo_and_its_workflow(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let id = preview(&state, 1).await;
+        claim_job(&pool).await.unwrap().unwrap();
+
+        assert!(complete_job(&pool, &id, PNG, WORKFLOW).await.unwrap());
+        let (status, photo, workflow, finished): (String, Vec<u8>, String, bool) = sqlx::query_as(
+            "SELECT status, photo_png, workflow_version, finished_at IS NOT NULL
+             FROM photo_jobs WHERE preview_id = $1",
+        )
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            (
+                status.as_str(),
+                photo.as_slice(),
+                workflow.as_str(),
+                finished
+            ),
+            ("done", PNG, WORKFLOW, true)
+        );
+        // 끝난 작업은 다시 내주지 않는다
+        assert_eq!(claim_job(&pool).await.unwrap(), None);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn only_a_running_job_can_be_finished(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let id = preview(&state, 1).await;
+        // 아직 아무도 가져가지 않았다
+        assert!(!complete_job(&pool, &id, PNG, WORKFLOW).await.unwrap());
+        assert_eq!(fail_job(&pool, &id, "x").await.unwrap(), None);
+        // 없는 작업
+        assert!(
+            !complete_job(&pool, "NoSuchJob0", PNG, WORKFLOW)
+                .await
+                .unwrap()
+        );
+        // 이미 끝난 작업
+        claim_job(&pool).await.unwrap().unwrap();
+        assert!(complete_job(&pool, &id, PNG, WORKFLOW).await.unwrap());
+        assert!(!complete_job(&pool, &id, PNG, WORKFLOW).await.unwrap());
+        assert_eq!(fail_job(&pool, &id, "x").await.unwrap(), None);
+        assert_eq!(status(&pool, &id).await.0, "done");
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_failed_attempt_waits_again_with_its_reason(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let id = preview(&state, 1).await;
+        claim_job(&pool).await.unwrap().unwrap();
+
+        let after = fail_job(&pool, &id, "ComfyUI에 연결할 수 없다")
+            .await
+            .unwrap();
+        assert_eq!(after, Some(AfterFailure::Queued));
+        assert_eq!(
+            status(&pool, &id).await,
+            ("queued".into(), 1, Some("ComfyUI에 연결할 수 없다".into()))
+        );
+        assert_eq!(claim_job(&pool).await.unwrap().unwrap().attempt, 2);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn the_last_failed_attempt_gives_up(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let id = preview(&state, 1).await;
+        let mut afters = Vec::new();
+        for _ in 0..MAX_ATTEMPTS {
+            claim_job(&pool).await.unwrap().unwrap();
+            afters.push(fail_job(&pool, &id, "송이 수가 틀렸다").await.unwrap());
+        }
+        assert_eq!(
+            afters,
+            [
+                Some(AfterFailure::Queued),
+                Some(AfterFailure::Queued),
+                Some(AfterFailure::Failed)
+            ]
+        );
+        assert_eq!(status(&pool, &id).await.0, "failed");
+        assert_eq!(claim_job(&pool).await.unwrap(), None);
     }
 }
