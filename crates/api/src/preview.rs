@@ -1,6 +1,17 @@
 //! 미리보기 만들기: 입력 정리 → 검사 → 레이아웃 → 밑그림 → 저장.
 
+use std::sync::Arc;
+
 use bouquet_core::input::BouquetInput;
+use bouquet_core::layout::layout;
+use bouquet_core::validate::{Report, Warning, validate};
+use render::assets::RenderError;
+use render::png::svg_to_png;
+use render::svg::scene_svg;
+use sqlx::PgPool;
+use sqlx::types::Json;
+
+use crate::routes::AppState;
 // RngExt: 난수 생성기에 sample_iter 같은 편의 메서드를 붙이는 트레이트(가져와야 메서드가 보인다)
 use rand::RngExt;
 use rand::distr::Alphanumeric;
@@ -28,6 +39,155 @@ pub fn new_preview_id() -> String {
         .take(ID_LEN)
         .map(char::from)
         .collect()
+}
+
+/// 레이아웃·밑그림 엔진 버전. 레이아웃이나 render를 바꿔 같은 입력·seed의 밑그림이 달라지면 올린다.
+/// 저장된 미리보기는 그대로 두고(공유 링크가 바뀌지 않게), 새 요청부터 새 엔진으로 그린다
+pub const ENGINE_VERSION: &str = "1";
+
+/// 만든(또는 다시 쓴) 미리보기
+#[derive(Debug, Clone, PartialEq)]
+pub struct Created {
+    pub id: String,
+    pub warnings: Vec<Warning>,
+    /// 같은 꽃다발이 이미 있어서 새로 그리지 않았다
+    pub reused: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum PreviewError {
+    /// 검사 에러가 있다. 경고도 함께 담는다(사용자가 한 번에 고칠 수 있게)
+    #[error("입력 검사 에러 {}개", .0.errors.len())]
+    Invalid(Report),
+    #[error(transparent)]
+    Render(#[from] RenderError),
+    #[error(transparent)]
+    Db(#[from] sqlx::Error),
+    #[error("밑그림 작업이 중간에 멈췄다: {0}")]
+    Join(#[from] tokio::task::JoinError),
+    #[error("미리보기 id가 계속 겹쳤다")]
+    IdsExhausted,
+}
+
+/// 미리보기를 만든다. `month`는 제철 검사에 쓰는 이번 달(1~12)
+pub async fn create_preview(
+    state: &AppState,
+    input: BouquetInput,
+    seed: u32,
+    month: u8,
+) -> Result<Created, PreviewError> {
+    create_preview_with(state, input, seed, month, new_preview_id).await
+}
+
+// id를 뽑는 함수를 받는다. 테스트에서 이미 있는 id를 먼저 내놓아 "id가 겹치면 다시 뽑기"를 확인한다
+async fn create_preview_with(
+    state: &AppState,
+    input: BouquetInput,
+    seed: u32,
+    month: u8,
+    mut new_id: impl FnMut() -> String,
+) -> Result<Created, PreviewError> {
+    let input = normalize(input);
+    let report = validate(&input, &state.catalog, month);
+    if !report.errors.is_empty() {
+        return Err(PreviewError::Invalid(report));
+    }
+    let warnings = report.warnings;
+
+    // 같은 꽃다발이 이미 있으면 그리지 않고 그대로 쓴다(사진화도 다시 하지 않는다)
+    if let Some(id) = find_existing(&state.pool, &input, seed).await? {
+        return Ok(Created {
+            id,
+            warnings,
+            reused: true,
+        });
+    }
+
+    let scene = layout(&input, &state.catalog, u64::from(seed));
+    let hex = state
+        .catalog_view
+        .wrappings
+        .iter()
+        .find(|w| w.slug == input.wrapping)
+        .expect("검사를 통과한 포장지는 카탈로그에 있다")
+        .hex
+        .clone();
+    // 밑그림 그리기는 CPU를 수백 ms 쓰는 일이라, 다른 요청을 막지 않게 별도 스레드에서 한다.
+    // spawn_blocking에 넘기는 클로저는 그 스레드로 옮겨 가므로 값을 빌리지 않고 가져가야 한다(move)
+    let library = Arc::clone(&state.library);
+    let to_draw = scene.clone();
+    let png = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, RenderError> {
+        svg_to_png(&scene_svg(&to_draw, &library, &hex)?)
+    })
+    .await??; // 바깥 ?: 스레드가 멈췄는가, 안쪽 ?: 그리기가 실패했는가
+
+    for _ in 0..ID_TRIES {
+        let id = new_id();
+        // ON CONFLICT ... DO NOTHING: 같은 꽃다발이 그사이 저장됐으면 넣지 않고 행도 돌려주지 않는다.
+        // id만 겹친 경우는 다른 제약(기본 키)이라 에러로 온다
+        let inserted: Result<Option<String>, sqlx::Error> = sqlx::query_scalar(
+            "INSERT INTO previews (id, input, seed, engine_version, scene, guide_png)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (input, seed, engine_version) DO NOTHING
+             RETURNING id",
+        )
+        .bind(&id)
+        .bind(Json(&input))
+        .bind(i64::from(seed))
+        .bind(ENGINE_VERSION)
+        .bind(Json(&scene))
+        .bind(&png)
+        .fetch_optional(&state.pool)
+        .await;
+        match inserted {
+            Ok(Some(id)) => {
+                return Ok(Created {
+                    id,
+                    warnings,
+                    reused: false,
+                });
+            }
+            // 동시에 온 같은 요청이 먼저 저장했다
+            Ok(None) => {
+                let id = find_existing(&state.pool, &input, seed)
+                    .await?
+                    .expect("방금 충돌한 행은 있다");
+                return Ok(Created {
+                    id,
+                    warnings,
+                    reused: true,
+                });
+            }
+            Err(e) if is_taken_id(&e) => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(PreviewError::IdsExhausted)
+}
+
+/// id가 겹쳤을 때 다시 뽑는 횟수 (한 번 겹칠 확률도 10^-17 정도라 사실상 한 번에 끝난다)
+const ID_TRIES: usize = 5;
+
+async fn find_existing(
+    pool: &PgPool,
+    input: &BouquetInput,
+    seed: u32,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT id FROM previews WHERE input = $1 AND seed = $2 AND engine_version = $3",
+    )
+    .bind(Json(input))
+    .bind(i64::from(seed))
+    .bind(ENGINE_VERSION)
+    .fetch_optional(pool)
+    .await
+}
+
+// 기본 키(id) 유니크 위반인가
+fn is_taken_id(e: &sqlx::Error) -> bool {
+    e.as_database_error()
+        .and_then(|db| db.constraint())
+        .is_some_and(|name| name == "previews_pkey")
 }
 
 #[cfg(test)]
@@ -121,5 +281,156 @@ mod tests {
                 }
             }
         }
+    }
+
+    // ---- create_preview (실제 시드를 넣은 DB + 색만 칠한 가짜 재료) ----
+
+    use crate::test_support::{preview_count, test_state};
+    use bouquet_core::validate::ValidationError;
+    use sqlx::PgPool;
+
+    fn roses(shape: Shape, items: Vec<ItemInput>) -> BouquetInput {
+        BouquetInput {
+            shape,
+            size: Some(Size::M),
+            wrapping: "kraft".into(),
+            items,
+        }
+    }
+
+    fn ten_roses() -> BouquetInput {
+        roses(
+            Shape::Round,
+            vec![
+                item("rose", "red", 6),
+                item("rose", "white", 4),
+                item("eucalyptus", "sage_green", 3),
+            ],
+        )
+    }
+
+    const MAY: u8 = 5;
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn stores_a_new_preview_with_its_scene_and_guide(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let created = create_preview(&state, ten_roses(), 7, MAY).await.unwrap();
+        assert!(!created.reused);
+        assert_eq!(created.id.len(), ID_LEN);
+
+        let (input, seed, engine, flowers, png): (serde_json::Value, i64, String, i32, Vec<u8>) =
+            sqlx::query_as(
+                "SELECT input, seed, engine_version, jsonb_array_length(scene->'flowers'), guide_png
+                 FROM previews WHERE id = $1",
+            )
+            .bind(&created.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        // 정리된 입력이 저장된다
+        assert_eq!(input, serde_json::to_value(normalize(ten_roses())).unwrap());
+        assert_eq!((seed, engine.as_str()), (7, ENGINE_VERSION));
+        // 장면: 장미 10 + 잎 3
+        assert_eq!(flowers, 13);
+        // PNG 파일 서명
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn invalid_input_is_reported_with_warnings_and_not_stored(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let input = roses(
+            Shape::Round,
+            vec![item("rose", "blue", 10), item("rose", "yellow", 1)],
+        );
+        let err = create_preview(&state, input, 7, MAY).await.unwrap_err();
+        let PreviewError::Invalid(report) = err else {
+            panic!("검사 에러여야 한다: {err:?}");
+        };
+        assert_eq!(
+            report.errors,
+            [ValidationError::UnknownColor {
+                flower: "rose".into(),
+                color: "blue".into()
+            }]
+        );
+        // 노란 장미의 조심 꽃말 경고도 함께
+        assert!(!report.warnings.is_empty());
+        assert_eq!(preview_count(&pool).await, 0);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn the_same_bouquet_in_any_order_is_reused(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let first = create_preview(&state, ten_roses(), 7, MAY).await.unwrap();
+        let mut reordered = ten_roses();
+        reordered.items.reverse();
+        let second = create_preview(&state, reordered, 7, MAY).await.unwrap();
+
+        assert_eq!(second.id, first.id);
+        assert!(second.reused);
+        assert_eq!(preview_count(&pool).await, 1);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn another_seed_makes_another_preview(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let a = create_preview(&state, ten_roses(), 7, MAY).await.unwrap();
+        let b = create_preview(&state, ten_roses(), 8, MAY).await.unwrap();
+        assert_ne!(a.id, b.id);
+        assert!(!b.reused);
+        assert_eq!(preview_count(&pool).await, 2);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn warnings_come_back_with_the_preview(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        // 튤립은 겨울~봄 꽃이라 7월엔 제철이 아니다
+        let input = roses(Shape::Round, vec![item("tulip", "yellow", 11)]);
+        let july = create_preview(&state, input.clone(), 7, 7).await.unwrap();
+        assert!(
+            july.warnings
+                .iter()
+                .any(|w| matches!(w, Warning::OffSeason { flower } if flower == "tulip")),
+            "{:?}",
+            july.warnings
+        );
+        // 다시 쓴 미리보기도 이번 달 기준으로 경고를 다시 계산한다
+        let march = create_preview(&state, input, 7, 3).await.unwrap();
+        assert!(march.reused);
+        assert!(
+            !march
+                .warnings
+                .iter()
+                .any(|w| matches!(w, Warning::OffSeason { .. }))
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_taken_id_is_skipped(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let taken = create_preview(&state, ten_roses(), 7, MAY)
+            .await
+            .unwrap()
+            .id;
+        // 다른 꽃다발인데 처음 뽑은 id가 이미 쓰였다 → 다음 id로
+        let mut ids = vec!["Fresh12345".to_string(), taken].into_iter().rev();
+        let created = create_preview_with(&state, ten_roses(), 8, MAY, || ids.next().unwrap())
+            .await
+            .unwrap();
+        assert_eq!(created.id, "Fresh12345");
+        assert_eq!(preview_count(&pool).await, 2);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn simultaneous_requests_for_one_bouquet_share_one_preview(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        // 둘 다 "아직 없다"를 보고 밑그림을 그린 뒤 저장하려 할 수 있다
+        let (a, b) = tokio::join!(
+            create_preview(&state, ten_roses(), 7, MAY),
+            create_preview(&state, ten_roses(), 7, MAY)
+        );
+        assert_eq!(a.unwrap().id, b.unwrap().id);
+        assert_eq!(preview_count(&pool).await, 1);
     }
 }

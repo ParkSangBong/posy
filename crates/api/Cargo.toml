@@ -10,6 +10,8 @@ publish = false
 bouquet-core = { path = "../bouquet-core" }
 # axum: tokio 위에서 도는 웹 프레임워크. 경로별 함수(핸들러)와 요청 꺼내기(추출기)
 axum = "0.8.9"
+# render: 장면 → 밑그림 PNG
+render = { path = "../render" }
 # rand: 미리보기 id(공유 링크)를 OS 난수로 만든다. 레이아웃 seed(core의 Rng)와는 별개
 rand = "0.10.4"
 # serde / serde_json: 요청·응답 JSON. rc: Arc로 공유하는 값도 그대로 JSON으로 쓴다

@@ -4,3 +4,6 @@
 pub mod catalog;
 pub mod preview;
 pub mod routes;
+
+#[cfg(test)]
+mod test_support;

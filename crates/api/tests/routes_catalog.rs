@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use api::catalog::load_catalog_view;
+use api::catalog::{load_catalog, load_catalog_view};
 use api::routes::{AppState, router};
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
@@ -15,7 +15,11 @@ async fn app(pool: &PgPool) -> axum::Router {
     let seed = Path::new(env!("CARGO_MANIFEST_DIR")).join("../db/seed");
     db::seed::load_seed(pool, &seed).await.unwrap();
     router(AppState {
+        pool: pool.clone(),
+        catalog: Arc::new(load_catalog(pool).await.unwrap()),
         catalog_view: Arc::new(load_catalog_view(pool).await.unwrap()),
+        // 카탈로그 응답에는 꽃 재료가 필요 없다
+        library: Arc::new(render::assets::AssetLibrary::default()),
     })
 }
 

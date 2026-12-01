@@ -5,15 +5,25 @@ use std::sync::Arc;
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
+use bouquet_core::catalog::Catalog;
+use render::assets::AssetLibrary;
+use sqlx::PgPool;
 
 use crate::catalog::CatalogView;
 
 /// 모든 요청이 함께 쓰는 상태. 서버가 켜질 때 한 번 만든다.
 // Arc: 여러 스레드가 같은 값을 함께 읽게 하는 "참조 개수를 세는" 포인터.
 // 요청마다 AppState를 복제(clone)해도 카탈로그 자체는 복사되지 않고 개수만 1 늘어난다
+// PgPool은 안에서 이미 Arc로 공유하는 연결 묶음이라 그대로 복제해도 된다
 #[derive(Clone)]
 pub struct AppState {
+    pub pool: PgPool,
+    /// 검사·레이아웃용
+    pub catalog: Arc<Catalog>,
+    /// 웹 화면용 (포장지 색 hex도 여기서 찾는다)
     pub catalog_view: Arc<CatalogView>,
+    /// 꽃 재료 이미지 (약 36MB). 서버가 켜질 때 한 번 읽는다
+    pub library: Arc<AssetLibrary>,
 }
 
 /// API 경로 전체
