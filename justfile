@@ -18,6 +18,10 @@ db-up:
 seed *dir: db-up
     cargo run -q -p db --bin seed -- {{dir}}
 
+# API 서버 실행 (http://127.0.0.1:8080). 시드를 먼저 넣는다. 주소를 바꾸려면 API_ADDR=0.0.0.0:9000 just api
+api: seed
+    cargo run -q -p api
+
 # 꽃 재료 일괄 생성 (데스크톱 ComfyUI 터널 필요). 예: just assets --only tulip/yellow --variants 1, just assets --dry-run
 assets *args:
     cargo run -q --release -p assets --bin generate_assets -- {{args}}
