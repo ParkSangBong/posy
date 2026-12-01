@@ -3,12 +3,16 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { warningMessage } from "@/api/messages";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PreviewView } from "@/api/types/PreviewView";
+import { cautionWarnings, chosenFlowers } from "./flowers";
 import { bouquetSubtitle, bouquetTitle } from "./title";
 import { usePhotoStatus } from "./usePhotoStatus";
 
 /** 작은 안내 문장(정보 아이콘 + 글) */
+const CULTURE_KO = { kr: "한국", west: "서양" } as const;
+
 function Note({ children }: { children: React.ReactNode }) {
   return (
     <p className="flex items-start gap-2 text-[13px] leading-relaxed text-subtle">
@@ -113,6 +117,49 @@ export function ResultView({
           <h1 className="text-[22px] font-bold tracking-tight">{title}</h1>
           <p className="text-sm text-muted">{bouquetSubtitle(preview.input, catalog)}</p>
         </section>
+        <section className="flex flex-col rounded-2xl border border-line bg-white px-4 py-1">
+          <h2 className="mt-3 mb-1 text-[15px] font-bold">고른 꽃</h2>
+          <ul aria-label="고른 꽃" className="flex flex-col divide-y divide-track">
+            {chosenFlowers(preview.input, catalog).map((row) => (
+              <li key={row.key} className="flex gap-3 py-3">
+                <span
+                  aria-hidden="true"
+                  className="mt-1 size-3.5 flex-none rounded-full border border-black/15"
+                  style={{ background: row.hex }}
+                />
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[15px] font-medium">{row.label}</span>
+                    <span className="flex-none text-[15px] font-bold">{row.count}</span>
+                  </div>
+                  {row.meanings.length > 0 && (
+                    <div className="text-[13px] leading-normal text-muted">
+                      {row.meanings.map((m, i) => (
+                        <span key={m.culture}>
+                          {i > 0 && " · "}
+                          {CULTURE_KO[m.culture]}{" "}
+                          {m.caution ? (
+                            <span className="font-medium text-[#7a3e00]">{m.meaning} (주의)</span>
+                          ) : (
+                            m.meaning
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+        {cautionWarnings(preview.input, catalog).map((warning) => (
+          <p
+            key={JSON.stringify(warning)}
+            className="rounded-xl bg-[#fff4e5] p-3 text-[13px] leading-relaxed text-[#7a3e00]"
+          >
+            {warningMessage(warning, catalog)}
+          </p>
+        ))}
       </main>
     </div>
   );

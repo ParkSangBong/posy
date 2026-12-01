@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PhotoView } from "@/api/types/PhotoView";
 import type { PreviewView } from "@/api/types/PreviewView";
@@ -80,5 +80,67 @@ describe("ResultView: 사진과 밑그림", () => {
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
     expect(screen.getByText("사진을 만들지 못했어요. 밑그림으로 꽃 구성을 확인해 주세요.")).toBeDefined();
+  });
+});
+
+describe("ResultView: 고른 꽃과 꽃말", () => {
+  const withTulip: CatalogView = {
+    ...catalog,
+    flowers: [
+      ...catalog.flowers,
+      {
+        slug: "tulip",
+        name_ko: "튤립",
+        role: "main",
+        available_months: [],
+        colors: [
+          {
+            slug: "yellow",
+            name_ko: "노랑",
+            hex: "#F6D13A",
+            meanings: [
+              { culture: "kr", meaning: "헛된 사랑", caution: true },
+              { culture: "west", meaning: "cheerful thoughts", caution: false },
+            ],
+          },
+        ],
+        meanings: [],
+      },
+    ],
+  };
+  const mixed: PreviewView = {
+    ...preview(done),
+    input: {
+      shape: "round",
+      size: "s",
+      wrapping: "kraft",
+      items: [
+        { flower: "rose", color: "red", stems: 4 },
+        { flower: "tulip", color: "yellow", stems: 3 },
+      ],
+    },
+  };
+
+  test("고른 꽃마다 색·송이 수·꽃말을 보여 주고 조심할 꽃말을 표시한다", () => {
+    render(<ResultView preview={mixed} catalog={withTulip} />);
+
+    const list = screen.getByRole("list", { name: "고른 꽃" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "장미 · 빨강4송이",
+      "튤립 · 노랑3송이한국 헛된 사랑 (주의) · 서양 cheerful thoughts",
+    ]);
+  });
+
+  test("조심할 꽃말은 경고 상자에 문장으로 알린다", () => {
+    render(<ResultView preview={mixed} catalog={withTulip} />);
+
+    expect(screen.getByText("노랑 튤립은 한국에서 조심할 꽃말이 있어요: ‘헛된 사랑’")).toBeDefined();
+  });
+
+  test("조심할 꽃말이 없으면 경고 상자가 없다", () => {
+    render(<ResultView preview={preview(done)} catalog={catalog} />);
+
+    expect(screen.queryByText(/조심할 꽃말/)).toBeNull();
   });
 });

@@ -5,17 +5,20 @@ import type { CatalogView } from "@/api/types/CatalogView";
 import { SHAPES } from "@/builder/Pickers";
 import { stemTotal } from "@/builder/selection";
 
-/** 송이 수가 많은 꽃 종류부터(같으면 고른 순서) 두 개까지 이름을 쓰고, 잎은 뺀다 */
+/** 주인공 꽃 → 필러 순, 같은 역할에서는 송이 수가 많은 순(같으면 고른 순서)으로 두 개까지 쓰고, 잎은 뺀다 */
 export function bouquetTitle(input: BouquetInput, catalog: CatalogView): string {
-  // 꽃 종류별 송이 수. Map은 넣은 순서를 기억해서 "같으면 고른 순서"가 된다
-  const stems = new Map<string, number>();
+  // 꽃 종류별 [필러인가, 송이 수]. Map은 넣은 순서를 기억해서 "같으면 고른 순서"가 된다
+  const kinds = new Map<string, { filler: boolean; stems: number }>();
   for (const item of input.items) {
     const flower = catalog.flowers.find((f) => f.slug === item.flower);
     if (!flower || flower.role === "greenery") continue;
-    stems.set(flower.name_ko, (stems.get(flower.name_ko) ?? 0) + item.stems);
+    const stems = (kinds.get(flower.name_ko)?.stems ?? 0) + item.stems;
+    kinds.set(flower.name_ko, { filler: flower.role === "filler", stems });
   }
-  // sort는 같은 값의 순서를 지킨다(stable)
-  const names = [...stems.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+  // sort는 같은 값의 순서를 지킨다(stable). 주인공(false)이 필러(true)보다 앞
+  const names = [...kinds.entries()]
+    .sort(([, a], [, b]) => Number(a.filler) - Number(b.filler) || b.stems - a.stems)
+    .map(([name]) => name);
   const total = `${stemTotal(input.items, catalog)}송이`;
   if (names.length <= 1) return `${names[0] ?? "꽃다발"} ${total}`;
   if (names.length === 2) return `${withAnd(names[0])} ${names[1]} ${total}`;

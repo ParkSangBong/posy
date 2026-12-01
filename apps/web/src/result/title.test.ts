@@ -67,6 +67,12 @@ describe("bouquetTitle", () => {
     ).toBe("장미 7송이");
   });
 
+  test("주인공 꽃을 필러보다 먼저 쓴다(필러가 더 많아도)", () => {
+    expect(
+      bouquetTitle(input([["gypsophila", "white", 5], ["rose", "red", 2]]), catalog),
+    ).toBe("장미와 안개꽃 7송이");
+  });
+
   test("송이 수가 같으면 고른 순서를 따른다", () => {
     expect(
       bouquetTitle(input([["tulip", "white", 3], ["rose", "red", 3]]), catalog),
