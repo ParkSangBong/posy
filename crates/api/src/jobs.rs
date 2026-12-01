@@ -126,22 +126,26 @@ pub async fn claim_job(pool: &PgPool) -> Result<Option<ClaimedJob>, sqlx::Error>
     }))
 }
 
-/// 사진을 올려 작업을 끝낸다. running인 작업만 끝낼 수 있다(없거나 이미 끝났으면 false).
+/// 사진을 올려 작업을 끝낸다. 사진을 만든 워크플로 버전과 seed를 함께 저장한다(같은 사진을 다시 만들 수 있게).
+/// running인 작업만 끝낼 수 있다(없거나 이미 끝났으면 false).
 /// 시간 초과로 다른 워커가 다시 가져간 작업이면 먼저 끝낸 쪽의 사진을 쓴다(같은 미리보기의 사진이라 괜찮다)
 pub async fn complete_job(
     pool: &PgPool,
     preview_id: &str,
     photo_png: &[u8],
     workflow_version: &str,
+    photo_seed: u32,
 ) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
         "UPDATE photo_jobs
-         SET status = 'done', photo_png = $2, workflow_version = $3, finished_at = now(), error = NULL
+         SET status = 'done', photo_png = $2, workflow_version = $3, photo_seed = $4,
+             finished_at = now(), error = NULL
          WHERE preview_id = $1 AND status = 'running'",
     )
     .bind(preview_id)
     .bind(photo_png)
     .bind(workflow_version)
+    .bind(i64::from(photo_seed))
     .execute(pool)
     .await?;
     // 바뀐 행이 있으면 끝낸 것
@@ -363,15 +367,16 @@ mod tests {
         let id = preview(&state, 1).await;
         claim_job(&pool).await.unwrap().unwrap();
 
-        assert!(complete_job(&pool, &id, PNG, WORKFLOW).await.unwrap());
-        let (status, photo, workflow, finished): (String, Vec<u8>, String, bool) = sqlx::query_as(
-            "SELECT status, photo_png, workflow_version, finished_at IS NOT NULL
-             FROM photo_jobs WHERE preview_id = $1",
-        )
-        .bind(&id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+        assert!(complete_job(&pool, &id, PNG, WORKFLOW, 77).await.unwrap());
+        let (status, photo, workflow, finished, seed): (String, Vec<u8>, String, bool, i64) =
+            sqlx::query_as(
+                "SELECT status, photo_png, workflow_version, finished_at IS NOT NULL, photo_seed
+                 FROM photo_jobs WHERE preview_id = $1",
+            )
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         assert_eq!(
             (
                 status.as_str(),
@@ -381,6 +386,7 @@ mod tests {
             ),
             ("done", PNG, WORKFLOW, true)
         );
+        assert_eq!(seed, 77);
         // 끝난 작업은 다시 내주지 않는다
         assert_eq!(claim_job(&pool).await.unwrap(), None);
     }
@@ -390,18 +396,18 @@ mod tests {
         let state = test_state(pool.clone()).await;
         let id = preview(&state, 1).await;
         // 아직 아무도 가져가지 않았다
-        assert!(!complete_job(&pool, &id, PNG, WORKFLOW).await.unwrap());
+        assert!(!complete_job(&pool, &id, PNG, WORKFLOW, 77).await.unwrap());
         assert_eq!(fail_job(&pool, &id, "x").await.unwrap(), None);
         // 없는 작업
         assert!(
-            !complete_job(&pool, "NoSuchJob0", PNG, WORKFLOW)
+            !complete_job(&pool, "NoSuchJob0", PNG, WORKFLOW, 77)
                 .await
                 .unwrap()
         );
         // 이미 끝난 작업
         claim_job(&pool).await.unwrap().unwrap();
-        assert!(complete_job(&pool, &id, PNG, WORKFLOW).await.unwrap());
-        assert!(!complete_job(&pool, &id, PNG, WORKFLOW).await.unwrap());
+        assert!(complete_job(&pool, &id, PNG, WORKFLOW, 77).await.unwrap());
+        assert!(!complete_job(&pool, &id, PNG, WORKFLOW, 77).await.unwrap());
         assert_eq!(fail_job(&pool, &id, "x").await.unwrap(), None);
         assert_eq!(status(&pool, &id).await.0, "done");
     }
