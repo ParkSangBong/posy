@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import type { CatalogView } from "@/api/types/CatalogView";
+import { FlowerList } from "./FlowerList";
 import { ShapePicker, SizePicker, WrappingPicker } from "./Pickers";
 import { type Selection, sizeRange } from "./selection";
 
@@ -39,6 +40,11 @@ export function Builder({ catalog }: { catalog: CatalogView }) {
             onChange={(size) => update({ size })}
           />
         )}
+        <FlowerList
+          catalog={catalog}
+          items={selection.items}
+          onChange={(items) => update({ items })}
+        />
         <WrappingPicker
           wrappings={catalog.wrappings}
           value={selection.wrapping}
