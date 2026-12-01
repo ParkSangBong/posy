@@ -1,0 +1,224 @@
+//! 사진화 프롬프트. 밑그림을 사진처럼 바꾸되 꽃 종류·색·송이 수는 그대로 두라고 Qwen에 지시한다.
+//! Phase 4 사진화 실험의 프롬프트(24장 중 23장 정확)를 일반화했다.
+
+use bouquet_core::input::Shape;
+
+use crate::job::{Job, JobFlower};
+
+/// 작업 하나의 사진화 프롬프트(영어)
+pub fn photo_prompt(job: &Job) -> String {
+    let subject = if job.input.shape == Shape::Single {
+        "a single-stem flower gift"
+    } else {
+        "a florist bouquet"
+    };
+    // 주인공 꽃은 정확한 송이 수와 함께. 필러·잎은 덩어리라 세지 않고 이름만
+    let (mains, others): (Vec<&JobFlower>, Vec<&JobFlower>) =
+        job.flowers.iter().partition(|f| f.role == "main");
+    let mains: Vec<String> = mains
+        .iter()
+        .map(|f| {
+            let name = if f.stems == 1 {
+                f.flower_en.clone()
+            } else {
+                plural(&f.flower_en)
+            };
+            format!("{} {} {name}", f.stems, f.color_en)
+        })
+        .collect();
+    let others: Vec<String> = others
+        .iter()
+        .map(|f| format!("{} {}", f.color_en, f.flower_en))
+        .collect();
+    let keep = match (mains.is_empty(), others.is_empty()) {
+        (false, true) => format!("Keep exactly {}.", join_and(&mains)),
+        (false, false) => format!(
+            "Keep exactly {}, plus {}.",
+            join_and(&mains),
+            join_and(&others)
+        ),
+        (true, _) => format!("Keep only {}.", join_and(&others)),
+    };
+    // "do not add any other flowers": Phase 4 사진화에서 틀린 경우는 대부분 AI가 빈자리에 꽃을 더한 것이었다
+    format!(
+        "Turn this into a realistic professional photo of {subject} wrapped in {} with a ribbon. \
+         {keep} Do not change the flower types, colors or count, and do not add any other flowers. \
+         The arrangement may be adjusted slightly to look more natural. Soft natural light, plain background.",
+        job.wrapping_en
+    )
+}
+
+/// 꽃 이름의 복수형. 시드의 주인공 꽃 이름에 맞춘 규칙(자음 + y → ies, s로 끝나면 그대로, 나머지 + s)
+fn plural(name: &str) -> String {
+    if name.ends_with('s') {
+        // ranunculus, lisianthus
+        return name.to_string();
+    }
+    if let Some(stem) = name.strip_suffix('y')
+        && !stem.ends_with(['a', 'e', 'i', 'o', 'u'])
+    {
+        // lily → lilies, peony → peonies (모음 + y는 그대로 + s)
+        return format!("{stem}ies");
+    }
+    format!("{name}s")
+}
+
+/// ["a", "b", "c"] → "a, b and c"
+fn join_and(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        // 슬라이스 패턴: 마지막 하나와 나머지로 나눈다
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bouquet_core::input::{BouquetInput, Size};
+
+    fn flower(flower_en: &str, color_en: &str, role: &str, stems: u16) -> JobFlower {
+        JobFlower {
+            flower_en: flower_en.into(),
+            color_en: color_en.into(),
+            role: role.into(),
+            stems,
+        }
+    }
+
+    fn job(shape: Shape, flowers: Vec<JobFlower>) -> Job {
+        Job {
+            preview_id: "Ab3dE6gH9k".into(),
+            input: BouquetInput {
+                shape,
+                size: if shape == Shape::Single {
+                    None
+                } else {
+                    Some(Size::M)
+                },
+                wrapping: "kraft".into(),
+                items: vec![],
+            },
+            seed: 1,
+            attempt: 1,
+            guide_url: "/api/previews/Ab3dE6gH9k/guide.png".into(),
+            flowers,
+            wrapping_en: "brown kraft paper".into(),
+        }
+    }
+
+    #[test]
+    fn a_bouquet_keeps_exact_counts_of_its_main_flowers() {
+        // Phase 4 시험 꽃다발 t1과 같은 구성
+        let prompt = photo_prompt(&job(
+            Shape::Round,
+            vec![
+                flower("eucalyptus", "sage green", "greenery", 5),
+                flower("baby's breath", "white", "filler", 6),
+                flower("rose", "cream", "main", 3),
+                flower("rose", "hot pink", "main", 3),
+                flower("rose", "light pink", "main", 4),
+            ],
+        ));
+        assert_eq!(
+            prompt,
+            "Turn this into a realistic professional photo of a florist bouquet wrapped in brown kraft paper \
+             with a ribbon. Keep exactly 3 cream roses, 3 hot pink roses and 4 light pink roses, \
+             plus sage green eucalyptus and white baby's breath. Do not change the flower types, colors \
+             or count, and do not add any other flowers. The arrangement may be adjusted slightly to look \
+             more natural. Soft natural light, plain background."
+        );
+    }
+
+    #[test]
+    fn a_single_stem_is_a_gift_not_a_bouquet() {
+        let prompt = photo_prompt(&job(
+            Shape::Single,
+            vec![
+                flower("eucalyptus", "sage green", "greenery", 2),
+                flower("rose", "red", "main", 1),
+            ],
+        ));
+        assert!(
+            prompt.starts_with(
+                "Turn this into a realistic professional photo of a single-stem flower gift"
+            ),
+            "{prompt}"
+        );
+        assert!(
+            prompt.contains("Keep exactly 1 red rose, plus sage green eucalyptus."),
+            "{prompt}"
+        );
+    }
+
+    #[test]
+    fn without_fillers_or_leaves_there_is_no_plus() {
+        let prompt = photo_prompt(&job(
+            Shape::Round,
+            vec![flower("tulip", "yellow", "main", 7)],
+        ));
+        assert!(
+            prompt.contains("Keep exactly 7 yellow tulips. Do not change"),
+            "{prompt}"
+        );
+    }
+
+    #[test]
+    fn a_bouquet_of_only_fillers_keeps_them_without_counts() {
+        let prompt = photo_prompt(&job(
+            Shape::Natural,
+            vec![flower("baby's breath", "white", "filler", 10)],
+        ));
+        assert!(
+            prompt.contains("Keep only white baby's breath. Do not change"),
+            "{prompt}"
+        );
+        assert!(!prompt.contains("exactly"), "{prompt}");
+    }
+
+    #[test]
+    fn every_main_flower_in_the_seed_has_a_natural_plural() {
+        // 시드의 주인공 꽃 이름이 바뀌면 이 표도 확인한다
+        let expected = [
+            ("rose", "roses"),
+            ("ranunculus", "ranunculus"),
+            ("lisianthus", "lisianthus"),
+            ("peony", "peonies"),
+            ("carnation", "carnations"),
+            ("gerbera daisy", "gerbera daisies"),
+            ("sunflower", "sunflowers"),
+            ("tulip", "tulips"),
+            ("calla lily", "calla lilies"),
+            ("lily", "lilies"),
+            ("freesia", "freesias"),
+            ("hydrangea", "hydrangeas"),
+            ("stock flower", "stock flowers"),
+            ("delphinium", "delphiniums"),
+        ];
+        let csv = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../db/seed/flowers.csv"
+        ))
+        .unwrap();
+        let mains: Vec<&str> = csv
+            .lines()
+            .skip(1)
+            .map(|line| line.split(',').collect::<Vec<_>>())
+            .filter(|cols| cols[3] == "main")
+            .map(|cols| cols[2])
+            .collect();
+        assert_eq!(mains, expected.map(|(name, _)| name));
+        for (name, plural_name) in expected {
+            assert_eq!(plural(name), plural_name, "{name}");
+        }
+    }
+
+    #[test]
+    fn lists_read_like_english() {
+        let words = |items: &[&str]| items.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(join_and(&words(&["a"])), "a");
+        assert_eq!(join_and(&words(&["a", "b"])), "a and b");
+        assert_eq!(join_and(&words(&["a", "b", "c"])), "a, b and c");
+    }
+}
