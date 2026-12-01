@@ -43,6 +43,7 @@ pub fn photo_prompt(job: &Job) -> String {
     format!(
         "Turn this into a realistic professional photo of {subject} wrapped in {} with a ribbon. \
          {keep} Do not change the flower types, colors or count, and do not add any other flowers. \
+         Keep any greenery small, delicate and airy, tucked between the flowers, and do not add large leaves or ferns. \
          The arrangement may be adjusted slightly to look more natural. Soft natural light, plain background.",
         job.wrapping_en
     )
@@ -126,8 +127,25 @@ mod tests {
             "Turn this into a realistic professional photo of a florist bouquet wrapped in brown kraft paper \
              with a ribbon. Keep exactly 3 cream roses, 3 hot pink roses and 4 light pink roses, \
              plus sage green eucalyptus and white baby's breath. Do not change the flower types, colors \
-             or count, and do not add any other flowers. The arrangement may be adjusted slightly to look \
-             more natural. Soft natural light, plain background."
+             or count, and do not add any other flowers. Keep any greenery small, delicate and airy, \
+             tucked between the flowers, and do not add large leaves or ferns. The arrangement may be \
+             adjusted slightly to look more natural. Soft natural light, plain background."
+        );
+    }
+
+    #[test]
+    fn greenery_stays_small_even_when_none_was_chosen() {
+        // 받은 피드백: AI가 잎을 고사리처럼 크게 키워 "잎 다발"처럼 보인다. 잎을 고르지 않아도 큰 잎을 더하지 않게
+        let prompt = photo_prompt(&job(
+            Shape::Round,
+            vec![flower("tulip", "yellow", "main", 7)],
+        ));
+        assert!(
+            prompt.contains(
+                "Keep any greenery small, delicate and airy, tucked between the flowers, \
+                 and do not add large leaves or ferns."
+            ),
+            "{prompt}"
         );
     }
 
