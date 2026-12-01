@@ -5,6 +5,8 @@
 
 use std::collections::HashMap;
 
+pub mod qwen;
+
 /// ComfyUI와 주고받다가 생기는 에러
 #[derive(Debug, thiserror::Error)]
 pub enum ComfyError {
