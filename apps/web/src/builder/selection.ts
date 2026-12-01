@@ -1,4 +1,5 @@
 // 꽃다발 만들기 화면에서 고른 값을 다루는 순수 함수. 화면(React)과 떼어 두어 따로 테스트한다.
+import type { BouquetInput } from "@/api/types/BouquetInput";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { ItemInput } from "@/api/types/ItemInput";
 import type { Shape } from "@/api/types/Shape";
@@ -55,4 +56,20 @@ export function setStems(
     return items.map((item) => (same(item) ? { ...item, stems } : item));
   }
   return [...items, { flower, color, stems }];
+}
+
+/** 화면이 들고 있는 고른 값. API 입력과 달리 크기는 늘 있다(한 송이 모양에서도 기억해 둔다) */
+export type Selection = {
+  shape: Shape;
+  size: Size;
+  wrapping: string;
+  items: ItemInput[];
+};
+
+/** 고른 값 → POST /api/previews의 입력. 한 송이 모양이면 size는 null이다(서버 규칙) */
+export function toInput(selection: Selection): BouquetInput {
+  return {
+    ...selection,
+    size: selection.shape === "single" ? null : selection.size,
+  };
 }
