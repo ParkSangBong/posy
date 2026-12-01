@@ -13,7 +13,7 @@ crates/db             마이그레이션(sqlx), 시드 CSV(seed/)와 적재. `ju
 crates/comfy          ComfyUI HTTP 클라이언트 (재료 생성, Phase 6 워커가 재사용)
 crates/assets         꽃 재료 일괄 생성 도구. `just assets`(데스크톱 ComfyUI 터널 필요)
 crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성). `just guide`로 눈으로 확인 (ADR-0003)
-crates/api            (Phase 5) Axum + sqlx + PostgreSQL
+crates/api            Axum + sqlx + PostgreSQL. `just api`로 실행. 미리보기·사진은 DB에, 작업 대기열은 photo_jobs (ADR-0004)
 crates/worker         (Phase 6) AI 워커: 데스크톱에서 ComfyUI로 밑그림을 사진화
 apps/web              Next.js (App Router) + TypeScript, 모바일 우선
 docs/adr              기술 결정 기록
@@ -57,5 +57,6 @@ docs/devlog           Phase별 회고와 학습 노트
 
 - 백엔드가 장면 데이터(꽃별 위치·회전·크기·레이어 순서·포장지)를 계산하고, `render`가 꽃 재료 이미지를 합성해 밑그림 PNG를 만든다. 웹은 PNG를 보여주기만 한다. (ADR-0002)
 - 같은 입력 + 같은 seed → 항상 같은 밑그림(결정적). seed를 바꾸면 자연스러운 변형.
+- 레이아웃·render·시드 카탈로그를 바꿔 같은 입력·seed의 밑그림이 달라지면 `api`의 `ENGINE_VERSION`을 올리고 골든 테스트 값을 바꾼다(테스트가 깨져서 알려 준다). 저장된 미리보기는 그대로 둔다.
 - AI 사진화는 꽃 종류·색·송이 수를 반드시 유지한다. 위치는 더 예뻐지면 바뀌어도 된다.
 - AI 결과는 결정적이지 않으므로 입력 + seed + 모델·워크플로 버전과 함께 저장해서 다시 쓴다.
