@@ -261,8 +261,9 @@ pub fn place_fillers(
     fillers
 }
 
-/// 잎 밑동을 영역 경계의 몇 배 지점에 둘지. 잎은 밑동에서 바깥으로 뻗어 테두리를 넘는다
-pub const GREENERY_ANCHOR: f64 = 0.8;
+/// 잎 밑동을 영역 경계의 몇 배 지점에 둘지. 잎은 밑동에서 바깥으로 뻗어 테두리를 살짝 넘는다.
+/// 0.8이면 잎이 포장지 밖으로 길게 뻗어 "잎 다발"처럼 보여서, 꽃 사이로 비치도록 안쪽으로 당겼다
+pub const GREENERY_ANCHOR: f64 = 0.75;
 /// 잎 방향을 흔드는 폭 (±8도, 시안과 같은 값)
 pub const GREENERY_JITTER_DEG: f64 = 8.0;
 
@@ -1250,17 +1251,17 @@ mod tests {
 
     #[test]
     fn anchors_sit_inside_near_the_rim() {
-        // 밑동은 경계의 0.8배 지점: 1.2배로 늘려도 안, 1.3배로 늘리면 밖
+        // 밑동은 경계의 0.75배 지점: 1.3배로 늘려도 안, 1.4배로 늘리면 밖
         for shape in SHAPES {
             let region = region_for(shape, 10);
             for l in place_greenery(&vec![leaf_stem(); 6], &region, &mut Rng::new(2)) {
                 let (x, y) = (l.x_mm, l.y_mm);
                 assert!(
-                    region.contains(x * 1.2, y * 1.2),
+                    region.contains(x * 1.3, y * 1.3),
                     "{shape:?} 너무 바깥: {l:?}"
                 );
                 assert!(
-                    !region.contains(x * 1.3, y * 1.3),
+                    !region.contains(x * 1.4, y * 1.4),
                     "{shape:?} 너무 안쪽: {l:?}"
                 );
             }

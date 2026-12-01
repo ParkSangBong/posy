@@ -43,7 +43,7 @@ pub fn new_preview_id() -> String {
 
 /// 레이아웃·밑그림 엔진 버전. 레이아웃이나 render를 바꿔 같은 입력·seed의 밑그림이 달라지면 올린다.
 /// 저장된 미리보기는 그대로 두고(공유 링크가 바뀌지 않게), 새 요청부터 새 엔진으로 그린다
-pub const ENGINE_VERSION: &str = "1";
+pub const ENGINE_VERSION: &str = "2";
 
 /// 만든(또는 다시 쓴) 미리보기
 #[derive(Debug, Clone, PartialEq)]
@@ -473,7 +473,7 @@ mod tests {
     }
 
     /// 이 ENGINE_VERSION에서 아래 꽃다발들을 그린 SVG의 해시
-    const GOLDEN: (&str, u64) = ("1", 6_686_015_754_295_545_648);
+    const GOLDEN: (&str, u64) = ("2", 10_258_919_454_660_612_350);
 
     #[sqlx::test(migrations = "../db/migrations")]
     async fn the_engine_draws_what_it_drew_when_its_version_was_set(pool: PgPool) {
