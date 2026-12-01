@@ -5,14 +5,29 @@ import type { Culture } from "./types/Culture";
 import type { ValidationError } from "./types/ValidationError";
 import type { Warning } from "./types/Warning";
 
-/** 단어 뒤에 은/는을 붙인다. 마지막 글자에 받침이 있으면 '은', 없으면 '는' */
-export function topic(word: string): string {
+/** 마지막 글자에 받침이 있는가. 한글로 끝나지 않으면 undefined */
+function hasFinal(word: string): boolean | undefined {
   const last = word.charCodeAt(word.length - 1);
   // 한글 음절(가~힣)은 받침 28가지씩 차례로 놓여 있어서, 28로 나눈 나머지가 0이면 받침이 없다
-  if (last >= 0xac00 && last <= 0xd7a3) {
-    return word + ((last - 0xac00) % 28 === 0 ? "는" : "은");
-  }
-  return word + "은(는)";
+  if (last >= 0xac00 && last <= 0xd7a3) return (last - 0xac00) % 28 !== 0;
+  return undefined;
+}
+
+/** 받침에 따라 조사를 붙인다. 한글로 끝나지 않으면 "은(는)"처럼 둘 다 쓴다 */
+function josa(word: string, withFinal: string, withoutFinal: string): string {
+  const final = hasFinal(word);
+  if (final === undefined) return `${word}${withFinal}(${withoutFinal})`;
+  return word + (final ? withFinal : withoutFinal);
+}
+
+/** 단어 뒤에 은/는을 붙인다. 마지막 글자에 받침이 있으면 '은', 없으면 '는' */
+export function topic(word: string): string {
+  return josa(word, "은", "는");
+}
+
+/** 단어 뒤에 과/와를 붙인다("튤립과", "장미와") */
+export function withAnd(word: string): string {
+  return josa(word, "과", "와");
 }
 
 const CULTURE_KO: Record<Culture, string> = { kr: "한국", west: "서양" };
