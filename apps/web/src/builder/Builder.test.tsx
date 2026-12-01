@@ -3,6 +3,11 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { CatalogView } from "@/api/types/CatalogView";
 import { Builder } from "./Builder";
 
+// 화면 이동은 Next.js 라우터 대신 기록만 하는 가짜로 바꾼다.
+// vi.hoisted: vi.mock은 파일 맨 위로 끌어올려지므로, 거기서 쓸 값도 함께 끌어올린다
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
 const catalog: CatalogView = {
   flowers: [
     {
@@ -213,5 +218,140 @@ describe("Builder: 꽃 목록", () => {
     fireEvent.click(screen.getByRole("button", { name: "닫기" }));
 
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("Builder: 아래 바와 미리보기 만들기", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    push.mockClear();
+  });
+
+  // 장미 빨강을 n송이로 만든다
+  function roses(n: number) {
+    fireEvent.click(screen.getByRole("button", { name: "+ 주인공 꽃 더하기" }));
+    fireEvent.click(screen.getByRole("button", { name: "장미 빨강 더하기" }));
+    for (let i = 1; i < n; i++) {
+      fireEvent.click(screen.getByRole("button", { name: "장미 빨강 한 송이 더하기" }));
+    }
+  }
+
+  const bar = () => screen.getByRole("region", { name: "송이 수와 미리보기 만들기" });
+  const makeButton = () => within(bar()).getByRole("button", { name: /미리보기 만들기|만드는 중/ });
+
+  test("꽃이 없으면 0송이이고 버튼이 막혀 있다", () => {
+    render(<Builder catalog={catalog} />);
+
+    expect(within(bar()).getByText("0송이")).toBeDefined();
+    expect(within(bar()).getByText("권장 5~10")).toBeDefined();
+    expect(makeButton().hasAttribute("disabled")).toBe(true);
+  });
+
+  test.each([
+    [2, "S 크기는 3송이 이상이어야 해요", true],
+    [3, "조금 허전해 보일 수 있어요", false],
+    [5, null, false],
+    [11, "조금 빽빽해 보일 수 있어요", false],
+    [16, "S 크기는 15송이까지예요", true],
+  ] as const)("%i송이 → 안내 %s, 막힘 %s", (n, hint, disabled) => {
+    render(<Builder catalog={catalog} />);
+    roses(n);
+
+    expect(within(bar()).getByText(`${n}송이`)).toBeDefined();
+    if (hint) expect(within(bar()).getByText(hint)).toBeDefined();
+    expect(makeButton().hasAttribute("disabled")).toBe(disabled);
+  });
+
+  test("잎은 송이 수에 세지 않는다", () => {
+    render(<Builder catalog={catalog} />);
+    fireEvent.click(screen.getByRole("button", { name: "+ 잎 더하기" }));
+    fireEvent.click(screen.getByRole("button", { name: "유칼립투스 세이지 그린 더하기" }));
+
+    expect(within(bar()).getByText("0송이")).toBeDefined();
+  });
+
+  test("한 송이 모양이면 한 송이 범위(권장 1)를 쓴다", () => {
+    render(<Builder catalog={catalog} />);
+    choose("모양", "한 송이");
+    roses(1);
+
+    expect(within(bar()).getByText("권장 1")).toBeDefined();
+    expect(makeButton().hasAttribute("disabled")).toBe(false);
+  });
+
+  test("만들면 고른 값을 보내고 결과 화면으로 간다", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json(
+        { id: "abc123XYZ0", seed: 7, reused: false, warnings: [], guide_url: "/x" },
+        { status: 201 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Builder catalog={catalog} />);
+    choose("모양", "한 송이");
+    roses(1);
+
+    fireEvent.click(makeButton());
+
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/p/abc123XYZ0"));
+    expect(fetchMock).toHaveBeenCalledWith("/api/previews", expect.objectContaining({
+      body: JSON.stringify({
+        input: {
+          shape: "single",
+          size: null,
+          wrapping: "kraft",
+          items: [{ flower: "rose", color: "red", stems: 1 }],
+        },
+      }),
+    }));
+  });
+
+  test("보내는 동안에는 버튼이 막히고 '만드는 중'으로 바뀐다", async () => {
+    // 응답을 끝내지 않는 fetch
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(<Builder catalog={catalog} />);
+    roses(5);
+
+    fireEvent.click(makeButton());
+
+    await vi.waitFor(() => expect(makeButton().textContent).toBe("만드는 중…"));
+    expect(makeButton().hasAttribute("disabled")).toBe(true);
+  });
+
+  test("422면 에러를 한국어 문장으로 보여 주고 머문다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          { errors: [{ kind: "duplicate_item", flower: "rose", color: "red" }], warnings: [] },
+          { status: 422 },
+        ),
+      ),
+    );
+    render(<Builder catalog={catalog} />);
+    roses(5);
+
+    fireEvent.click(makeButton());
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("빨강 장미 줄이 두 개예요. 하나로 합쳐 주세요.");
+    expect(push).not.toHaveBeenCalled();
+    expect(makeButton().hasAttribute("disabled")).toBe(false);
+  });
+
+  test("서버에 닿지 않으면 다시 시도해 달라고 안내한다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("fetch failed");
+      }),
+    );
+    render(<Builder catalog={catalog} />);
+    roses(5);
+
+    fireEvent.click(makeButton());
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("미리보기를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.");
   });
 });

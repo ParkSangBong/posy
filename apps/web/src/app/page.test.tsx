@@ -4,6 +4,8 @@ import Home from "./page";
 
 // connection(): 실제로는 "요청이 올 때까지 기다린다"는 Next.js 신호. 테스트에서는 바로 넘어간다
 vi.mock("next/server", () => ({ connection: async () => {} }));
+// 화면 안의 Builder가 쓰는 라우터. 이 테스트에서는 이동하지 않는다
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
