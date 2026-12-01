@@ -25,6 +25,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: extractions/setup-just@v4
       - run: just rust-check
+      # cargo test가 ts-rs로 웹용 TypeScript 타입을 다시 쓴다. 커밋된 파일과 다르면 Rust 타입만 바꾸고 생성 파일을 안 올린 것
+      - name: 생성된 TypeScript 타입이 최신인지 확인
+        run: |
+          changed=$(git status --porcelain -- apps/web/src/api/types)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "::error::apps/web/src/api/types가 Rust 타입과 다릅니다. cargo test를 돌리고 생성된 파일을 커밋하세요."
+            exit 1
+          fi
 
   web:
     runs-on: ubuntu-latest
