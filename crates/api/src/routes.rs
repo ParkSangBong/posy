@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use sqlx::types::Json as SqlJson;
 use time::{OffsetDateTime, UtcOffset};
+use ts_rs::TS;
 
 use crate::catalog::CatalogView;
 use crate::error::ApiError;
@@ -55,16 +56,20 @@ pub fn router(state: AppState) -> Router {
 }
 
 /// `POST /api/previews` 요청 본문
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
+#[ts(export)]
 pub struct CreatePreviewRequest {
     pub input: BouquetInput,
     /// 없으면 서버가 뽑는다. "다른 배치 보기"는 새 seed로 다시 요청한다
+    // ts(optional): TS에서 `seed?: number`(빼도 되는 필드)로 만든다
+    #[ts(optional)]
     pub seed: Option<u32>,
 }
 
 /// `POST /api/previews` 응답
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
 pub struct PreviewCreated {
     pub id: String,
     pub seed: u32,
@@ -74,7 +79,8 @@ pub struct PreviewCreated {
 }
 
 /// `GET /api/previews/{id}` 응답. 공유 링크 화면이 쓴다
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
 pub struct PreviewView {
     pub id: String,
     pub seed: u32,
@@ -87,9 +93,10 @@ pub struct PreviewView {
 }
 
 /// 사진화 상태. 웹은 queued·running이면 밑그림을 보여 주며 기다리고, done이면 사진으로 바꾼다
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, TS)]
 pub struct PhotoView {
     /// "queued" | "running" | "done" | "failed"
+    #[ts(type = r#""queued" | "running" | "done" | "failed""#)]
     pub status: String,
     /// done일 때만
     pub url: Option<String>,
