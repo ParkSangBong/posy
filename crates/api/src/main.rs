@@ -24,6 +24,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets"));
 
     let pool = PgPool::connect(&database_url).await?;
+    // 배포한 코드가 기대하는 표 모양을 맞춘다. 표를 바꾸는 배포에서 마이그레이션을 깜빡해도 API가 깨지지 않는다.
+    // 꽃 데이터(시드)는 자주 바뀌지 않아서 지금처럼 `just seed`로 따로 넣는다
+    db::migrate(&pool).await?;
     let catalog = load_catalog(&pool).await?;
     let catalog_view = load_catalog_view(&pool).await?;
     if catalog_view.flowers.is_empty() {
