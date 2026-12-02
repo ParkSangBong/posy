@@ -10,8 +10,10 @@ use crate::process::{Outcome, PhotoOptions, process_job};
 
 #[derive(Debug, Clone)]
 pub struct LoopOptions {
-    /// 할 일이 없을 때 쉬는 시간
+    /// 할 일이 없을 때 처음 쉬는 시간
     pub idle: Duration,
+    /// 할 일이 계속 없을 때 쉬는 시간의 최대
+    pub max_idle: Duration,
     /// ComfyUI나 API에 닿지 않을 때 쉬는 시간
     pub retry: Duration,
     pub photo: PhotoOptions,
@@ -21,9 +23,43 @@ impl Default for LoopOptions {
     fn default() -> Self {
         Self {
             idle: Duration::from_secs(10),
+            // DB가 깨어 있는 시간이 약 1/3이 된다(5분 깨어 있고 10분 잠든다)
+            max_idle: Duration::from_secs(15 * 60),
             retry: Duration::from_secs(30),
             photo: PhotoOptions::default(),
         }
+    }
+}
+
+/// 할 일이 없을 때 쉬는 시간: 처음엔 짧게, 계속 없으면 두 배씩 늘려 최대에서 멈춘다.
+/// 묻기마다 API가 DB를 깨우는데, 무료 DB(Neon)는 5분 동안 요청이 없어야 잠든다.
+/// 최대를 5분보다 길게 해야 DB가 잠들 틈이 생겨 무료 사용 시간을 아낀다
+pub struct IdleBackoff {
+    start: Duration,
+    max: Duration,
+    current: Duration,
+}
+
+impl IdleBackoff {
+    pub fn new(start: Duration, max: Duration) -> Self {
+        Self {
+            start,
+            max,
+            current: start,
+        }
+    }
+
+    /// 이번에 쉴 시간을 돌려주고, 다음 번은 두 배로(최대까지) 늘린다
+    // &mut self: 자기 값을 고쳐야 하므로 "바꿀 수 있게 빌린" self를 받는다
+    pub fn next_wait(&mut self) -> Duration {
+        let wait = self.current;
+        self.current = (self.current * 2).min(self.max);
+        wait
+    }
+
+    /// 일을 하나 했으면 처음(짧은 간격)부터 다시 (이어서 요청이 올 가능성이 크다)
+    pub fn reset(&mut self) {
+        self.current = self.start;
     }
 }
 
@@ -64,15 +100,17 @@ pub async fn run(
     options: &LoopOptions,
     mut stop: watch::Receiver<bool>,
 ) {
+    let mut idle = IdleBackoff::new(options.idle, options.max_idle);
     while !*stop.borrow() {
         let tick = tick(api, comfy, &options.photo).await;
         let wait = match &tick {
             // 하나 끝냈으면 쉬지 않고 다음 작업을 본다
             Tick::Processed(outcome) => {
                 tracing::info!(?outcome, "작업 끝");
+                idle.reset();
                 Duration::ZERO
             }
-            Tick::Idle => options.idle,
+            Tick::Idle => idle.next_wait(),
             Tick::ComfyDown => {
                 tracing::warn!("ComfyUI가 꺼져 있다. 작업을 가져가지 않고 기다린다");
                 options.retry
@@ -103,6 +141,7 @@ mod tests {
     fn fast() -> LoopOptions {
         LoopOptions {
             idle: Duration::from_secs(10),
+            max_idle: Duration::from_secs(10),
             retry: Duration::from_secs(10),
             photo: PhotoOptions {
                 poll: Duration::from_millis(5),
@@ -181,6 +220,37 @@ mod tests {
 
     fn comfy_down() -> comfy::Client {
         comfy::Client::new("http://127.0.0.1:9")
+    }
+
+    // ---- 할 일이 없을 때 쉬는 시간 ----
+
+    fn backoff() -> IdleBackoff {
+        IdleBackoff::new(Duration::from_secs(10), Duration::from_secs(15 * 60))
+    }
+
+    #[test]
+    fn idle_waits_double_from_the_start() {
+        let mut idle = backoff();
+        let waits: Vec<u64> = (0..4).map(|_| idle.next_wait().as_secs()).collect();
+        assert_eq!(waits, [10, 20, 40, 80]);
+    }
+
+    #[test]
+    fn idle_waits_stop_growing_at_the_max() {
+        let mut idle = backoff();
+        // 10 → 20 → … → 640 → 900(15분, 1280 대신) → 900
+        let waits: Vec<u64> = (0..9).map(|_| idle.next_wait().as_secs()).collect();
+        assert_eq!(waits, [10, 20, 40, 80, 160, 320, 640, 900, 900]);
+    }
+
+    #[test]
+    fn after_a_job_the_wait_starts_over() {
+        let mut idle = backoff();
+        for _ in 0..5 {
+            idle.next_wait();
+        }
+        idle.reset();
+        assert_eq!(idle.next_wait(), Duration::from_secs(10));
     }
 
     #[tokio::test]
