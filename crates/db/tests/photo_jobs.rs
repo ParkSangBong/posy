@@ -30,7 +30,7 @@ async fn insert_job(
     seed: Option<i64>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO photo_jobs (preview_id, status, claimed_at, photo_png, workflow_version, photo_seed)
+        "INSERT INTO photo_jobs (preview_id, status, claimed_at, photo, workflow_version, photo_seed)
          VALUES ($1, $2, CASE WHEN $3 THEN now() END, $4, $5, $6)",
     )
     .bind(PREVIEW)

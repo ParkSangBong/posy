@@ -132,18 +132,18 @@ pub async fn claim_job(pool: &PgPool) -> Result<Option<ClaimedJob>, sqlx::Error>
 pub async fn complete_job(
     pool: &PgPool,
     preview_id: &str,
-    photo_png: &[u8],
+    photo: &[u8],
     workflow_version: &str,
     photo_seed: u32,
 ) -> Result<bool, sqlx::Error> {
     let result = sqlx::query(
         "UPDATE photo_jobs
-         SET status = 'done', photo_png = $2, workflow_version = $3, photo_seed = $4,
+         SET status = 'done', photo = $2, workflow_version = $3, photo_seed = $4,
              finished_at = now(), error = NULL
          WHERE preview_id = $1 AND status = 'running'",
     )
     .bind(preview_id)
-    .bind(photo_png)
+    .bind(photo)
     .bind(workflow_version)
     .bind(i64::from(photo_seed))
     .execute(pool)
@@ -370,7 +370,7 @@ mod tests {
         assert!(complete_job(&pool, &id, PNG, WORKFLOW, 77).await.unwrap());
         let (status, photo, workflow, finished, seed): (String, Vec<u8>, String, bool, i64) =
             sqlx::query_as(
-                "SELECT status, photo_png, workflow_version, finished_at IS NOT NULL, photo_seed
+                "SELECT status, photo, workflow_version, finished_at IS NOT NULL, photo_seed
                  FROM photo_jobs WHERE preview_id = $1",
             )
             .bind(&id)

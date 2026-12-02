@@ -175,7 +175,7 @@ async fn get_photo(
 ) -> Result<Response, ApiError> {
     // done이 아니면 사진이 없다(CHECK) → 404. 웹은 상태가 done일 때만 이 주소를 쓴다
     let png: Option<Vec<u8>> = sqlx::query_scalar(
-        "SELECT photo_png FROM photo_jobs WHERE preview_id = $1 AND status = 'done'",
+        "SELECT photo FROM photo_jobs WHERE preview_id = $1 AND status = 'done'",
     )
     .bind(&id)
     .fetch_optional(&state.pool)
