@@ -1141,6 +1141,8 @@ dependencies = [
  "moxcms",
  "num-traits",
  "png",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -3225,6 +3227,7 @@ version = "0.1.0"
 dependencies = [
  "bouquet-core",
  "comfy",
+ "image",
  "reqwest",
  "serde",
  "serde_json",

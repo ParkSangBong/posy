@@ -212,7 +212,8 @@ mod tests {
             .await;
         Mock::given(method("GET"))
             .and(path("/view"))
-            .respond_with(ResponseTemplate::new(200).set_body_bytes(PNG))
+            // 워커가 JPEG로 바꿀 수 있는 진짜 PNG
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(crate::jpeg::test_png(4, 4)))
             .mount(&server)
             .await;
         server
