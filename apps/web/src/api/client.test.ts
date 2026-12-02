@@ -105,6 +105,15 @@ describe("createPreview", () => {
     });
   });
 
+  test("429면 하루 한도에 걸렸다(daily_limit)", async () => {
+    stubFetch(429, { error: "daily_limit" });
+
+    await expect(createPreview({ input })).resolves.toEqual({
+      ok: false,
+      error: { kind: "daily_limit" },
+    });
+  });
+
   test("400(요청 모양이 틀림)은 예상 밖 응답이다", async () => {
     stubFetch(400, { error: "bad_request", message: "unknown field" });
 
