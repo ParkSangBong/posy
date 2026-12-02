@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createPreview } from "@/api/client";
-import { warningMessage } from "@/api/messages";
+import { DAILY_LIMIT_MESSAGE, warningMessage } from "@/api/messages";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PreviewView } from "@/api/types/PreviewView";
 import { cautionWarnings, chosenFlowers } from "./flowers";
@@ -67,17 +67,22 @@ export function ResultView({
   // 다른 배치 보기: 같은 고른 값으로 다시 만든다. seed를 보내지 않으면 서버가 새로 뽑는다
   const router = useRouter();
   const [remaking, setRemaking] = useState(false);
-  const [remakeFailed, setRemakeFailed] = useState(false);
+  // 다른 배치를 만들지 못했을 때 보여 줄 문장(없으면 null)
+  const [remakeError, setRemakeError] = useState<string | null>(null);
   async function remake() {
     setRemaking(true);
-    setRemakeFailed(false);
+    setRemakeError(null);
     const result = await createPreview({ input: preview.input });
     if (result.ok) {
       router.push(`/p/${encodeURIComponent(result.data.id)}`);
       return;
     }
     setRemaking(false);
-    setRemakeFailed(true);
+    setRemakeError(
+      result.error.kind === "daily_limit"
+        ? DAILY_LIMIT_MESSAGE
+        : "다른 배치를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+    );
   }
 
   return (
@@ -248,9 +253,9 @@ export function ResultView({
               {shareNotice}
             </p>
           )}
-          {remakeFailed && (
+          {remakeError && (
             <p role="alert" className="text-center text-[13px] text-[#8a1c1c]">
-              다른 배치를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.
+              {remakeError}
             </p>
           )}
           <p className="mt-1 text-center text-xs leading-normal text-muted">

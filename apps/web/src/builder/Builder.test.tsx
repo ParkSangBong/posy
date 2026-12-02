@@ -339,6 +339,23 @@ describe("Builder: 아래 바와 미리보기 만들기", () => {
     expect(makeButton().hasAttribute("disabled")).toBe(false);
   });
 
+  test("하루 한도에 걸리면 내일 다시 와 달라고 안내한다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "daily_limit" }, { status: 429 })),
+    );
+    render(<Builder catalog={catalog} />);
+    roses(5);
+
+    fireEvent.click(makeButton());
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "오늘 만들 수 있는 꽃다발이 다 찼어요. 내일 다시 와 주세요.",
+    );
+    expect(makeButton().hasAttribute("disabled")).toBe(false);
+  });
+
   test("서버에 닿지 않으면 다시 시도해 달라고 안내한다", async () => {
     vi.stubGlobal(
       "fetch",

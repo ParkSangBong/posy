@@ -45,6 +45,8 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         // get(...): 이 경로의 GET만 받는다. 다른 메서드는 axum이 405로 답한다
         .route("/api/catalog", get(get_catalog))
+        // Cloud Run은 /healthz처럼 z로 끝나는 경로를 자기가 쓰므로 이 이름을 쓴다
+        .route("/api/health", get(|| async { "ok" }))
         .route("/api/previews", post(post_preview))
         .route("/api/previews/{id}", get(get_preview))
         .route("/api/previews/{id}/guide.png", get(get_guide))
@@ -214,6 +216,7 @@ fn month_in_korea(now: OffsetDateTime) -> u8 {
 mod tests {
     use super::*;
     use crate::jobs::{claim_job, complete_job, fail_job};
+    use crate::preview::DAILY_PREVIEW_LIMIT;
     use crate::test_support::test_state;
     use axum::body::{Body, to_bytes};
     use axum::http::Request;
@@ -530,5 +533,91 @@ mod tests {
                 .status(),
             StatusCode::NOT_FOUND
         );
+    }
+
+    // ---- GET /api/health ----
+
+    // 배포 뒤 확인(smoke test)과 컨테이너 검사가 부른다. DB를 건드리지 않아
+    // 무료 DB(Neon)를 깨우지 않는다
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn health_answers_ok(pool: PgPool) {
+        let state = test_state(pool).await;
+        let response = get(&state, "/api/health").await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(bytes.as_ref(), b"ok");
+    }
+
+    // ---- 하루 새 미리보기 한도 ----
+
+    // 미리보기 n개를 hours_ago시간 전에 만든 것처럼 바로 넣는다(그리기 없이)
+    async fn insert_previews(pool: &PgPool, n: i64, hours_ago: i32) {
+        sqlx::query(
+            "INSERT INTO previews (id, input, seed, engine_version, scene, guide_png, created_at)
+             SELECT 'x' || lpad(i::text, 9, '0'), '{}', i, 'test', '{}', '\\x00',
+                    now() - make_interval(hours => $2)
+             FROM generate_series(1, $1) AS i",
+        )
+        .bind(n)
+        .bind(hours_ago)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_new_preview_is_made_just_under_the_daily_limit(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        insert_previews(&pool, DAILY_PREVIEW_LIMIT - 1, 1).await;
+
+        let (status, _) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_new_preview_over_the_daily_limit_is_429(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        insert_previews(&pool, DAILY_PREVIEW_LIMIT, 1).await;
+
+        let (status, body) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(body["error"], "daily_limit");
+        // 그리지도, 사진화 작업을 만들지도 않았다
+        assert_eq!(crate::test_support::job_count(&pool).await, 0);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn reusing_a_bouquet_is_allowed_over_the_daily_limit(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let request = json!({ "input": ten_roses(), "seed": 7 }).to_string();
+        let (_, first) = post(&state, request.clone()).await;
+        insert_previews(&pool, DAILY_PREVIEW_LIMIT, 1).await;
+
+        // 이미 있는 꽃다발은 새로 그리지 않으니(사진화도 없다) 한도와 상관없다
+        let (status, second) = post(&state, request).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(second["id"], first["id"]);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn previews_older_than_a_day_do_not_count(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        insert_previews(&pool, DAILY_PREVIEW_LIMIT, 25).await;
+
+        let (status, _) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
     }
 }

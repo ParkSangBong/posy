@@ -48,6 +48,10 @@ function itemName(catalog: CatalogView, flower: string, color: string): string {
   return `${colorKo} ${flowerName(catalog, flower)}`;
 }
 
+/** 새 미리보기 하루 한도(API 429)에 걸렸을 때 */
+export const DAILY_LIMIT_MESSAGE =
+  "오늘 만들 수 있는 꽃다발이 다 찼어요. 내일 다시 와 주세요.";
+
 export function errorMessage(error: ValidationError, catalog: CatalogView): string {
   switch (error.kind) {
     case "no_items":

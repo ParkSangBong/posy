@@ -131,7 +131,7 @@ crates/assets         꽃 재료 일괄 생성 도구 (프롬프트, 배경 제�
 crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성, 포장지·리본)
 crates/api            Axum API 서버: 카탈로그, 미리보기, 사진화 작업 대기열과 워커 API
 crates/worker         AI 워커: 작업을 가져와 데스크톱 ComfyUI(Qwen)로 사진화하고 결과를 올린다
-assets/manifest.json  꽃 재료 목록 (이미지 PNG는 용량 때문에 git 밖)
+assets/               꽃 재료 목록(manifest.json)과 재료 PNG(flowers/, 배포 이미지에 들어간다)
 apps/web              Next.js 웹 앱: 꽃다발 만들기(/), 결과·공유 화면(/p/{id}). API 타입은 src/api/types(ts-rs 생성)
 docs/adr              기술 결정 기록 (ADR)
 docs/devlog           Phase별 회고와 학습 노트

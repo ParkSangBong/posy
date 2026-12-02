@@ -45,6 +45,10 @@ pub fn new_preview_id() -> String {
 /// 저장된 미리보기는 그대로 두고(공유 링크가 바뀌지 않게), 새 요청부터 새 엔진으로 그린다
 pub const ENGINE_VERSION: &str = "2";
 
+/// 최근 24시간 동안 새로 만들 수 있는 미리보기 수(전체). 새 미리보기마다 사진화 작업이 하나 생기므로
+/// 하루 사진화 수 한도도 된다. 같은 꽃다발을 다시 쓰는 요청은 세지 않는다
+pub const DAILY_PREVIEW_LIMIT: i64 = 200;
+
 /// 만든(또는 다시 쓴) 미리보기
 #[derive(Debug, Clone, PartialEq)]
 pub struct Created {
@@ -67,6 +71,8 @@ pub enum PreviewError {
     Join(#[from] tokio::task::JoinError),
     #[error("미리보기 id가 계속 겹쳤다")]
     IdsExhausted,
+    #[error("최근 24시간 새 미리보기 한도({DAILY_PREVIEW_LIMIT}개)를 넘었다")]
+    DailyLimit,
 }
 
 /// 미리보기를 만든다. `month`는 제철 검사에 쓰는 이번 달(1~12)
@@ -101,6 +107,17 @@ async fn create_preview_with(
             warnings,
             reused: true,
         });
+    }
+
+    // 그리기 전에 센다(한도를 넘은 요청에 CPU를 쓰지 않는다). 동시에 온 요청이 함께 통과해
+    // 한도를 몇 개 넘을 수는 있다. 막으려는 것은 폭주라 그 정도는 괜찮다
+    let recent: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM previews WHERE created_at > now() - interval '24 hours'",
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    if recent >= DAILY_PREVIEW_LIMIT {
+        return Err(PreviewError::DailyLimit);
     }
 
     let scene = layout(&input, &state.catalog, u64::from(seed));

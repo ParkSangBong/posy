@@ -19,6 +19,8 @@ pub enum ApiError {
     Unauthorized,
     /// 지금 상태에서는 할 수 없다(예: running이 아닌 작업을 끝내기)
     Conflict(String),
+    /// 하루 새 미리보기 한도를 넘었다. 웹은 내일 다시 오라고 안내한다
+    DailyLimit,
     /// 서버 쪽 문제. 자세한 내용은 로그에만 남기고 응답에는 숨긴다
     Internal(String),
 }
@@ -50,6 +52,11 @@ impl IntoResponse for ApiError {
                 Json(json!({ "error": "conflict", "message": message })),
             )
                 .into_response(),
+            ApiError::DailyLimit => (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({ "error": "daily_limit" })),
+            )
+                .into_response(),
             ApiError::Internal(detail) => {
                 tracing::error!("{detail}");
                 (
@@ -74,6 +81,7 @@ impl From<PreviewError> for ApiError {
     fn from(e: PreviewError) -> ApiError {
         match e {
             PreviewError::Invalid(report) => ApiError::Invalid(report),
+            PreviewError::DailyLimit => ApiError::DailyLimit,
             other => ApiError::Internal(other.to_string()),
         }
     }

@@ -48,3 +48,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - uses: extractions/setup-just@v4
       - run: just web-check
+
+  # Cloud Run에 올릴 API 이미지가 빌드되는지 확인한다(올리지는 않는다. 배포는 8-2의 CD)
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t posy-api .
