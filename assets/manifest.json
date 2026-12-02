@@ -265,6 +265,30 @@
       "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
     },
     {
+      "flower": "eucalyptus_parvifolia",
+      "color": "blue_green",
+      "variant": 1,
+      "file": "flowers/eucalyptus_parvifolia/blue_green/1.png",
+      "width": 132,
+      "height": 512,
+      "seed": 18045879972575998301,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single thin stem of small-leaf eucalyptus with many small round blue-green leaves, each leaf smaller than a fingernail, spaced along the stem, the stem pointing straight up. The color is blue-green (#8FAAA0). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+    },
+    {
+      "flower": "eucalyptus_parvifolia",
+      "color": "blue_green",
+      "variant": 2,
+      "file": "flowers/eucalyptus_parvifolia/blue_green/2.png",
+      "width": 85,
+      "height": 512,
+      "seed": 18045876674041113668,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single thin stem of small-leaf eucalyptus with many small round blue-green leaves, each leaf smaller than a fingernail, spaced along the stem, the stem pointing straight up. The color is blue-green (#8FAAA0). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+    },
+    {
       "flower": "freesia",
       "color": "lavender",
       "variant": 1,
@@ -1246,6 +1270,30 @@
       "seed": 14226884582185640986,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow sunflower flower head seen from slightly above, fully open, no stem, no leaves. The color is yellow (#F6C21A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+    },
+    {
+      "flower": "thlaspi",
+      "color": "light_green",
+      "variant": 1,
+      "file": "flowers/thlaspi/light_green/1.png",
+      "width": 200,
+      "height": 512,
+      "seed": 17467697817104818215,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single thin branching stem of light green thlaspi with many small round flat seed pods like tiny coins, airy and light, no large leaves, the stem pointing straight up. The color is light green (#A7BF7A). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+    },
+    {
+      "flower": "thlaspi",
+      "color": "light_green",
+      "variant": 2,
+      "file": "flowers/thlaspi/light_green/2.png",
+      "width": 242,
+      "height": 512,
+      "seed": 17467698916616446426,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single thin branching stem of light green thlaspi with many small round flat seed pods like tiny coins, airy and light, no large leaves, the stem pointing straight up. The color is light green (#A7BF7A). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
       "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
     },
     {

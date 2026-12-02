@@ -23,7 +23,7 @@ async fn flowers_have_names_roles_and_meanings(pool: PgPool) {
     seeded(&pool).await;
     let view = load_catalog_view(&pool).await.unwrap();
 
-    assert_eq!(view.flowers.len(), 20);
+    assert_eq!(view.flowers.len(), 22);
     assert!(view.flowers.windows(2).all(|w| w[0].slug < w[1].slug));
     let rose = view.flowers.iter().find(|f| f.slug == "rose").unwrap();
     assert_eq!(rose.name_ko, "장미");

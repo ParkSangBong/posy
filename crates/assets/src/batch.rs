@@ -282,7 +282,7 @@ mod tests {
     #[test]
     fn reads_every_color_of_the_real_seed_with_roles() {
         let specs = load_specs(&db_dir("seed")).unwrap();
-        assert_eq!(specs.len(), 59);
+        assert_eq!(specs.len(), 61);
         let role_of = |flower: &str| specs.iter().find(|s| s.flower_slug == flower).unwrap().role;
         assert_eq!(role_of("gypsophila"), Role::Filler);
         assert_eq!(role_of("eucalyptus"), Role::Greenery);
