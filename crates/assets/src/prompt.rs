@@ -1,6 +1,6 @@
 //! 재료 생성 프롬프트. 역할(주인공·필러·잎)마다 기본 문장이 있고,
 //! 모양이 특별한 꽃(옆모습인 튤립, 꽃대가 긴 스토크 등)과 이름만으로는 잘못 그려지는 잎
-//! (고사리처럼 나온 루스커스)은 VIEW_OVERRIDES로 바꾼다.
+//! (고사리처럼 나온 루스커스)과 가볍게 보여야 하는 잎(틀라스피 등)은 VIEW_OVERRIDES로 바꾼다.
 
 use bouquet_core::catalog::Role;
 
@@ -51,6 +51,15 @@ pub const VIEW_OVERRIDES: &[(&str, &str)] = &[
     (
         "ruscus",
         "a single stem of Italian {flower} with a few broad flat oval leaves in {color}, spaced far apart and alternating along the stem like bay leaves, not feathery, not fern-like, the stem pointing straight up",
+    ),
+    // 가벼운 잎(초록 소재 개선): 큰 잎 대신 가늘고 비치는 모습
+    (
+        "thlaspi",
+        "a single thin branching stem of {color} {flower} with many small round flat seed pods like tiny coins, airy and light, no large leaves, the stem pointing straight up",
+    ),
+    (
+        "eucalyptus_parvifolia",
+        "a single thin stem of {flower} with many small round {color} leaves, each leaf smaller than a fingernail, spaced along the stem, the stem pointing straight up",
     ),
 ];
 
@@ -199,6 +208,40 @@ mod tests {
             "pointing straight up",
         ] {
             assert!(p.contains(expected), "{expected:?} 없음: {p}");
+        }
+    }
+
+    #[test]
+    fn airy_greens_are_thin_and_light_not_big_leaves() {
+        // 초록 소재 개선: 잎이 크면 "잎 다발"처럼 보여서, 새 잎은 가늘고 가벼운 모습으로 만든다
+        let cases = [
+            (
+                "thlaspi",
+                "thlaspi",
+                "light green",
+                &[
+                    "thin branching stem",
+                    "small round flat seed pods",
+                    "no large leaves",
+                ][..],
+            ),
+            (
+                "eucalyptus_parvifolia",
+                "small-leaf eucalyptus",
+                "blue-green",
+                &[
+                    "thin stem",
+                    "small round blue-green leaves",
+                    "smaller than a fingernail",
+                ][..],
+            ),
+        ];
+        for (slug, name, color, expected) in cases {
+            let p = build_prompt(&spec(slug, name, Role::Greenery, color, "#8FAAA0"));
+            for e in expected {
+                assert!(p.contains(e), "{slug}: {e:?} 없음: {p}");
+            }
+            assert!(p.contains("pointing straight up"), "{slug}: {p}");
         }
     }
 
