@@ -64,7 +64,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | `GET /api/catalog` | 웹 | 꽃·색(이름, hex)·꽃말·크기별 송이 수·포장지 |
 | `POST /api/previews` | 웹 | 고른 값 + seed → 미리보기 만들기(같은 꽃다발이면 다시 쓰기). 만들 수 없으면 422 + 에러·경고 |
 | `GET /api/previews/{id}` | 웹(공유 링크) | 입력, seed, 사진화 상태(queued·running·done·failed) |
-| `GET /api/previews/{id}/guide.png`, `photo.png` | 웹 | 밑그림, 사진(끝났을 때) |
+| `GET /api/previews/{id}/guide.png`, `photo` | 웹 | 밑그림(PNG), 사진(끝났을 때, JPEG 또는 PNG) |
 | `POST /api/worker/jobs/claim`, `{id}/complete`, `{id}/fail` | 데스크톱 워커 | 작업 가져가기, 사진 올리기, 실패 알리기 (`Authorization: Bearer` 토큰) |
 
 ## 로드맵

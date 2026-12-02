@@ -17,7 +17,7 @@ function stubPhotos(...photos: (PhotoView | "network")[]) {
 
 const queued: PhotoView = { status: "queued", url: null };
 const running: PhotoView = { status: "running", url: null };
-const done: PhotoView = { status: "done", url: "/api/previews/abc/photo.png" };
+const done: PhotoView = { status: "done", url: "/api/previews/abc/photo" };
 const failed: PhotoView = { status: "failed", url: null };
 
 // 가짜 시계를 3초 앞으로 돌리고, 그동안 끝난 fetch 응답 처리(Promise)까지 기다린다

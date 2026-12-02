@@ -19,6 +19,20 @@ use crate::routes::AppState;
 
 /// PNG 파일의 첫 8바이트
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+/// JPEG 파일의 첫 3바이트
+const JPEG_SIGNATURE: &[u8] = &[0xff, 0xd8, 0xff];
+
+/// 파일 앞부분(서명)으로 사진 형식(Content-Type)을 알아낸다. PNG·JPEG가 아니면 None.
+/// 사진 주소에는 확장자가 없어서, 보여 줄 때도 이것으로 형식을 정한다
+pub fn photo_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(PNG_SIGNATURE) {
+        Some("image/png")
+    } else if bytes.starts_with(JPEG_SIGNATURE) {
+        Some("image/jpeg")
+    } else {
+        None
+    }
+}
 
 /// 사진 업로드 최대 크기. axum 기본값(2MB)은 사진 한 장에 빠듯하다
 pub const MAX_PHOTO_BYTES: usize = 20 * 1024 * 1024;
@@ -70,7 +84,7 @@ async fn claim(State(state): State<AppState>) -> Result<Response, ApiError> {
     })
 }
 
-// 본문은 PNG 그대로(Bytes), 워크플로 버전과 사진 seed는 헤더로 받는다(base64 JSON보다 작고 단순하다)
+// 본문은 사진(PNG·JPEG) 그대로(Bytes), 워크플로 버전과 사진 seed는 헤더로 받는다(base64 JSON보다 작고 단순하다)
 async fn complete(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -89,8 +103,8 @@ async fn complete(
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u32>().ok())
         .ok_or_else(|| ApiError::BadRequest("X-Photo-Seed 헤더(0 ~ 2^32-1)가 필요하다".into()))?;
-    if !body.starts_with(PNG_SIGNATURE) {
-        return Err(ApiError::BadRequest("본문이 PNG가 아니다".into()));
+    if photo_type(&body).is_none() {
+        return Err(ApiError::BadRequest("본문이 PNG·JPEG가 아니다".into()));
     }
     if complete_job(&state.pool, &id, &body, version, seed).await? {
         Ok(Json(json!({ "status": "done" })))
@@ -124,6 +138,7 @@ async fn fail(
 
 #[cfg(test)]
 mod tests {
+    use super::photo_type;
     use crate::routes::{AppState, router};
     use crate::test_support::{WORKER_TOKEN, test_state};
     use axum::body::{Body, to_bytes};
@@ -133,6 +148,26 @@ mod tests {
     use tower::ServiceExt;
 
     const PNG: &[u8] = &[0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', 1, 2, 3];
+    const JPEG: &[u8] = &[0xff, 0xd8, 0xff, 0xe0, 1, 2, 3];
+
+    #[test]
+    fn a_photo_s_type_comes_from_its_first_bytes() {
+        assert_eq!(photo_type(PNG), Some("image/png"));
+        assert_eq!(photo_type(JPEG), Some("image/jpeg"));
+    }
+
+    #[test]
+    fn anything_else_is_not_a_photo() {
+        let cases: [(&[u8], &str); 4] = [
+            (b"", "빈 본문"),
+            (b"GIF89a....", "GIF"),
+            (&[0xff, 0xd8], "잘린 JPEG 서명"),
+            (&[0x89, b'P', b'N', b'G'], "잘린 PNG 서명"),
+        ];
+        for (bytes, case) in cases {
+            assert_eq!(photo_type(bytes), None, "{case}");
+        }
+    }
 
     // (이름, 값) 헤더 한 줄
     type Header<'a> = (&'a str, &'a str);
@@ -274,6 +309,25 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "../db/migrations")]
+    async fn complete_takes_a_jpeg_body_too(pool: PgPool) {
+        let state = test_state(pool).await;
+        let id = new_preview(&state, 7).await;
+        claim(&state).await;
+        let (status, _) = worker_post(
+            &state,
+            &format!("/api/worker/jobs/{id}/complete"),
+            Some(WORKER_TOKEN),
+            &[
+                ("x-workflow-version", "qwen-2511-q4km/1"),
+                ("x-photo-seed", "77"),
+            ],
+            JPEG.to_vec(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
     async fn complete_rejects_a_non_png_or_a_missing_version(pool: PgPool) {
         let state = test_state(pool).await;
         let id = new_preview(&state, 7).await;
@@ -286,7 +340,7 @@ mod tests {
         let v = ("x-workflow-version", "qwen-2511-q4km/1");
         let cases: [(&[Header], Vec<u8>, &str); 8] = [
             (&version, vec![], "빈 본문"),
-            (&version, b"GIF89a....".to_vec(), "PNG가 아님"),
+            (&version, b"GIF89a....".to_vec(), "PNG·JPEG가 아님"),
             (&[("x-photo-seed", "77")], PNG.to_vec(), "버전 없음"),
             (
                 &[("x-workflow-version", " "), ("x-photo-seed", "77")],

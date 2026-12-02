@@ -33,7 +33,7 @@ const preview = (photo: PhotoView): PreviewView => ({
   photo,
 });
 
-const done: PhotoView = { status: "done", url: "/api/previews/abc/photo.png" };
+const done: PhotoView = { status: "done", url: "/api/previews/abc/photo" };
 const image = () => screen.getByRole("img", { name: /장미 4송이 꽃다발/ });
 
 afterEach(() => {
@@ -45,7 +45,7 @@ describe("ResultView: 사진과 밑그림", () => {
   test("사진이 있으면 사진을 먼저 보여 주고, 실제와 다를 수 있다고 알린다", () => {
     render(<ResultView preview={preview(done)} catalog={catalog} />);
 
-    expect(image().getAttribute("src")).toBe("/api/previews/abc/photo.png");
+    expect(image().getAttribute("src")).toBe("/api/previews/abc/photo");
     expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 AI 사진");
     expect(screen.getByText("AI 사진")).toBeDefined();
     expect(
@@ -61,7 +61,7 @@ describe("ResultView: 사진과 밑그림", () => {
     expect(screen.getByRole("button", { name: "밑그림" }).getAttribute("aria-pressed")).toBe("true");
 
     fireEvent.click(screen.getByRole("button", { name: "사진" }));
-    expect(image().getAttribute("src")).toBe("/api/previews/abc/photo.png");
+    expect(image().getAttribute("src")).toBe("/api/previews/abc/photo");
   });
 
   test("사진화 중이면 밑그림과 진행 안내를 보여 주고, 끝나면 사진으로 바꾼다", async () => {
@@ -75,7 +75,7 @@ describe("ResultView: 사진과 밑그림", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(3000));
 
-    expect(image().getAttribute("src")).toBe("/api/previews/abc/photo.png");
+    expect(image().getAttribute("src")).toBe("/api/previews/abc/photo");
     expect(screen.queryByRole("status")).toBeNull();
   });
 
@@ -161,7 +161,7 @@ describe("ResultView: 저장·공유·다른 배치", () => {
     render(<ResultView preview={preview(done)} catalog={catalog} />);
     const save = () => screen.getByRole("link", { name: "이미지 저장" });
 
-    expect(save().getAttribute("href")).toBe("/api/previews/abc/photo.png");
+    expect(save().getAttribute("href")).toBe("/api/previews/abc/photo");
     expect(save().getAttribute("download")).toBe("posy-abc.png");
 
     fireEvent.click(screen.getByRole("button", { name: "밑그림" }));
