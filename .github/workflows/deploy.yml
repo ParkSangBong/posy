@@ -1,0 +1,73 @@
+# main에 API 관련 변경이 머지되면 이미지를 만들어 Cloud Run(서울)에 배포하고 smoke로 확인한다.
+# 웹은 Vercel이 따로 배포한다.
+#
+# 저장소 변수(Settings → Secrets and variables → Actions → Variables. 비밀 값이 아니다):
+#   GCP_PROJECT_ID, GCP_WIF_PROVIDER(Workload Identity 공급자 전체 이름), GCP_SERVICE_ACCOUNT(배포용 계정 이메일)
+# 변수가 없으면(GCP를 설정하기 전) job을 건너뛴다.
+name: Deploy API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "assets/manifest.json"
+      - "assets/flowers/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "scripts/smoke.sh"
+      - ".github/workflows/deploy.yml"
+  # Actions 화면에서 손으로 다시 배포할 수 있다
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Workload Identity Federation: GitHub가 발급한 짧은 토큰으로 GCP에 로그인한다(키 파일 없음)
+  id-token: write
+
+# 배포는 한 번에 하나씩, 진행 중인 배포는 끊지 않는다
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+env:
+  REGION: asia-northeast3
+  SERVICE: posy-api
+  IMAGE: asia-northeast3-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/posy/api:${{ github.sha }}
+
+jobs:
+  deploy:
+    if: vars.GCP_WIF_PROVIDER != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - run: gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+      # 러너가 amd64라 Cloud Run과 같은 CPU용 이미지가 나온다. 커밋 해시를 태그로 써서 어떤 코드인지 알 수 있다
+      - run: docker build -t "$IMAGE" .
+      - run: docker push "$IMAGE"
+      # 안전 설정을 배포마다 다시 적용한다(콘솔에서 바뀌어도 되돌아간다):
+      # 최대 2대·최소 0대(쓰지 않으면 0원), 512MB, 요청을 처리하는 동안에만 CPU 요금(cpu-throttling).
+      # 비밀 값은 Secret Manager에서 읽는다. 누구나 호출 가능(공개)은 처음 설정할 때 한 번만 켠다
+      - name: Cloud Run 배포
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --image "$IMAGE" \
+            --region "$REGION" \
+            --max-instances 2 \
+            --min-instances 0 \
+            --memory 512Mi \
+            --cpu 1 \
+            --cpu-throttling \
+            --set-secrets DATABASE_URL=posy-database-url:latest,WORKER_TOKEN=posy-worker-token:latest \
+            --quiet
+      - name: smoke
+        run: |
+          url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
+          scripts/smoke.sh "$url"

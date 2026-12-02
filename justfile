@@ -33,6 +33,10 @@ web:
 worker:
     cargo run -q -p worker
 
+# 배포 확인: 주소 하나로 API가 DB까지 닿는지 본다. 예: just smoke http://127.0.0.1:8080, just smoke https://posy.quitelog.com
+smoke url:
+    scripts/smoke.sh {{url}}
+
 # 꽃 재료 일괄 생성 (데스크톱 ComfyUI 터널 필요). 예: just assets --only tulip/yellow --variants 1, just assets --dry-run
 assets *args:
     cargo run -q --release -p assets --bin generate_assets -- {{args}}

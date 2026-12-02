@@ -21,7 +21,7 @@ use ts_rs::TS;
 use crate::catalog::CatalogView;
 use crate::error::ApiError;
 use crate::preview::create_preview;
-use crate::worker::worker_router;
+use crate::worker::{photo_type, worker_router};
 
 /// 모든 요청이 함께 쓰는 상태. 서버가 켜질 때 한 번 만든다.
 // Arc: 여러 스레드가 같은 값을 함께 읽게 하는 "참조 개수를 세는" 포인터.
@@ -50,7 +50,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/previews", post(post_preview))
         .route("/api/previews/{id}", get(get_preview))
         .route("/api/previews/{id}/guide.png", get(get_guide))
-        .route("/api/previews/{id}/photo.png", get(get_photo))
+        .route("/api/previews/{id}/photo", get(get_photo))
         // merge: 다른 Router의 경로를 합친다(워커 경로에는 토큰 검사가 따로 걸려 있다)
         .merge(worker_router(state.clone()))
         // with_state: 핸들러들이 State(...) 추출기로 이 값을 꺼내 쓴다
@@ -158,7 +158,7 @@ async fn get_preview(
     let (seed, SqlJson(input), created_at, status) = row.ok_or(ApiError::NotFound)?;
     let status =
         status.ok_or_else(|| ApiError::Internal(format!("미리보기 {id}에 사진화 작업이 없다")))?;
-    let url = (status == "done").then(|| format!("/api/previews/{id}/photo.png"));
+    let url = (status == "done").then(|| format!("/api/previews/{id}/photo"));
     Ok(Json(PreviewView {
         seed: u32::try_from(seed).expect("0 ~ 2^32-1 (CHECK)"),
         input,
@@ -174,23 +174,27 @@ async fn get_photo(
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
     // done이 아니면 사진이 없다(CHECK) → 404. 웹은 상태가 done일 때만 이 주소를 쓴다
-    let png: Option<Vec<u8>> = sqlx::query_scalar(
-        "SELECT photo_png FROM photo_jobs WHERE preview_id = $1 AND status = 'done'",
+    let photo: Option<Vec<u8>> = sqlx::query_scalar(
+        "SELECT photo FROM photo_jobs WHERE preview_id = $1 AND status = 'done'",
     )
     .bind(&id)
     .fetch_optional(&state.pool)
     .await?;
-    Ok(immutable_png(png.ok_or(ApiError::NotFound)?))
+    let photo = photo.ok_or(ApiError::NotFound)?;
+    // 올릴 때 PNG·JPEG인지 확인했으니 None은 DB를 손으로 고친 경우뿐이다
+    let content_type = photo_type(&photo)
+        .ok_or_else(|| ApiError::Internal(format!("미리보기 {id}의 사진 형식을 모른다")))?;
+    Ok(immutable_image(content_type, photo))
 }
 
 // 한 번 만든 밑그림·사진은 바뀌지 않는다 → 1년 동안 다시 묻지 않아도 된다(immutable)
-fn immutable_png(png: Vec<u8>) -> Response {
+fn immutable_image(content_type: &'static str, bytes: Vec<u8>) -> Response {
     (
         [
-            (header::CONTENT_TYPE, "image/png"),
+            (header::CONTENT_TYPE, content_type),
             (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
         ],
-        png,
+        bytes,
     )
         .into_response()
 }
@@ -203,7 +207,7 @@ async fn get_guide(
         .bind(&id)
         .fetch_optional(&state.pool)
         .await?;
-    Ok(immutable_png(png.ok_or(ApiError::NotFound)?))
+    Ok(immutable_image("image/png", png.ok_or(ApiError::NotFound)?))
 }
 
 /// 제철 검사에 쓰는 이번 달(1~12). 사용자는 한국에 있으므로 한국 시간(UTC+9) 기준
@@ -445,7 +449,7 @@ mod tests {
         }
     }
 
-    // ---- 사진화 상태, photo.png ----
+    // ---- 사진화 상태, 사진 ----
 
     const PHOTO: &[u8] = &[0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', 7, 7, 7];
 
@@ -475,7 +479,7 @@ mod tests {
         complete_job(&pool, id, PHOTO, "qwen/1", 77).await.unwrap();
         assert_eq!(
             photo_of(&state, id).await,
-            json!({ "status": "done", "url": format!("/api/previews/{id}/photo.png") })
+            json!({ "status": "done", "url": format!("/api/previews/{id}/photo") })
         );
     }
 
@@ -507,7 +511,7 @@ mod tests {
         )
         .await;
         let id = created["id"].as_str().unwrap();
-        let uri = format!("/api/previews/{id}/photo.png");
+        let uri = format!("/api/previews/{id}/photo");
 
         let waiting = get(&state, &uri).await;
         assert_eq!(waiting.status(), StatusCode::NOT_FOUND);
@@ -528,11 +532,30 @@ mod tests {
         assert_eq!(bytes.as_ref(), PHOTO);
 
         assert_eq!(
-            get(&state, "/api/previews/NoSuchId00/photo.png")
-                .await
-                .status(),
+            get(&state, "/api/previews/NoSuchId00/photo").await.status(),
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_jpeg_photo_is_served_as_jpeg(pool: PgPool) {
+        // 워커는 JPEG로 올린다. 주소에 확장자가 없으니 형식은 Content-Type으로만 알린다
+        const JPEG: &[u8] = &[0xff, 0xd8, 0xff, 0xe0, 7, 7, 7];
+        let state = test_state(pool.clone()).await;
+        let (_, created) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        let id = created["id"].as_str().unwrap();
+        claim_job(&pool).await.unwrap().unwrap();
+        complete_job(&pool, id, JPEG, "qwen/1", 77).await.unwrap();
+
+        let response = get(&state, &format!("/api/previews/{id}/photo")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "image/jpeg");
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(bytes.as_ref(), JPEG);
     }
 
     // ---- GET /api/health ----

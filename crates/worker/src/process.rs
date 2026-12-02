@@ -6,6 +6,7 @@ use comfy::ComfyError;
 
 use crate::api::{ApiClient, ApiError};
 use crate::job::Job;
+use crate::jpeg::png_to_jpeg;
 use crate::prompt::photo_prompt;
 use crate::workflow::{SAVE_NODE, WORKFLOW_VERSION, photo_workflow};
 
@@ -55,18 +56,21 @@ pub async fn process_job(
 ) -> Result<Outcome, ApiError> {
     let guide = api.guide_png(job).await?;
     let seed = photo_seed(job);
-    let reported = match photoize(comfy, job, guide, seed, options).await {
+    // ComfyUI가 준 PNG를 JPEG로 바꾼다. 어느 단계든 실패하면 이유 문장으로 모은다
+    let photo = match photoize(comfy, job, guide, seed, options).await {
+        Ok(png) => png_to_jpeg(&png).map_err(|e| format!("사진을 JPEG로 바꾸지 못했다: {e}")),
+        Err(e) => Err(e.to_string()),
+    };
+    let reported = match photo {
         Ok(photo) => api
             .complete(&job.preview_id, photo, WORKFLOW_VERSION, seed)
             .await
             .map(|()| Outcome::Done { photo_seed: seed }),
-        // ComfyUI 쪽 실패는 이 작업의 실패로 알린다 (API가 다시 대기시키거나 3번째면 포기한다)
-        Err(e) => {
-            let reason = e.to_string();
-            api.fail(&job.preview_id, &reason)
-                .await
-                .map(|()| Outcome::Failed { reason })
-        }
+        // ComfyUI·변환 실패는 이 작업의 실패로 알린다 (API가 다시 대기시키거나 3번째면 포기한다)
+        Err(reason) => api
+            .fail(&job.preview_id, &reason)
+            .await
+            .map(|()| Outcome::Failed { reason }),
     };
     match reported {
         // 409: 이미 running이 아니다(시간 초과로 넘어가 다른 워커가 끝냈다) → 결과를 버린다
@@ -97,6 +101,7 @@ async fn photoize(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::jpeg::test_png;
     use crate::prompt::photo_prompt;
     use crate::workflow::{SAVE_NODE, WORKFLOW_VERSION};
     use serde_json::json;
@@ -104,7 +109,6 @@ mod tests {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     const GUIDE: &[u8] = &[0x89, b'P', b'N', b'G', 1, 1, 1];
-    const PHOTO: &[u8] = &[0x89, b'P', b'N', b'G', 2, 2, 2];
 
     fn job(seed: u32, attempt: i16) -> Job {
         serde_json::from_value(json!({
@@ -140,8 +144,18 @@ mod tests {
         server
     }
 
-    // 업로드·작업 넣기를 받고, history는 `history`로 답하는 가짜 ComfyUI. /view는 PHOTO
+    // ComfyUI가 만들어 준 사진(PNG)
+    fn photo() -> Vec<u8> {
+        test_png(16, 16)
+    }
+
+    // 업로드·작업 넣기를 받고, history는 `history`로 답하는 가짜 ComfyUI. /view는 photo()
     async fn fake_comfy(history: serde_json::Value) -> MockServer {
+        fake_comfy_giving(history, photo()).await
+    }
+
+    // /view가 `image`를 주는 가짜 ComfyUI
+    async fn fake_comfy_giving(history: serde_json::Value, image: Vec<u8>) -> MockServer {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/upload/image"))
@@ -162,7 +176,7 @@ mod tests {
             .await;
         Mock::given(method("GET"))
             .and(path("/view"))
-            .respond_with(ResponseTemplate::new(200).set_body_bytes(PHOTO))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(image))
             .mount(&server)
             .await;
         server
@@ -191,13 +205,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_finished_photo_is_uploaded_with_its_version_and_seed() {
+    async fn a_finished_photo_is_uploaded_as_jpeg_with_its_version_and_seed() {
         let api = fake_api().await;
         Mock::given(method("POST"))
             .and(path("/api/worker/jobs/Ab3dE6gH9k/complete"))
+            .and(header("content-type", "image/jpeg"))
             .and(header("x-workflow-version", WORKFLOW_VERSION))
             .and(header("x-photo-seed", "8"))
-            .and(body_bytes(PHOTO))
+            // 같은 PNG는 항상 같은 JPEG가 된다
+            .and(body_bytes(png_to_jpeg(&photo()).unwrap()))
             .respond_with(ResponseTemplate::new(200))
             .expect(1)
             .mount(&api)
@@ -264,6 +280,32 @@ mod tests {
             .unwrap();
         let body: serde_json::Value = serde_json::from_slice(&sent.body).unwrap();
         assert_eq!(body["error"], reason);
+    }
+
+    #[tokio::test]
+    async fn a_photo_that_cannot_become_jpeg_is_reported_as_a_failure() {
+        let api = fake_api().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/jobs/Ab3dE6gH9k/fail"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(1)
+            .mount(&api)
+            .await;
+        // 사진 대신 깨진 바이트가 왔다
+        let comfy = fake_comfy_giving(finished(), b"not a png".to_vec()).await;
+
+        let outcome = process_job(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &job(7, 1),
+            &fast(),
+        )
+        .await
+        .unwrap();
+        let Outcome::Failed { reason } = outcome else {
+            panic!("실패를 알려야 한다: {outcome:?}");
+        };
+        assert!(reason.contains("JPEG"), "{reason}");
     }
 
     #[tokio::test]

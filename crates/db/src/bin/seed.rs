@@ -34,8 +34,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let pool = PgPool::connect(&url).await?;
-    // migrations/의 SQL 중 아직 적용하지 않은 것만 차례로 적용한다
-    sqlx::migrate!().run(&pool).await?;
+    db::migrate(&pool).await?;
     load_seed(&pool, &dir).await?;
     // 재료 목록 파일이 있으면 재료 정보도 넣는다 (재료를 만들기 전에는 파일이 없어 0개)
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/manifest.json");

@@ -10,6 +10,8 @@ publish = false
 bouquet-core = { path = "../bouquet-core" }
 # ComfyUI HTTP 클라이언트 (사진화를 돌린다)
 comfy = { path = "../comfy" }
+# image: ComfyUI가 준 PNG 사진을 JPEG로 바꾼다(올리는 크기가 줄어든다). 필요한 두 형식만 켠다. assets와 같은 버전
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 # reqwest: API 서버에 HTTP로 묻는다. comfy와 같은 버전.
 # rustls = 배포한 API(https)에 닿는 암호화 연결. 인증서는 OS(Windows)의 목록으로 확인한다
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }

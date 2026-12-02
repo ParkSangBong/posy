@@ -40,12 +40,12 @@ describe("previewMetadata", () => {
 
   test("사진이 있으면 공유 카드 이미지는 사진", () => {
     const meta = previewMetadata(
-      preview({ status: "done", url: "/api/previews/abc/photo.png" }),
+      preview({ status: "done", url: "/api/previews/abc/photo" }),
       catalog,
     );
 
     expect(meta.openGraph?.images).toEqual([
-      { url: "/api/previews/abc/photo.png", alt: "장미 4송이 꽃다발 AI 사진" },
+      { url: "/api/previews/abc/photo", alt: "장미 4송이 꽃다발 AI 사진" },
     ]);
   });
 

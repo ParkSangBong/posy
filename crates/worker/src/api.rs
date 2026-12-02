@@ -53,11 +53,11 @@ impl ApiClient {
         Ok(check_status(response).await?.bytes().await?.to_vec())
     }
 
-    /// 사진을 올려 작업을 끝낸다. 사진을 만든 워크플로 버전과 seed를 헤더로 함께 보낸다
+    /// 사진(JPEG)을 올려 작업을 끝낸다. 사진을 만든 워크플로 버전과 seed를 헤더로 함께 보낸다
     pub async fn complete(
         &self,
         preview_id: &str,
-        photo_png: Vec<u8>,
+        photo_jpeg: Vec<u8>,
         workflow_version: &str,
         photo_seed: u32,
     ) -> Result<(), ApiError> {
@@ -65,10 +65,10 @@ impl ApiClient {
             .http
             .post(self.url(&format!("/api/worker/jobs/{preview_id}/complete")))
             .bearer_auth(&self.token)
-            .header("content-type", "image/png")
+            .header("content-type", "image/jpeg")
             .header("x-workflow-version", workflow_version)
             .header("x-photo-seed", photo_seed.to_string())
-            .body(photo_png)
+            .body(photo_jpeg)
             .send()
             .await?;
         check_status(response).await?;
@@ -193,12 +193,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn complete_sends_the_png_with_its_version_and_seed() {
+    async fn complete_sends_the_jpeg_with_its_version_and_seed() {
         let (server, client) = server().await;
         Mock::given(method("POST"))
             .and(path("/api/worker/jobs/Ab3dE6gH9k/complete"))
             .and(header("authorization", "Bearer test-token"))
-            .and(header("content-type", "image/png"))
+            .and(header("content-type", "image/jpeg"))
             .and(header("x-workflow-version", "qwen/photo-1"))
             .and(header("x-photo-seed", "4294967295"))
             .and(body_bytes(PNG))
