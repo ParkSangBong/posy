@@ -216,6 +216,7 @@ fn month_in_korea(now: OffsetDateTime) -> u8 {
 mod tests {
     use super::*;
     use crate::jobs::{claim_job, complete_job, fail_job};
+    use crate::preview::DAILY_PREVIEW_LIMIT;
     use crate::test_support::test_state;
     use axum::body::{Body, to_bytes};
     use axum::http::Request;
@@ -546,5 +547,77 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         assert_eq!(bytes.as_ref(), b"ok");
+    }
+
+    // ---- 하루 새 미리보기 한도 ----
+
+    // 미리보기 n개를 hours_ago시간 전에 만든 것처럼 바로 넣는다(그리기 없이)
+    async fn insert_previews(pool: &PgPool, n: i64, hours_ago: i32) {
+        sqlx::query(
+            "INSERT INTO previews (id, input, seed, engine_version, scene, guide_png, created_at)
+             SELECT 'x' || lpad(i::text, 9, '0'), '{}', i, 'test', '{}', '\\x00',
+                    now() - make_interval(hours => $2)
+             FROM generate_series(1, $1) AS i",
+        )
+        .bind(n)
+        .bind(hours_ago)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_new_preview_is_made_just_under_the_daily_limit(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        insert_previews(&pool, DAILY_PREVIEW_LIMIT - 1, 1).await;
+
+        let (status, _) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_new_preview_over_the_daily_limit_is_429(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        insert_previews(&pool, DAILY_PREVIEW_LIMIT, 1).await;
+
+        let (status, body) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(body["error"], "daily_limit");
+        // 그리지도, 사진화 작업을 만들지도 않았다
+        assert_eq!(crate::test_support::job_count(&pool).await, 0);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn reusing_a_bouquet_is_allowed_over_the_daily_limit(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let request = json!({ "input": ten_roses(), "seed": 7 }).to_string();
+        let (_, first) = post(&state, request.clone()).await;
+        insert_previews(&pool, DAILY_PREVIEW_LIMIT, 1).await;
+
+        // 이미 있는 꽃다발은 새로 그리지 않으니(사진화도 없다) 한도와 상관없다
+        let (status, second) = post(&state, request).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(second["id"], first["id"]);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn previews_older_than_a_day_do_not_count(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        insert_previews(&pool, DAILY_PREVIEW_LIMIT, 25).await;
+
+        let (status, _) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
     }
 }
