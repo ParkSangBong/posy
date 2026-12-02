@@ -18,3 +18,18 @@ gcloud functions deploy budget-guard --gen2 --region=asia-northeast3 \
 ```
 
 서비스 계정 `budget-guard`에는 이 프로젝트의 `roles/billing.projectManager`만 준다(결제 연결을 끊는 권한).
+
+처음 배포한 뒤 한 번, 트리거(같은 서비스 계정)가 함수를 부를 수 있게 한다. 이것이 없으면 알림이 403으로 거절되어
+예산을 넘어도 아무 일도 일어나지 않는다:
+
+```bash
+gcloud run services add-iam-policy-binding budget-guard --region=asia-northeast3 \
+  --member=serviceAccount:budget-guard@posy-prod-516520.iam.gserviceaccount.com --role=roles/run.invoker
+```
+
+확인: 한도 미만 알림을 보내고 로그에 `budget-guard: under`가 찍히는지 본다(결제는 끊기지 않는다).
+
+```bash
+gcloud pubsub topics publish posy-budget --message='{"costAmount":10,"budgetAmount":5000}'
+gcloud logging read 'resource.labels.service_name="budget-guard" AND textPayload:"budget-guard:"' --freshness=5m --limit=3
+```
