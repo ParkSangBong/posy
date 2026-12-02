@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Noto_Sans_KR } from "next/font/google";
+import { Notice } from "./Notice";
 import "./globals.css";
 
 // next/font: 빌드 때 글꼴 파일을 받아 우리 서버에서 직접 준다(브라우저가 Google에 요청하지 않는다).
@@ -18,7 +19,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className={notoSansKr.className}>
-      <body>{children}</body>
+      <body>
+        {/* Vercel은 환경 변수를 배포할 때 넣는다. SITE_NOTICE를 바꾼 뒤에는 다시 배포(Redeploy)해야 보인다 */}
+        <Notice text={process.env.SITE_NOTICE} />
+        {children}
+      </body>
     </html>
   );
 }
