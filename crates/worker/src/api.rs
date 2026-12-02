@@ -257,4 +257,14 @@ mod tests {
             ApiError::Http(_)
         ));
     }
+
+    #[tokio::test]
+    async fn an_https_api_is_reached_over_tls() {
+        // 배포한 API(Cloud Run)는 https다. TLS 없이 빌드하면 "invalid URL, scheme is not http"로
+        // 실패한다(이것도 연결 에러로 분류돼서 에러 종류만으로는 구분되지 않는다).
+        // TLS가 있으면 실제로 연결을 시도하고, 9번 포트에 아무도 없어 다른 이유로 실패한다
+        let client = ApiClient::new("https://127.0.0.1:9", TOKEN);
+        let error = format!("{:?}", client.claim().await.unwrap_err());
+        assert!(!error.contains("scheme is not http"), "{error}");
+    }
 }
