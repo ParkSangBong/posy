@@ -24,6 +24,7 @@ async fn loads_every_flower_and_wrapping_in_slug_order(pool: PgPool) {
             "carnation",
             "delphinium",
             "eucalyptus",
+            "eucalyptus_parvifolia",
             "freesia",
             "gerbera",
             "gypsophila",
@@ -38,6 +39,7 @@ async fn loads_every_flower_and_wrapping_in_slug_order(pool: PgPool) {
             "statice",
             "stock",
             "sunflower",
+            "thlaspi",
             "tulip",
             "waxflower",
         ]

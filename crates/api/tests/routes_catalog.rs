@@ -36,7 +36,7 @@ async fn catalog_is_served_as_json(pool: PgPool) {
     assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(json["flowers"].as_array().unwrap().len(), 20);
+    assert_eq!(json["flowers"].as_array().unwrap().len(), 22);
     assert_eq!(json["flowers"][0]["slug"], "calla");
     assert_eq!(json["sizes"][0]["code"], "single");
     assert_eq!(json["wrappings"][0]["slug"], "kraft");
