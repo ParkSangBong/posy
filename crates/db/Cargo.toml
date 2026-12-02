@@ -14,8 +14,9 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 # sqlx: SQL을 직접 쓰는 비동기 DB 라이브러리 (ORM 아님). 필요한 기능만 켠다.
 # runtime-tokio = 비동기 실행기, postgres = 드라이버, macros = #[sqlx::test] 등,
-# migrate = migrations/ 폴더의 SQL 적용. 로컬 접속뿐이라 TLS는 켜지 않는다.
-sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate"] }
+# migrate = migrations/ 폴더의 SQL 적용, tls-rustls-ring-webpki = 암호화 연결(Neon은 TLS만 받는다).
+# rustls는 Rust로 만든 TLS라 OpenSSL이 필요 없고, webpki는 인증서 목록을 같이 넣어 컨테이너에 따로 깔 것이 없다.
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "tls-rustls-ring-webpki"] }
 # thiserror: 에러 열거형에 사람이 읽을 메시지(Display)를 붙이는 derive 매크로
 thiserror = "2.0.21"
 # tokio: 비동기 실행기. seed 실행 파일의 #[tokio::main]에 쓴다
