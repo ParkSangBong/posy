@@ -45,6 +45,8 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         // get(...): 이 경로의 GET만 받는다. 다른 메서드는 axum이 405로 답한다
         .route("/api/catalog", get(get_catalog))
+        // Cloud Run은 /healthz처럼 z로 끝나는 경로를 자기가 쓰므로 이 이름을 쓴다
+        .route("/api/health", get(|| async { "ok" }))
         .route("/api/previews", post(post_preview))
         .route("/api/previews/{id}", get(get_preview))
         .route("/api/previews/{id}/guide.png", get(get_guide))
@@ -530,5 +532,19 @@ mod tests {
                 .status(),
             StatusCode::NOT_FOUND
         );
+    }
+
+    // ---- GET /api/health ----
+
+    // 배포 뒤 확인(smoke test)과 컨테이너 검사가 부른다. DB를 건드리지 않아
+    // 무료 DB(Neon)를 깨우지 않는다
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn health_answers_ok(pool: PgPool) {
+        let state = test_state(pool).await;
+        let response = get(&state, "/api/health").await;
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(bytes.as_ref(), b"ok");
     }
 }
