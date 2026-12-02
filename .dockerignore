@@ -1,0 +1,7 @@
+# 이미지 빌드에 보내지 않을 것. Dockerfile이 쓰는 것은 Cargo.*, crates/, assets/(manifest·flowers)뿐이다
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+!assets/manifest.json
+!assets/flowers/
