@@ -48,6 +48,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - uses: extractions/setup-just@v4
       - run: just web-check
+      # 예산 초과 시 결제를 끊는 함수(Node, 의존성 설치 없이 테스트)
+      - run: just infra-check
 
   # Cloud Run에 올릴 API 이미지가 빌드되는지 확인한다(올리지는 않는다. 배포는 8-2의 CD)
   docker:
