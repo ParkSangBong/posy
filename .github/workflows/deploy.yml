@@ -54,6 +54,7 @@ jobs:
       - run: docker push "$IMAGE"
       # 안전 설정을 배포마다 다시 적용한다(콘솔에서 바뀌어도 되돌아간다):
       # 최대 2대·최소 0대(쓰지 않으면 0원), 512MB, 요청을 처리하는 동안에만 CPU 요금(cpu-throttling).
+      # 실행 계정은 비밀 값 두 개만 읽을 수 있는 posy-api(기본 계정은 프로젝트 편집 권한까지 있다).
       # 비밀 값은 Secret Manager에서 읽는다. 누구나 호출 가능(공개)은 처음 설정할 때 한 번만 켠다
       - name: Cloud Run 배포
         run: |
@@ -65,6 +66,7 @@ jobs:
             --memory 512Mi \
             --cpu 1 \
             --cpu-throttling \
+            --service-account "posy-api@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
             --set-secrets DATABASE_URL=posy-database-url:latest,WORKER_TOKEN=posy-worker-token:latest \
             --quiet
       - name: smoke

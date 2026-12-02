@@ -11,7 +11,11 @@ export DATABASE_URL := env("DATABASE_URL", "postgres://posy:posy@127.0.0.1:5433/
 export WORKER_TOKEN := env("WORKER_TOKEN", "local-dev-worker-token")
 
 # 커밋 전 필수 검사: CI와 같은 검사를 로컬에서 한 번에 돌린다
-check: rust-check web-check
+check: rust-check web-check infra-check
+
+# 인프라 스크립트 테스트 (예산 초과 시 결제를 끊는 함수)
+infra-check:
+    node --test 'infra/budget-guard/*.test.js'
 
 # 로컬 Postgres 실행 (이미 떠 있으면 그대로 두고, 접속 가능할 때까지 기다린다)
 db-up:
