@@ -37,6 +37,9 @@ impl ApiClient {
             .http
             .post(self.url("/api/worker/jobs/claim"))
             .bearer_auth(&self.token)
+            // 본문이 없는 POST에도 Content-Length: 0을 붙인다. 없으면 Cloud Run 앞단이 411로 거절한다
+            // (reqwest는 빈 본문만으로는 이 헤더를 붙이지 않는다)
+            .header(reqwest::header::CONTENT_LENGTH, 0)
             .send()
             .await?;
         let response = check_status(response).await?;
@@ -147,6 +150,8 @@ mod tests {
         Mock::given(method("POST"))
             .and(path("/api/worker/jobs/claim"))
             .and(header("authorization", "Bearer test-token"))
+            // Cloud Run(Google Front End)은 길이를 모르는 POST를 411로 거절한다
+            .and(header("content-length", "0"))
             .respond_with(ResponseTemplate::new(200).set_body_json(job_json()))
             .expect(1)
             .mount(&server)
