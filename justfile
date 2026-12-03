@@ -37,6 +37,10 @@ web:
 worker:
     cargo run -q -p worker
 
+# 데스크톱 AI 워커 배포: main에서 빌드된 최신 worker.exe를 데스크톱에 옮기고 다시 켠다 (ssh posy-desktop 필요)
+deploy-worker:
+    scripts/deploy-worker.sh
+
 # 배포 확인: 주소 하나로 API가 DB까지 닿는지 본다. 예: just smoke http://127.0.0.1:8080, just smoke https://posy.quitelog.com
 smoke url:
     scripts/smoke.sh {{url}}
