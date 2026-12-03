@@ -121,6 +121,40 @@ cargo run -q --release -p bouquet-core --example layout_svg   # 레이아웃 디
 just web                  # 웹 개발 서버 (http://localhost:3000). /api/*는 just api로 켠 API로 넘어간다
 ```
 
+## 운영
+
+### 배포 구조
+
+| 부분 | 어디에 | 어떻게 올라가나 |
+|---|---|---|
+| 웹 | Vercel (함수 지역 서울 icn1), `posy.quitelog.com` | main에 머지하면 Vercel이 빌드 |
+| API | Google Cloud Run `posy-api` (서울) | main에 머지하면 [Deploy API](.github/workflows/deploy.yml)가 빌드·배포·smoke |
+| DB | Neon (싱가포르, 무료) | API가 켜질 때 마이그레이션 적용 |
+| AI 워커 | 개인 데스크톱 | 직접 실행 |
+
+- 매일 오전 9시(KST) [Daily check](.github/workflows/daily-check.yml)가 공개 주소로 `just smoke`를 돌린다. 실패하면 GitHub 메일이 온다.
+- 비밀 값(`DATABASE_URL`, `WORKER_TOKEN`)은 Secret Manager `posy-database-url`, `posy-worker-token`에 있다. 레포·Vercel에는 없다.
+
+### 공지 배너 켜고 끄기
+
+Vercel 프로젝트 → Settings → Environment Variables에 `SITE_NOTICE`(보여 줄 문장)를 넣거나 지운 뒤, Deployments에서 최신 배포를 **Redeploy**한다. 값만 바꾸면 반영되지 않는다.
+
+### 비용 안전장치
+
+- **예산** `posy-budget` 5,000원(크레딧 제외): 1,000·2,500·5,000원에서 메일. 5,000원에 닿으면 [budget-guard](infra/budget-guard)가 프로젝트의 **결제 연결을 끊는다**(Cloud Run이 멈춘다).
+  다시 켜려면 Google Cloud 콘솔 → 결제 → 내 프로젝트에서 `posy-prod-516520`에 결제 계정을 다시 연결하고, 원인을 확인한 뒤 Deploy API를 다시 실행한다.
+- **Cloud Run**: 최대 2대, 쓰지 않으면 0대, 요청을 처리하는 동안에만 CPU 요금. 배포할 때마다 다시 적용된다.
+- **새 미리보기 하루 200개**: 넘으면 429 `daily_limit`. 같은 꽃다발·seed를 다시 쓰는 것은 세지 않는다.
+- **사진**은 집 데스크톱 GPU로 만들어 클라우드 비용이 없다.
+
+### 워커 토큰 바꾸기
+
+```bash
+openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add posy-worker-token --data-file=-
+```
+
+그다음 Deploy API를 다시 실행해 API가 새 값을 읽게 하고, 워커도 새 값으로 다시 켠다.
+
 ## 레포 구조
 
 ```
