@@ -6,6 +6,7 @@ use std::time::Duration;
 use tokio::sync::watch;
 
 use crate::api::ApiClient;
+use crate::gpu::{MIN_FREE_MIB, can_work};
 use crate::process::{Outcome, PhotoOptions, process_job};
 
 #[derive(Debug, Clone)]
@@ -63,9 +64,22 @@ impl IdleBackoff {
     }
 }
 
+/// 작업을 가져가기 전에 GPU의 남은 VRAM을 볼지, 봤다면 얼마였는지
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum VramCheck {
+    /// 확인하지 않는다 (맥에서 SSH 터널로 돌릴 때. 맥에는 nvidia-smi가 없다)
+    Off,
+    /// nvidia-smi로 읽은 남은 VRAM(MiB). 읽지 못했으면 None
+    Read(Option<u64>),
+}
+
 /// 한 바퀴의 결과
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tick {
+    /// 남은 VRAM이 모자라거나 읽지 못해 작업을 가져가지 않았다 (게임 중 등)
+    GpuBusy {
+        free: Option<u64>,
+    },
     /// ComfyUI가 꺼져 있어 작업을 가져가지 않았다 (게임 중 등. 시도 횟수를 낭비하지 않게)
     ComfyDown,
     /// 할 일이 없다
@@ -75,8 +89,19 @@ pub enum Tick {
     ApiDown(String),
 }
 
-/// 한 바퀴: ComfyUI 확인 → 작업 가져오기 → 처리
-pub async fn tick(api: &ApiClient, comfy: &comfy::Client, photo: &PhotoOptions) -> Tick {
+/// 한 바퀴: VRAM 확인 → ComfyUI 확인 → 작업 가져오기 → 처리
+pub async fn tick(
+    api: &ApiClient,
+    comfy: &comfy::Client,
+    photo: &PhotoOptions,
+    vram: VramCheck,
+) -> Tick {
+    // if let: 값이 이 모양(Read)일 때만 안으로 들어가고, 안의 값(free)을 꺼내 쓴다
+    if let VramCheck::Read(free) = vram
+        && !can_work(free, MIN_FREE_MIB)
+    {
+        return Tick::GpuBusy { free };
+    }
     if !comfy.is_up().await {
         return Tick::ComfyDown;
     }
@@ -86,7 +111,12 @@ pub async fn tick(api: &ApiClient, comfy: &comfy::Client, photo: &PhotoOptions) 
         Err(e) => return Tick::ApiDown(e.to_string()),
     };
     tracing::info!(preview = %job.preview_id, attempt = job.attempt, "사진화 시작");
-    match process_job(api, comfy, &job, photo).await {
+    let processed = process_job(api, comfy, &job, photo).await;
+    // 성공이든 실패든 모델을 내려 VRAM을 비운다. 사용자가 바로 게임을 켜도 모자라지 않게
+    if let Err(e) = comfy.free_memory().await {
+        tracing::warn!(error = %e, "ComfyUI VRAM을 비우지 못했다");
+    }
+    match processed {
         Ok(outcome) => Tick::Processed(outcome),
         Err(e) => Tick::ApiDown(e.to_string()),
     }
@@ -102,7 +132,14 @@ pub async fn run(
 ) {
     let mut idle = IdleBackoff::new(options.idle, options.max_idle);
     while !*stop.borrow() {
-        let tick = tick(api, comfy, &options.photo).await;
+        // cfg!(windows): Windows용으로 빌드했으면 true. 데스크톱 worker.exe는 GPU 옆에서 돌고,
+        // 맥 워커는 SSH 터널로 돌아 nvidia-smi가 없으므로 Windows에서만 확인한다
+        let vram = if cfg!(windows) {
+            VramCheck::Read(crate::gpu::read_free_mib())
+        } else {
+            VramCheck::Off
+        };
+        let tick = tick(api, comfy, &options.photo, vram).await;
         let wait = match &tick {
             // 하나 끝냈으면 쉬지 않고 다음 작업을 본다
             Tick::Processed(outcome) => {
@@ -111,6 +148,14 @@ pub async fn run(
                 Duration::ZERO
             }
             Tick::Idle => idle.next_wait(),
+            Tick::GpuBusy { free } => {
+                tracing::info!(
+                    free_mib = ?free,
+                    min_mib = MIN_FREE_MIB,
+                    "남은 VRAM이 모자라거나 읽지 못했다. 작업을 가져가지 않고 기다린다"
+                );
+                options.retry
+            }
             Tick::ComfyDown => {
                 tracing::warn!("ComfyUI가 꺼져 있다. 작업을 가져가지 않고 기다린다");
                 options.retry
@@ -184,9 +229,24 @@ mod tests {
         }))
     }
 
-    // 켜져 있고 사진화까지 해 주는 가짜 ComfyUI
+    // 켜져 있고 사진화까지 해 주는 가짜 ComfyUI. /free는 아무렇게나 불려도 된다
     async fn comfy_up() -> MockServer {
+        comfy_with_free(ResponseTemplate::new(200), 0..).await
+    }
+
+    // /free가 `free`로 답하고, 정확히 `times`번 불려야 하는 가짜 ComfyUI
+    // impl Into<Times>: 숫자(1)든 범위(0..)든 Times로 바꿀 수 있는 값이면 받는다
+    async fn comfy_with_free(
+        free: ResponseTemplate,
+        times: impl Into<wiremock::Times>,
+    ) -> MockServer {
         let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/free"))
+            .respond_with(free)
+            .expect(times)
+            .mount(&server)
+            .await;
         Mock::given(method("GET"))
             .and(path("/system_stats"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
@@ -262,6 +322,7 @@ mod tests {
             &ApiClient::new(api.uri(), "t"),
             &comfy_down(),
             &fast().photo,
+            VramCheck::Off,
         )
         .await;
         assert_eq!(tick, Tick::ComfyDown);
@@ -270,11 +331,13 @@ mod tests {
     #[tokio::test]
     async fn with_nothing_to_do_it_is_idle() {
         let api = fake_api(ResponseTemplate::new(204), 1).await;
-        let comfy = comfy_up().await;
+        // 사진을 만들지 않았으니 비울 것도 없다
+        let comfy = comfy_with_free(ResponseTemplate::new(200), 0).await;
         let tick = tick(
             &ApiClient::new(api.uri(), "t"),
             &comfy::Client::new(comfy.uri()),
             &fast().photo,
+            VramCheck::Off,
         )
         .await;
         assert_eq!(tick, Tick::Idle);
@@ -283,11 +346,13 @@ mod tests {
     #[tokio::test]
     async fn a_job_is_taken_and_processed() {
         let api = fake_api(a_job(), 1).await;
-        let comfy = comfy_up().await;
+        // 끝나면 모델을 내려 VRAM을 게임에 돌려준다
+        let comfy = comfy_with_free(ResponseTemplate::new(200), 1).await;
         let tick = tick(
             &ApiClient::new(api.uri(), "t"),
             &comfy::Client::new(comfy.uri()),
             &fast().photo,
+            VramCheck::Off,
         )
         .await;
         assert_eq!(tick, Tick::Processed(Outcome::Done { photo_seed: 7 }));
@@ -300,6 +365,7 @@ mod tests {
             &ApiClient::new("http://127.0.0.1:9", "t"),
             &comfy::Client::new(comfy.uri()),
             &fast().photo,
+            VramCheck::Off,
         )
         .await;
         assert!(matches!(tick, Tick::ApiDown(_)), "{tick:?}");
@@ -340,5 +406,65 @@ mod tests {
             "{:?}",
             started.elapsed()
         );
+    }
+
+    // ---- 남은 VRAM 확인 ----
+
+    #[tokio::test]
+    async fn with_the_gpu_busy_no_job_is_taken() {
+        // 게임 중에 잰 값. 작업을 가져가면 사진이 실패하거나 게임이 끊긴다
+        let api = fake_api(a_job(), 0).await;
+        let comfy = comfy_up().await;
+        let tick = tick(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &fast().photo,
+            VramCheck::Read(Some(2899)),
+        )
+        .await;
+        assert_eq!(tick, Tick::GpuBusy { free: Some(2899) });
+    }
+
+    #[tokio::test]
+    async fn with_unreadable_vram_no_job_is_taken() {
+        let api = fake_api(a_job(), 0).await;
+        let comfy = comfy_up().await;
+        let tick = tick(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &fast().photo,
+            VramCheck::Read(None),
+        )
+        .await;
+        assert_eq!(tick, Tick::GpuBusy { free: None });
+    }
+
+    #[tokio::test]
+    async fn with_enough_vram_a_job_is_taken() {
+        let api = fake_api(a_job(), 1).await;
+        let comfy = comfy_up().await;
+        let tick = tick(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &fast().photo,
+            VramCheck::Read(Some(7467)),
+        )
+        .await;
+        assert_eq!(tick, Tick::Processed(Outcome::Done { photo_seed: 7 }));
+    }
+
+    #[tokio::test]
+    async fn a_failing_free_does_not_change_the_outcome() {
+        // 사진은 이미 올렸으니 비우기 실패는 경고만 남긴다
+        let api = fake_api(a_job(), 1).await;
+        let comfy = comfy_with_free(ResponseTemplate::new(500), 1).await;
+        let tick = tick(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &fast().photo,
+            VramCheck::Off,
+        )
+        .await;
+        assert_eq!(tick, Tick::Processed(Outcome::Done { photo_seed: 7 }));
     }
 }

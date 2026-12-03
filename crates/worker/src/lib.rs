@@ -2,6 +2,7 @@
 //! 사진을 올리거나 실패를 알린다. 데스크톱을 인터넷에 열지 않는 풀 방식이다(ADR-0002, ADR-0004).
 
 pub mod api;
+pub mod gpu;
 pub mod job;
 pub mod jpeg;
 pub mod process;

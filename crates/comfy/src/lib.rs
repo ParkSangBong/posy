@@ -155,6 +155,21 @@ impl Client {
 }
 
 impl Client {
+    /// 불러 둔 모델을 내리고 VRAM을 비운다 (`POST /free`). ComfyUI는 다음 작업을 빨리 하려고
+    /// 모델을 VRAM에 남겨 두는데, 같은 GPU로 게임을 하려면 작업이 끝날 때마다 비워야 한다
+    pub async fn free_memory(&self) -> Result<(), ComfyError> {
+        let response = self
+            .http
+            .post(format!("{}/free", self.base_url))
+            .json(&serde_json::json!({ "unload_models": true, "free_memory": true }))
+            .send()
+            .await?;
+        check_status(response).await?;
+        Ok(())
+    }
+}
+
+impl Client {
     /// 결과 이미지(`wait_for_output`이 돌려준 위치)의 바이트를 받는다
     pub async fn download_image(&self, image: &OutputImage) -> Result<Vec<u8>, ComfyError> {
         // query(): 주소 파라미터를 붙인다. 공백·괄호 같은 문자를 알아서 인코딩한다
@@ -525,5 +540,37 @@ mod tests {
         assert!(!Client::new(server.uri()).is_up().await);
         // 9번 포트에는 아무도 없다 (데스크톱이 꺼졌거나 터널이 끊긴 경우)
         assert!(!Client::new("http://127.0.0.1:9").is_up().await);
+    }
+
+    // ---- free_memory ----
+
+    #[tokio::test]
+    async fn free_asks_comfyui_to_unload_models() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/free"))
+            .and(body_json(serde_json::json!({
+                "unload_models": true, "free_memory": true
+            })))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Client::new(server.uri()).free_memory().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn free_reports_an_error_status() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/free"))
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&server)
+            .await;
+        let err = Client::new(server.uri()).free_memory().await.unwrap_err();
+        assert!(
+            matches!(err, ComfyError::Status { status: 500, .. }),
+            "{err:?}"
+        );
     }
 }
