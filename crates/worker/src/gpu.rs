@@ -10,6 +10,15 @@ pub fn parse_free_mib(output: &str) -> Option<u64> {
     output.lines().next()?.trim().parse::<u64>().ok()
 }
 
+/// 사진을 만들려면 남아 있어야 하는 VRAM. Qwen이 약 5GB를 쓰고 1GB를 여유로 둔다
+pub const MIN_FREE_MIB: u64 = 6 * 1024;
+
+/// 남은 VRAM이 `min` 이상이면 작업을 가져가도 된다. 읽을 수 없으면(None) 안전하게 쉰다
+pub fn can_work(free: Option<u64>, min: u64) -> bool {
+    // is_some_and: Some이고 조건도 맞을 때만 true. None이면 조건을 보지 않고 false
+    free.is_some_and(|f| f >= min)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -46,5 +55,32 @@ mod tests {
         ] {
             assert_eq!(parse_free_mib(output), None, "output={output:?}");
         }
+    }
+
+    #[test]
+    fn unknown_free_memory_means_wait() {
+        assert!(!can_work(None, MIN_FREE_MIB));
+    }
+
+    #[test]
+    fn just_under_the_minimum_means_wait() {
+        assert!(!can_work(Some(MIN_FREE_MIB - 1), MIN_FREE_MIB));
+    }
+
+    #[test]
+    fn exactly_the_minimum_means_work() {
+        assert!(can_work(Some(MIN_FREE_MIB), MIN_FREE_MIB));
+    }
+
+    #[test]
+    fn plenty_of_memory_means_work() {
+        // 게임을 끈 데스크톱에서 잰 값: 8192 - 725
+        assert!(can_work(Some(7467), MIN_FREE_MIB));
+    }
+
+    #[test]
+    fn while_gaming_means_wait() {
+        // GTA를 켠 데스크톱에서 잰 값: 8192 - 5293
+        assert!(!can_work(Some(2899), MIN_FREE_MIB));
     }
 }
