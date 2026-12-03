@@ -10,6 +10,21 @@ pub fn parse_free_mib(output: &str) -> Option<u64> {
     output.lines().next()?.trim().parse::<u64>().ok()
 }
 
+/// nvidia-smi를 실행해 남은 VRAM(MiB)을 읽는다. 실행하지 못하거나 읽을 수 없으면 None.
+/// 외부 프로그램을 부르는 몇 줄이라 단위 테스트하지 않고, 데스크톱 워커 로그로 확인한다
+pub fn read_free_mib() -> Option<u64> {
+    // std::process::Command: 다른 프로그램을 실행하고 끝날 때까지 기다린다. 약 0.1초라 비동기 루프를 막아도 괜찮다
+    let output = std::process::Command::new("nvidia-smi")
+        .args(["--query-gpu=memory.free", "--format=csv,noheader,nounits"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    // from_utf8_lossy: 바이트를 글자로. 깨진 바이트가 있어도 실패하지 않고 �로 바꾼다
+    parse_free_mib(&String::from_utf8_lossy(&output.stdout))
+}
+
 /// 사진을 만들려면 남아 있어야 하는 VRAM. Qwen이 약 5GB를 쓰고 1GB를 여유로 둔다
 pub const MIN_FREE_MIB: u64 = 6 * 1024;
 
