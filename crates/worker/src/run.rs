@@ -111,7 +111,12 @@ pub async fn tick(
         Err(e) => return Tick::ApiDown(e.to_string()),
     };
     tracing::info!(preview = %job.preview_id, attempt = job.attempt, "사진화 시작");
-    match process_job(api, comfy, &job, photo).await {
+    let processed = process_job(api, comfy, &job, photo).await;
+    // 성공이든 실패든 모델을 내려 VRAM을 비운다. 사용자가 바로 게임을 켜도 모자라지 않게
+    if let Err(e) = comfy.free_memory().await {
+        tracing::warn!(error = %e, "ComfyUI VRAM을 비우지 못했다");
+    }
+    match processed {
         Ok(outcome) => Tick::Processed(outcome),
         Err(e) => Tick::ApiDown(e.to_string()),
     }
@@ -224,9 +229,24 @@ mod tests {
         }))
     }
 
-    // 켜져 있고 사진화까지 해 주는 가짜 ComfyUI
+    // 켜져 있고 사진화까지 해 주는 가짜 ComfyUI. /free는 아무렇게나 불려도 된다
     async fn comfy_up() -> MockServer {
+        comfy_with_free(ResponseTemplate::new(200), 0..).await
+    }
+
+    // /free가 `free`로 답하고, 정확히 `times`번 불려야 하는 가짜 ComfyUI
+    // impl Into<Times>: 숫자(1)든 범위(0..)든 Times로 바꿀 수 있는 값이면 받는다
+    async fn comfy_with_free(
+        free: ResponseTemplate,
+        times: impl Into<wiremock::Times>,
+    ) -> MockServer {
         let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/free"))
+            .respond_with(free)
+            .expect(times)
+            .mount(&server)
+            .await;
         Mock::given(method("GET"))
             .and(path("/system_stats"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
@@ -311,7 +331,8 @@ mod tests {
     #[tokio::test]
     async fn with_nothing_to_do_it_is_idle() {
         let api = fake_api(ResponseTemplate::new(204), 1).await;
-        let comfy = comfy_up().await;
+        // 사진을 만들지 않았으니 비울 것도 없다
+        let comfy = comfy_with_free(ResponseTemplate::new(200), 0).await;
         let tick = tick(
             &ApiClient::new(api.uri(), "t"),
             &comfy::Client::new(comfy.uri()),
@@ -325,7 +346,8 @@ mod tests {
     #[tokio::test]
     async fn a_job_is_taken_and_processed() {
         let api = fake_api(a_job(), 1).await;
-        let comfy = comfy_up().await;
+        // 끝나면 모델을 내려 VRAM을 게임에 돌려준다
+        let comfy = comfy_with_free(ResponseTemplate::new(200), 1).await;
         let tick = tick(
             &ApiClient::new(api.uri(), "t"),
             &comfy::Client::new(comfy.uri()),
@@ -426,6 +448,21 @@ mod tests {
             &comfy::Client::new(comfy.uri()),
             &fast().photo,
             VramCheck::Read(Some(7467)),
+        )
+        .await;
+        assert_eq!(tick, Tick::Processed(Outcome::Done { photo_seed: 7 }));
+    }
+
+    #[tokio::test]
+    async fn a_failing_free_does_not_change_the_outcome() {
+        // 사진은 이미 올렸으니 비우기 실패는 경고만 남긴다
+        let api = fake_api(a_job(), 1).await;
+        let comfy = comfy_with_free(ResponseTemplate::new(500), 1).await;
+        let tick = tick(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &fast().photo,
+            VramCheck::Off,
         )
         .await;
         assert_eq!(tick, Tick::Processed(Outcome::Done { photo_seed: 7 }));
