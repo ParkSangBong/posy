@@ -66,17 +66,30 @@ describe("ResultView: 사진과 밑그림", () => {
 
   test("사진화 중이면 밑그림과 진행 안내를 보여 주고, 끝나면 사진으로 바꾼다", async () => {
     vi.useFakeTimers();
+    // 미리보기를 만든 지 1분 뒤
+    vi.setSystemTime(new Date("2026-12-01T00:01:00Z"));
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ photo: done }, { status: 200 })));
     render(<ResultView preview={preview({ status: "running", url: null })} catalog={catalog} />);
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
-    expect(screen.getByRole("status").textContent).toContain("사진으로 바꾸는 중이에요");
+    expect(screen.getByRole("status").textContent).toContain("사진을 만드는 중이에요");
     expect(screen.queryByRole("button", { name: "밑그림" })).toBeNull();
 
     await act(() => vi.advanceTimersByTimeAsync(3000));
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/photo");
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  test("만든 지 오래된 미리보기는 사진이 아직이라고 솔직하게 말하고 나중에 다시 열어 보라고 한다", () => {
+    vi.useFakeTimers();
+    // 미리보기를 만든 지 25분 뒤
+    vi.setSystemTime(new Date("2026-12-01T00:25:00Z"));
+    render(<ResultView preview={preview({ status: "queued", url: null })} catalog={catalog} />);
+
+    const status = screen.getByRole("status").textContent;
+    expect(status).toContain("사진이 아직 준비되지 않았어요");
+    expect(status).toContain("다시 열어");
   });
 
   test("사진화가 실패했으면 밑그림만 보여 주고 알린다", () => {

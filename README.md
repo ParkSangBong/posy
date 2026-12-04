@@ -2,7 +2,9 @@
 
 꽃 선물 초보를 위한 꽃다발 미리보기 서비스
 
-> 🚧 개발 중입니다. Phase 7(웹 화면)까지 마쳐서, 웹에서 꽃다발을 고르면 밑그림이 바로 나오고 약 1분 뒤 사진으로 바뀌어요. 결과 화면 링크로 저장·공유할 수 있어요. 이어서 잎이 꽃보다 커 보이던 것을 고쳐, 잎을 작게 꽃 가까이 두고 가벼운 잎(틀라스피, 작은 잎 유칼립투스)을 더했어요. 다음은 Phase 8(배포)이에요. 미리보기 방식은 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md), 밑그림 그리는 방식은 [ADR-0003](docs/adr/0003-render-svg-resvg.md), 저장과 작업 대기열은 [ADR-0004](docs/adr/0004-preview-storage-and-photo-queue.md), 사진화 워커는 [ADR-0005](docs/adr/0005-photo-worker.md), 웹 구조는 [ADR-0006](docs/adr/0006-web-structure.md)에 정리했어요.
+**써 보기: [posy.quitelog.com](https://posy.quitelog.com)** (휴대폰에서 보기 좋게 만들었어요)
+
+> Phase 8(배포)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 몇 분, 한동안 아무도 안 썼다면 15분쯤 걸리고, 데스크톱이 꺼져 있으면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
 
 ## 어떤 서비스인가요?
 
@@ -29,7 +31,7 @@ posy에서는 이걸 고르면
 
 | 꽃다발 만들기 | 결과 (AI 사진) | 결과 (사진화 중) |
 |---|---|---|
-| <img src="docs/images/web-builder.jpg" width="260" alt="꽃다발 만들기 화면: 모양·크기·꽃 목록과 아래 송이 수 바"> | <img src="docs/images/web-result.jpg" width="260" alt="결과 화면: AI 사진, 사진·밑그림 전환, 꽃다발 제목"> | <img src="docs/images/web-pending.jpg" width="260" alt="결과 화면: 밑그림과 사진으로 바꾸는 중 안내"> |
+| <img src="docs/images/web-builder.jpg" width="260" alt="꽃다발 만들기 화면: 모양·크기·꽃 목록과 아래 송이 수 바"> | <img src="docs/images/web-result.jpg" width="260" alt="결과 화면: AI 사진, 사진·밑그림 전환, 꽃다발 제목"> | <img src="docs/images/web-pending.jpg" width="260" alt="결과 화면: 밑그림과 사진 만들 차례를 기다리는 중 안내"> |
 
 - 꽃을 고르면 아래 바에 송이 수와 크기별 권장 범위가 보이고, 서버가 거절할 송이 수면 버튼이 막혀요.
 - 결과 화면은 밑그림을 먼저 보여 주고, 사진화가 끝나면 자동으로 사진으로 바뀌어요. 꽃 목록·꽃말·조심할 꽃말 경고, 이미지 저장, 링크 공유, 다른 배치 보기가 있어요.
@@ -49,7 +51,7 @@ flowchart LR
 ```
 
 - 백엔드가 **장면 데이터**(꽃별 위치·회전·크기·레이어 순서·포장지)를 계산하고, 꽃 재료 이미지를 장면대로 붙여 **밑그림**을 바로 만들어요.
-- 개인 데스크톱의 **AI 워커**가 밑그림을 실제 사진처럼 바꿔요(약 1분). 꽃 종류·색·송이 수는 유지하고, 배치는 더 자연스럽게 다듬을 수 있어요.
+- 개인 데스크톱의 **AI 워커**가 밑그림을 실제 사진처럼 바꿔요(한 장에 약 1분, 차례를 기다리는 시간은 따로). 꽃 종류·색·송이 수는 유지하고, 배치는 더 자연스럽게 다듬을 수 있어요.
 - 같은 입력과 같은 seed면 밑그림은 항상 같아요. AI 결과는 한 번 만들면 저장해서 다시 써요.
 - 이렇게 정한 이유는 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md)에 있어요. Phase 4 마지막 시험에서 밑그림 24장 중 23장을 AI가 꽃 종류·색·송이 수 그대로 사진화했어요.
 
@@ -79,8 +81,8 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 6 | AI 워커: 데스크톱 ComfyUI 연동 ✅ (송이 수 자동 검사는 보류) |
 | 7 | 웹: 선택 화면, 미리보기, 저장·공유 ✅ |
 | 7+ | 초록 소재 개선: 잎을 작게 꽃 가까이, 가벼운 잎 2종 추가 ✅ ([devlog](docs/devlog/greenery.md)) |
-| 8 | 배포·운영 |
-| 나중 | 가격 범위, AI 결과 송이 수 자동 검사 |
+| 8 | 배포·운영: Vercel + Cloud Run(서울) + Neon, 비용 안전장치, 데스크톱 워커, 솔직한 대기 안내 ✅ ([ADR-0007](docs/adr/0007-deployment.md)) |
+| 다음 | [backlog](docs/backlog.md): 새 작업 바로 알아채기, 내 꽃다발 목록, 대기 화면 다시 설계, 꽃 재료 자연스럽게, 가격 범위 |
 
 ## 기술 스택
 
@@ -91,6 +93,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 웹 | Next.js (App Router), TypeScript, Tailwind CSS |
 | AI 사진화 | Qwen-Image-Edit-2511, ComfyUI (개인 데스크톱 GPU) |
 | 테스트 | cargo test, Vitest, Testing Library |
+| 배포 | Vercel(웹), Google Cloud Run 서울(API, Docker), Neon(PostgreSQL), GitHub Actions(배포·매일 확인) |
 | 도구 | Cargo workspace, pnpm workspace, just, GitHub Actions |
 
 기술을 고른 이유는 [docs/adr](docs/adr)에 기록해요.
@@ -121,12 +124,46 @@ cargo run -q --release -p bouquet-core --example layout_svg   # 레이아웃 디
 just web                  # 웹 개발 서버 (http://localhost:3000). /api/*는 just api로 켠 API로 넘어간다
 ```
 
+## 운영
+
+### 배포 구조
+
+| 부분 | 어디에 | 어떻게 올라가나 |
+|---|---|---|
+| 웹 | Vercel (함수 지역 서울 icn1), `posy.quitelog.com` | main에 머지하면 Vercel이 빌드 |
+| API | Google Cloud Run `posy-api` (서울) | main에 머지하면 [Deploy API](.github/workflows/deploy.yml)가 빌드·배포·smoke |
+| DB | Neon (싱가포르, 무료) | API가 켜질 때 마이그레이션 적용 |
+| AI 워커 | 개인 데스크톱 | 직접 실행 |
+
+- 매일 오전 9시(KST) [Daily check](.github/workflows/daily-check.yml)가 공개 주소로 `just smoke`를 돌린다. 실패하면 GitHub 메일이 온다.
+- 비밀 값(`DATABASE_URL`, `WORKER_TOKEN`)은 Secret Manager `posy-database-url`, `posy-worker-token`에 있다. 레포·Vercel에는 없다.
+
+### 공지 배너 켜고 끄기
+
+Vercel 프로젝트 → Settings → Environment Variables에 `SITE_NOTICE`(보여 줄 문장)를 넣거나 지운 뒤, Deployments에서 최신 배포를 **Redeploy**한다. 값만 바꾸면 반영되지 않는다.
+
+### 비용 안전장치
+
+- **예산** `posy-budget` 5,000원(크레딧 제외): 1,000·2,500·5,000원에서 메일. 5,000원에 닿으면 [budget-guard](infra/budget-guard)가 프로젝트의 **결제 연결을 끊는다**(Cloud Run이 멈춘다).
+  다시 켜려면 Google Cloud 콘솔 → 결제 → 내 프로젝트에서 `posy-prod-516520`에 결제 계정을 다시 연결하고, 원인을 확인한 뒤 Deploy API를 다시 실행한다.
+- **Cloud Run**: 최대 2대, 쓰지 않으면 0대, 요청을 처리하는 동안에만 CPU 요금. 배포할 때마다 다시 적용된다.
+- **새 미리보기 하루 200개**: 넘으면 429 `daily_limit`. 같은 꽃다발·seed를 다시 쓰는 것은 세지 않는다.
+- **사진**은 집 데스크톱 GPU로 만들어 클라우드 비용이 없다.
+
+### 워커 토큰 바꾸기
+
+```bash
+openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add posy-worker-token --data-file=-
+```
+
+그다음 Deploy API를 다시 실행해 API가 새 값을 읽게 하고, 워커도 새 값으로 다시 켠다.
+
 ## 레포 구조
 
 ```
 crates/bouquet-core   순수 Rust 도메인 로직: 유효성 검사, 레이아웃 (I/O 없음)
 crates/db             마이그레이션, 시드 CSV와 적재 (seed/에서 꽃 데이터를 검수)
-crates/comfy          ComfyUI HTTP 클라이언트 (재료 생성, 나중에 AI 워커가 재사용)
+crates/comfy          ComfyUI HTTP 클라이언트 (재료 생성과 AI 워커가 함께 쓴다)
 crates/assets         꽃 재료 일괄 생성 도구 (프롬프트, 배경 제거, 색 검사, 목록 파일)
 crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성, 포장지·리본)
 crates/api            Axum API 서버: 카탈로그, 미리보기, 사진화 작업 대기열과 워커 API
@@ -134,7 +171,10 @@ crates/worker         AI 워커: 작업을 가져와 데스크톱 ComfyUI(Qwen)�
 assets/               꽃 재료 목록(manifest.json)과 재료 PNG(flowers/, 배포 이미지에 들어간다)
 apps/web              Next.js 웹 앱: 꽃다발 만들기(/), 결과·공유 화면(/p/{id}). API 타입은 src/api/types(ts-rs 생성)
 docs/adr              기술 결정 기록 (ADR)
+docs/backlog.md       배포 뒤 개선 목록
 docs/devlog           Phase별 회고와 학습 노트
+infra/budget-guard    예산을 넘으면 결제를 끊는 함수 (Node)
+infra/desktop-worker  데스크톱 워커 실행·작업 등록 스크립트와 설치 문서
 ```
 
 ## 개발 기록과 트러블슈팅
