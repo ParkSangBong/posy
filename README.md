@@ -31,7 +31,7 @@ posy에서는 이걸 고르면
 
 | 꽃다발 만들기 | 결과 (AI 사진) | 결과 (사진화 중) |
 |---|---|---|
-| <img src="docs/images/web-builder.jpg" width="260" alt="꽃다발 만들기 화면: 모양·크기·꽃 목록과 아래 송이 수 바"> | <img src="docs/images/web-result.jpg" width="260" alt="결과 화면: AI 사진, 사진·밑그림 전환, 꽃다발 제목"> | <img src="docs/images/web-pending.jpg" width="260" alt="결과 화면: 밑그림과 사진으로 바꾸는 중 안내"> |
+| <img src="docs/images/web-builder.jpg" width="260" alt="꽃다발 만들기 화면: 모양·크기·꽃 목록과 아래 송이 수 바"> | <img src="docs/images/web-result.jpg" width="260" alt="결과 화면: AI 사진, 사진·밑그림 전환, 꽃다발 제목"> | <img src="docs/images/web-pending.jpg" width="260" alt="결과 화면: 밑그림과 사진 만들 차례를 기다리는 중 안내"> |
 
 - 꽃을 고르면 아래 바에 송이 수와 크기별 권장 범위가 보이고, 서버가 거절할 송이 수면 버튼이 막혀요.
 - 결과 화면은 밑그림을 먼저 보여 주고, 사진화가 끝나면 자동으로 사진으로 바뀌어요. 꽃 목록·꽃말·조심할 꽃말 경고, 이미지 저장, 링크 공유, 다른 배치 보기가 있어요.
