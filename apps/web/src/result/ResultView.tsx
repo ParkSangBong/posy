@@ -37,7 +37,7 @@ export function ResultView({
   catalog: CatalogView;
 }) {
   const title = bouquetTitle(preview.input, catalog);
-  const { photo, checkedAt } = usePhotoStatus(preview.id, preview.photo);
+  const { photo, checkedAt } = usePhotoStatus(preview.id, preview.photo, preview.created_at);
   // 사진이 있어도 밑그림을 다시 볼 수 있다
   const [showGuide, setShowGuide] = useState(false);
   const photoUrl = photo.status === "done" ? photo.url : null;

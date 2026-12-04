@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { waitNotice } from "./wait";
+import { nextPollMs, waitNotice } from "./wait";
 
 const MIN = 60;
 
@@ -31,5 +31,25 @@ describe("waitNotice", () => {
 
   test("사용자 시계가 틀려 지난 시간이 음수면 막 만든 것으로 본다", () => {
     expect(waitNotice("queued", -30).title).toBe("사진 만들 차례를 기다리는 중이에요");
+  });
+});
+
+describe("nextPollMs", () => {
+  test("만든 지 5분 전까지는 3초마다 묻는다", () => {
+    expect(nextPollMs(0)).toBe(3000);
+    expect(nextPollMs(4 * MIN + 59)).toBe(3000);
+  });
+
+  test("5분부터 20분 전까지는 30초마다 묻는다", () => {
+    expect(nextPollMs(5 * MIN)).toBe(30_000);
+    expect(nextPollMs(19 * MIN + 59)).toBe(30_000);
+  });
+
+  test("20분부터는 묻지 않는다(null)", () => {
+    expect(nextPollMs(20 * MIN)).toBeNull();
+  });
+
+  test("지난 시간이 음수면 막 만든 것으로 본다", () => {
+    expect(nextPollMs(-30)).toBe(3000);
   });
 });

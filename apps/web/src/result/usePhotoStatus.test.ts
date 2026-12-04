@@ -23,8 +23,13 @@ const failed: PhotoView = { status: "failed", url: null };
 // 가짜 시계를 3초 앞으로 돌리고, 그동안 끝난 fetch 응답 처리(Promise)까지 기다린다
 const tick = () => act(() => vi.advanceTimersByTimeAsync(3000));
 
+// 미리보기를 만든 시각. 따로 정하지 않은 테스트는 막 만든 미리보기다
+const CREATED = "2026-12-01T00:00:00Z";
+const minutesAfterCreated = (min: number) => new Date(Date.parse(CREATED) + min * 60_000);
+
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.setSystemTime(CREATED);
 });
 
 afterEach(() => {
@@ -34,7 +39,7 @@ afterEach(() => {
 
 test("이미 끝난 사진(done)이면 묻지 않는다", async () => {
   const fetchMock = stubPhotos(done);
-  const { result } = renderHook(() => usePhotoStatus("abc", done));
+  const { result } = renderHook(() => usePhotoStatus("abc", done, CREATED));
 
   await tick();
   expect(fetchMock).not.toHaveBeenCalled();
@@ -43,7 +48,7 @@ test("이미 끝난 사진(done)이면 묻지 않는다", async () => {
 
 test("실패로 끝난 사진(failed)도 묻지 않는다", async () => {
   const fetchMock = stubPhotos(failed);
-  renderHook(() => usePhotoStatus("abc", failed));
+  renderHook(() => usePhotoStatus("abc", failed, CREATED));
 
   await tick();
   expect(fetchMock).not.toHaveBeenCalled();
@@ -51,7 +56,7 @@ test("실패로 끝난 사진(failed)도 묻지 않는다", async () => {
 
 test("기다리는 중이면 3초마다 묻고, done이 오면 바꾸고 멈춘다", async () => {
   const fetchMock = stubPhotos(running, done);
-  const { result } = renderHook(() => usePhotoStatus("abc", queued));
+  const { result } = renderHook(() => usePhotoStatus("abc", queued, CREATED));
   expect(fetchMock).not.toHaveBeenCalled();
 
   await tick();
@@ -68,7 +73,7 @@ test("기다리는 중이면 3초마다 묻고, done이 오면 바꾸고 멈춘�
 
 test("failed가 오면 멈춘다", async () => {
   const fetchMock = stubPhotos(failed);
-  const { result } = renderHook(() => usePhotoStatus("abc", running));
+  const { result } = renderHook(() => usePhotoStatus("abc", running, CREATED));
 
   await tick();
   expect(result.current.photo).toEqual(failed);
@@ -78,7 +83,7 @@ test("failed가 오면 멈춘다", async () => {
 
 test("서버에 닿지 않아도 상태를 그대로 두고 계속 묻는다", async () => {
   const fetchMock = stubPhotos("network", done);
-  const { result } = renderHook(() => usePhotoStatus("abc", queued));
+  const { result } = renderHook(() => usePhotoStatus("abc", queued, CREATED));
 
   await tick();
   expect(result.current.photo).toEqual(queued);
@@ -89,11 +94,43 @@ test("서버에 닿지 않아도 상태를 그대로 두고 계속 묻는다", a
 
 test("화면을 떠나면(unmount) 더 묻지 않는다", async () => {
   const fetchMock = stubPhotos(queued);
-  const { unmount } = renderHook(() => usePhotoStatus("abc", queued));
+  const { unmount } = renderHook(() => usePhotoStatus("abc", queued, CREATED));
 
   await tick();
   unmount();
   await tick();
   await tick();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("만든 지 5분이 지났으면 30초마다 묻는다(오래 열어 둔 화면이 DB를 덜 깨우게)", async () => {
+  vi.setSystemTime(minutesAfterCreated(6));
+  const fetchMock = stubPhotos(queued);
+  renderHook(() => usePhotoStatus("abc", queued, CREATED));
+
+  await tick();
+  expect(fetchMock).not.toHaveBeenCalled();
+  await act(() => vi.advanceTimersByTimeAsync(27_000));
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("만든 지 20분이 넘었으면 처음부터 묻지 않는다", async () => {
+  vi.setSystemTime(minutesAfterCreated(20));
+  const fetchMock = stubPhotos(queued);
+  renderHook(() => usePhotoStatus("abc", queued, CREATED));
+
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("기다리다 20분을 넘기면 그 뒤로는 묻지 않는다", async () => {
+  vi.setSystemTime(new Date(minutesAfterCreated(19).getTime() + 50_000));
+  const fetchMock = stubPhotos(queued);
+  renderHook(() => usePhotoStatus("abc", queued, CREATED));
+
+  // 19분 50초 + 30초 = 20분 20초에 한 번 묻고, 그 뒤로는 멈춘다
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  await act(() => vi.advanceTimersByTimeAsync(120_000));
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });

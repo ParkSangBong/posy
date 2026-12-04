@@ -32,3 +32,12 @@ export function waitNotice(status: WaitingStatus, elapsedSec: number): { title: 
     body: "사진을 만드는 컴퓨터가 쉬는 중일 수 있어요. 이 링크를 저장해 두면 나중에 사진이 붙어 있어요.",
   };
 }
+
+/**
+ * 다음에 사진 상태를 물을 때까지 기다릴 밀리초. null이면 더 묻지 않는다.
+ * 물을 때마다 Cloud Run과 무료 DB(Neon)가 깨어난다. 오래 열어 둔 화면이 DB를 계속 깨우지 않게 점점 덜 묻다가 멈춘다
+ */
+export function nextPollMs(elapsedSec: number): number | null {
+  if (elapsedSec >= GIVE_UP_AFTER_SEC) return null;
+  return elapsedSec < SLOW_AFTER_SEC ? 3000 : 30_000;
+}
