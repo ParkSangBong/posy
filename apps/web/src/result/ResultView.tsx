@@ -11,6 +11,7 @@ import type { PreviewView } from "@/api/types/PreviewView";
 import { cautionWarnings, chosenFlowers } from "./flowers";
 import { bouquetSubtitle, bouquetTitle } from "./title";
 import { usePhotoStatus } from "./usePhotoStatus";
+import { waitNotice } from "./wait";
 
 /** 작은 안내 문장(정보 아이콘 + 글) */
 const CULTURE_KO = { kr: "한국", west: "서양" } as const;
@@ -36,12 +37,16 @@ export function ResultView({
   catalog: CatalogView;
 }) {
   const title = bouquetTitle(preview.input, catalog);
-  const photo = usePhotoStatus(preview.id, preview.photo);
+  const { photo, checkedAt } = usePhotoStatus(preview.id, preview.photo);
   // 사진이 있어도 밑그림을 다시 볼 수 있다
   const [showGuide, setShowGuide] = useState(false);
   const photoUrl = photo.status === "done" ? photo.url : null;
   const showingPhoto = photoUrl !== null && !showGuide;
   const imageUrl = showingPhoto ? photoUrl : preview.guide_url;
+  // 기다리는 동안의 안내. 지난 시간은 상태를 새로 받을 때마다 다시 잰다
+  const elapsedSec = (checkedAt - Date.parse(preview.created_at)) / 1000;
+  const wait =
+    photo.status === "queued" || photo.status === "running" ? waitNotice(photo.status, elapsedSec) : null;
 
   // 링크 공유: 휴대폰은 공유 창(Web Share), 없으면 주소 복사
   const [shareNotice, setShareNotice] = useState<string | null>(null);
@@ -154,16 +159,14 @@ export function ResultView({
           {photoUrl !== null && (
             <Note>AI 사진은 실제 꽃다발과 다를 수 있어요. 꽃 종류와 송이 수는 아래 목록이 기준이에요.</Note>
           )}
-          {(photo.status === "queued" || photo.status === "running") && (
+          {wait !== null && (
             // role="status": 화면 읽기 프로그램이 바뀐 내용을 조용히 읽어 준다
             <div role="status" className="flex flex-col gap-1.5 rounded-2xl border border-line bg-white p-3">
               <div className="flex items-center gap-2 text-sm font-medium">
                 <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-accent" />
-                사진으로 바꾸는 중이에요
+                {wait.title}
               </div>
-              <div className="text-[13px] leading-relaxed text-muted">
-                밑그림을 먼저 보여 드려요. 보통 1분쯤 걸리고, 끝나면 자동으로 바뀌어요.
-              </div>
+              <div className="text-[13px] leading-relaxed text-muted">{wait.body}</div>
             </div>
           )}
           {photo.status === "failed" && (

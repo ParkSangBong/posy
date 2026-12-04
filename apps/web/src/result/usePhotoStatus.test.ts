@@ -38,7 +38,7 @@ test("이미 끝난 사진(done)이면 묻지 않는다", async () => {
 
   await tick();
   expect(fetchMock).not.toHaveBeenCalled();
-  expect(result.current).toEqual(done);
+  expect(result.current.photo).toEqual(done);
 });
 
 test("실패로 끝난 사진(failed)도 묻지 않는다", async () => {
@@ -56,10 +56,10 @@ test("기다리는 중이면 3초마다 묻고, done이 오면 바꾸고 멈춘�
 
   await tick();
   expect(fetchMock).toHaveBeenCalledWith("/api/previews/abc", undefined);
-  expect(result.current).toEqual(running);
+  expect(result.current.photo).toEqual(running);
 
   await tick();
-  expect(result.current).toEqual(done);
+  expect(result.current.photo).toEqual(done);
 
   await tick();
   await tick();
@@ -71,7 +71,7 @@ test("failed가 오면 멈춘다", async () => {
   const { result } = renderHook(() => usePhotoStatus("abc", running));
 
   await tick();
-  expect(result.current).toEqual(failed);
+  expect(result.current.photo).toEqual(failed);
   await tick();
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
@@ -81,9 +81,9 @@ test("서버에 닿지 않아도 상태를 그대로 두고 계속 묻는다", a
   const { result } = renderHook(() => usePhotoStatus("abc", queued));
 
   await tick();
-  expect(result.current).toEqual(queued);
+  expect(result.current.photo).toEqual(queued);
   await tick();
-  expect(result.current).toEqual(done);
+  expect(result.current.photo).toEqual(done);
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
