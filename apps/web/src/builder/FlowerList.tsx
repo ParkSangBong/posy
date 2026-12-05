@@ -14,7 +14,7 @@ import { setStems } from "./selection";
 const ROLES: { role: Role; title: string; hint?: string; add: string }[] = [
   { role: "main", title: "주인공 꽃", add: "주인공 꽃" },
   { role: "filler", title: "필러", hint: "사이사이 채우는 작은 꽃", add: "필러" },
-  { role: "greenery", title: "잎", hint: "송이 수에 세지 않아요", add: "잎" },
+  { role: "greenery", title: "소재", hint: "송이 수에 세지 않아요", add: "소재" },
 ];
 
 const CULTURE_KO: Record<Culture, string> = { kr: "한국", west: "서양" };

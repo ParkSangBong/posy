@@ -75,6 +75,8 @@ export function toInput(selection: Selection): BouquetInput {
 }
 
 /** API 입력 → 고른 값("다시 고르기"). 한 송이 입력은 크기가 없으니 기억해 둘 크기를 S로 채운다 */
-export function fromInput(input: BouquetInput): Selection {
-  return { ...input, size: input.size ?? "s" };
+export function fromInput(input: BouquetInput, catalog: CatalogView): Selection {
+  // 목록에서 내린 꽃은 카탈로그에 없다. 남겨 두면 만들기를 눌렀을 때 서버가 모르는 꽃이라고 거절한다
+  const items = input.items.filter((item) => catalog.flowers.some((f) => f.slug === item.flower));
+  return { ...input, size: input.size ?? "s", items };
 }
