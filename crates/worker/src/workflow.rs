@@ -5,7 +5,7 @@ use comfy::qwen::{IMAGE_NODE, edit_nodes};
 use serde_json::Value;
 
 /// 사진화 워크플로(모델·설정) 버전. 사진과 함께 저장한다. 모델·설정·프롬프트 틀을 바꾸면 올린다
-pub const WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/photo-2";
+pub const WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/photo-3";
 
 /// 사진을 저장하는 노드 번호. `wait_for_output`에 넘긴다
 pub const SAVE_NODE: &str = "16";

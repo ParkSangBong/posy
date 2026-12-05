@@ -39,11 +39,12 @@ pub fn photo_prompt(job: &Job) -> String {
         ),
         (true, _) => format!("Keep only {}.", join_and(&others)),
     };
-    // "do not add any other flowers": Phase 4 사진화에서 틀린 경우는 대부분 AI가 빈자리에 꽃을 더한 것이었다
+    // "do not add any other flowers": Phase 4 사진화에서 틀린 경우는 대부분 AI가 빈자리에 꽃을 더한 것이었다.
+    // 초록 잎 금지: 잎을 고르지 않아도 AI가 고사리·잎을 채워 넣어 나뭇잎 묶음처럼 보였다(Phase 10)
     format!(
         "Turn this into a realistic professional photo of {subject} wrapped in {} with a ribbon. \
          {keep} Do not change the flower types, colors or count, and do not add any other flowers. \
-         Keep any greenery small, delicate and airy, tucked between the flowers, and do not add large leaves or ferns. \
+         Do not add any green leaves, ferns, eucalyptus or other foliage: fill the gaps between the blooms only with the flowers listed above. \
          The arrangement may be adjusted slightly to look more natural. Soft natural light, plain background.",
         job.wrapping_en
     )
@@ -115,7 +116,7 @@ mod tests {
         let prompt = photo_prompt(&job(
             Shape::Round,
             vec![
-                flower("eucalyptus", "sage green", "greenery", 5),
+                flower("pampas grass", "beige", "greenery", 5),
                 flower("baby's breath", "white", "filler", 6),
                 flower("rose", "cream", "main", 3),
                 flower("rose", "hot pink", "main", 3),
@@ -126,24 +127,24 @@ mod tests {
             prompt,
             "Turn this into a realistic professional photo of a florist bouquet wrapped in brown kraft paper \
              with a ribbon. Keep exactly 3 cream roses, 3 hot pink roses and 4 light pink roses, \
-             plus sage green eucalyptus and white baby's breath. Do not change the flower types, colors \
-             or count, and do not add any other flowers. Keep any greenery small, delicate and airy, \
-             tucked between the flowers, and do not add large leaves or ferns. The arrangement may be \
-             adjusted slightly to look more natural. Soft natural light, plain background."
+             plus beige pampas grass and white baby's breath. Do not change the flower types, colors \
+             or count, and do not add any other flowers. Do not add any green leaves, ferns, eucalyptus \
+             or other foliage: fill the gaps between the blooms only with the flowers listed above. \
+             The arrangement may be adjusted slightly to look more natural. Soft natural light, plain background."
         );
     }
 
     #[test]
-    fn greenery_stays_small_even_when_none_was_chosen() {
-        // 받은 피드백: AI가 잎을 고사리처럼 크게 키워 "잎 다발"처럼 보인다. 잎을 고르지 않아도 큰 잎을 더하지 않게
+    fn no_green_leaves_are_added_even_when_none_were_chosen() {
+        // 잎을 고르지 않아도 AI가 고사리·잎을 채워 넣었다(Phase 10 실험). 초록 잎은 넣지 않게
         let prompt = photo_prompt(&job(
             Shape::Round,
             vec![flower("tulip", "yellow", "main", 7)],
         ));
         assert!(
             prompt.contains(
-                "Keep any greenery small, delicate and airy, tucked between the flowers, \
-                 and do not add large leaves or ferns."
+                "Do not add any green leaves, ferns, eucalyptus or other foliage: \
+                 fill the gaps between the blooms only with the flowers listed above."
             ),
             "{prompt}"
         );
@@ -154,7 +155,7 @@ mod tests {
         let prompt = photo_prompt(&job(
             Shape::Single,
             vec![
-                flower("eucalyptus", "sage green", "greenery", 2),
+                flower("pampas grass", "beige", "greenery", 2),
                 flower("rose", "red", "main", 1),
             ],
         ));
@@ -165,7 +166,7 @@ mod tests {
             "{prompt}"
         );
         assert!(
-            prompt.contains("Keep exactly 1 red rose, plus sage green eucalyptus."),
+            prompt.contains("Keep exactly 1 red rose, plus beige pampas grass."),
             "{prompt}"
         );
     }
