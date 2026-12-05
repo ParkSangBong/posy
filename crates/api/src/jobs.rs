@@ -287,7 +287,7 @@ mod tests {
                 item("tulip", "yellow", 4),
                 item("rose", "white", 5),
                 item("gypsophila", "white", 3),
-                item("eucalyptus", "sage_green", 2),
+                item("pampas", "beige", 2),
             ],
         };
         create_preview(&state, input, 1, 5).await.unwrap();
@@ -305,12 +305,12 @@ mod tests {
                 )
             })
             .collect();
-        // 정리된 입력 순서((꽃, 색) 순): eucalyptus, gypsophila, rose, tulip
+        // 정리된 입력 순서((꽃, 색) 순): gypsophila, pampas, rose, tulip
         assert_eq!(
             named,
             [
-                ("eucalyptus", "sage green", "greenery", 2),
                 ("baby's breath", "white", "filler", 3),
+                ("pampas grass", "beige", "greenery", 2),
                 ("rose", "white", "main", 5),
                 ("tulip", "yellow", "main", 4),
             ]

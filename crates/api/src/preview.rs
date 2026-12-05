@@ -331,7 +331,7 @@ mod tests {
             vec![
                 item("rose", "red", 6),
                 item("rose", "white", 4),
-                item("eucalyptus", "sage_green", 3),
+                item("pampas", "beige", 3),
             ],
         )
     }
@@ -498,7 +498,14 @@ mod tests {
         // 그때는 ENGINE_VERSION을 올리고 GOLDEN을 (새 버전, 새 해시)로 바꾼다. 그래야 예전 엔진으로
         // 그린 미리보기와 새 엔진의 미리보기가 섞이지 않는다(공유 링크의 밑그림은 저장된 그대로다).
         // resvg를 올려 픽셀만 바뀌는 경우는 SVG가 같아서 못 잡으니 그때도 직접 올린다
-        let state = test_state(pool).await;
+        let _ = test_state(pool.clone()).await;
+        // 엔진 확인용: 숨긴 잎도 엔진은 같은 그림을 그려야 한다. 카탈로그에서 숨기는 것은 따로 테스트한다
+        sqlx::query("UPDATE flowers SET retired = false")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let catalog = crate::catalog::load_catalog(&pool).await.unwrap();
+        let catalog_view = crate::catalog::load_catalog_view(&pool).await.unwrap();
         // 재료는 카탈로그 색과 상관없는 회색 한 장 (시드 hex를 고쳐도 해시가 바뀌지 않게)
         let gray = AssetImage {
             png: svg_to_png(
@@ -508,8 +515,7 @@ mod tests {
             width: 16,
             height: 16,
         };
-        let kinds = state
-            .catalog_view
+        let kinds = catalog_view
             .flowers
             .iter()
             .flat_map(|f| {
@@ -566,7 +572,7 @@ mod tests {
                 items,
             });
             for seed in [1, 2, 3] {
-                let scene = layout(&input, &state.catalog, seed);
+                let scene = layout(&input, &catalog, seed);
                 all += &scene_svg(&scene, &library, "#C8A27A").unwrap();
             }
         }

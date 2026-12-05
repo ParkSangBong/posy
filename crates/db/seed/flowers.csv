@@ -1,23 +1,25 @@
-slug,name_ko,name_en,role,available_months,head_size_mm,source,needs_review,note
-rose,장미,rose,main,1 2 3 4 5 6 7 8 9 10 11 12,70,일반 상식,true,국내 재배와 수입으로 연중
-ranunculus,라넌큘러스,ranunculus,main,12 1 2 3 4 5,60,일반 상식,true,겨울~봄
-lisianthus,리시안셔스,lisianthus,main,1 2 3 4 5 6 7 8 9 10 11 12,50,일반 상식,true,국내 재배로 연중
-peony,작약,peony,main,4 5 6,120,일반 상식,true,국내산은 5~6월. 수입은 더 길 수 있음
-carnation,카네이션,carnation,main,1 2 3 4 5 6 7 8 9 10 11 12,60,일반 상식,true,
-gerbera,거베라,gerbera daisy,main,1 2 3 4 5 6 7 8 9 10 11 12,100,일반 상식,true,
-sunflower,해바라기,sunflower,main,6 7 8 9,150,일반 상식,true,여름
-tulip,튤립,tulip,main,12 1 2 3 4,50,일반 상식,true,겨울~봄
-calla,카라,calla lily,main,1 2 3 4 5 6 7 8 9 10 11 12,60,일반 상식,true,
-lily,백합,lily,main,1 2 3 4 5 6 7 8 9 10 11 12,150,일반 상식,true,
-freesia,프리지아,freesia,main,1 2 3 4,40,일반 상식,true,봄
-hydrangea,수국,hydrangea,main,5 6 7 8,180,일반 상식,true,초여름. 수입은 더 길 수 있음
-stock,스토크,stock flower,main,11 12 1 2 3 4,40,일반 상식,true,꽃대가 길쭉함. 지름은 꽃대 폭
-delphinium,델피니움,delphinium,main,4 5 6 7 8 9,40,일반 상식,true,꽃대가 길쭉함. 지름은 꽃대 폭
-matricaria,마트리카리아,feverfew,filler,4 5 6 7 8 9 10,35,일반 상식,true,작은 데이지 여러 송이 덩어리 기준. 계획에서는 main이었지만 작은 데이지라 filler로 둠. AI 인식을 위해 영어 이름은 feverfew
-gypsophila,안개꽃,baby's breath,filler,1 2 3 4 5 6 7 8 9 10 11 12,45,일반 상식,true,한 줄기 덩어리 기준 (꽃 한 송이는 약 8mm)
-waxflower,왁스플라워,waxflower,filler,11 12 1 2 3 4 5,40,일반 상식,true,한 줄기 덩어리 기준. 주로 수입
-statice,스타티스,statice,filler,1 2 3 4 5 6 7 8 9 10 11 12,40,일반 상식,true,한 줄기 덩어리 기준
-eucalyptus,유칼립투스,eucalyptus,greenery,1 2 3 4 5 6 7 8 9 10 11 12,90,일반 상식,true,잎 줄기 길이 기준
-ruscus,루스커스,ruscus,greenery,1 2 3 4 5 6 7 8 9 10 11 12,80,일반 상식,true,잎 줄기 길이 기준
-thlaspi,틀라스피,thlaspi,greenery,1 2 3 4 5 6 7 8 9 10 11 12,70,일반 상식,true,작은 동전 모양 초록 꼬투리가 달린 가는 줄기. 이름·제철 검수 필요
-eucalyptus_parvifolia,유칼립투스 파르비폴리아,small-leaf eucalyptus,greenery,1 2 3 4 5 6 7 8 9 10 11 12,70,일반 상식,true,잎이 작은 유칼립투스. 이름·제철 검수 필요
+slug,name_ko,name_en,role,available_months,head_size_mm,source,needs_review,note,retired
+rose,장미,rose,main,1 2 3 4 5 6 7 8 9 10 11 12,70,일반 상식,true,국내 재배와 수입으로 연중,false
+ranunculus,라넌큘러스,ranunculus,main,12 1 2 3 4 5,60,일반 상식,true,겨울~봄,false
+lisianthus,리시안셔스,lisianthus,main,1 2 3 4 5 6 7 8 9 10 11 12,50,일반 상식,true,국내 재배로 연중,false
+peony,작약,peony,main,4 5 6,120,일반 상식,true,국내산은 5~6월. 수입은 더 길 수 있음,false
+carnation,카네이션,carnation,main,1 2 3 4 5 6 7 8 9 10 11 12,60,일반 상식,true,,false
+gerbera,거베라,gerbera daisy,main,1 2 3 4 5 6 7 8 9 10 11 12,100,일반 상식,true,,false
+sunflower,해바라기,sunflower,main,6 7 8 9,150,일반 상식,true,여름,false
+tulip,튤립,tulip,main,12 1 2 3 4,50,일반 상식,true,겨울~봄,false
+calla,카라,calla lily,main,1 2 3 4 5 6 7 8 9 10 11 12,60,일반 상식,true,,false
+lily,백합,lily,main,1 2 3 4 5 6 7 8 9 10 11 12,150,일반 상식,true,,false
+freesia,프리지아,freesia,main,1 2 3 4,40,일반 상식,true,봄,false
+hydrangea,수국,hydrangea,main,5 6 7 8,180,일반 상식,true,초여름. 수입은 더 길 수 있음,false
+stock,스토크,stock flower,main,11 12 1 2 3 4,40,일반 상식,true,꽃대가 길쭉함. 지름은 꽃대 폭,false
+delphinium,델피니움,delphinium,main,4 5 6 7 8 9,40,일반 상식,true,꽃대가 길쭉함. 지름은 꽃대 폭,false
+matricaria,마트리카리아,feverfew,filler,4 5 6 7 8 9 10,35,일반 상식,true,작은 데이지 여러 송이 덩어리 기준. 계획에서는 main이었지만 작은 데이지라 filler로 둠. AI 인식을 위해 영어 이름은 feverfew,false
+gypsophila,안개꽃,baby's breath,filler,1 2 3 4 5 6 7 8 9 10 11 12,45,일반 상식,true,한 줄기 덩어리 기준 (꽃 한 송이는 약 8mm),false
+waxflower,왁스플라워,waxflower,filler,11 12 1 2 3 4 5,40,일반 상식,true,한 줄기 덩어리 기준. 주로 수입,false
+statice,스타티스,statice,filler,1 2 3 4 5 6 7 8 9 10 11 12,40,일반 상식,true,한 줄기 덩어리 기준,false
+eucalyptus,유칼립투스,eucalyptus,greenery,1 2 3 4 5 6 7 8 9 10 11 12,90,일반 상식,true,잎 줄기 길이 기준,true
+ruscus,루스커스,ruscus,greenery,1 2 3 4 5 6 7 8 9 10 11 12,80,일반 상식,true,잎 줄기 길이 기준,true
+thlaspi,틀라스피,thlaspi,greenery,1 2 3 4 5 6 7 8 9 10 11 12,70,일반 상식,true,작은 동전 모양 초록 꼬투리가 달린 가는 줄기. 이름·제철 검수 필요,true
+eucalyptus_parvifolia,유칼립투스 파르비폴리아,small-leaf eucalyptus,greenery,1 2 3 4 5 6 7 8 9 10 11 12,70,일반 상식,true,잎이 작은 유칼립투스. 이름·제철 검수 필요,true
+lagurus,라그라스,bunny tail grass,greenery,1 2 3 4 5 6 7 8 9 10 11 12,80,일반 상식,true,토끼꼬리처럼 복슬한 이삭. 길이 기준,false
+pampas,팜파스그라스,pampas grass,greenery,1 2 3 4 5 6 7 8 9 10 11 12,90,일반 상식,true,깃털 같은 이삭. 길이 기준,false
