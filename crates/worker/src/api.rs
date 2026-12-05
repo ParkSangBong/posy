@@ -13,6 +13,14 @@ pub enum ApiError {
     Status { status: u16, body: String },
 }
 
+/// Pub/Sub 구독에서 새 작업 신호를 받을 토큰(1시간짜리)과 구독 이름. API가 대신 받아 준다
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+pub struct PubSubToken {
+    pub access_token: String,
+    /// 예: projects/posy-prod-516520/subscriptions/posy-worker
+    pub subscription: String,
+}
+
 /// API 서버 하나에 연결하는 클라이언트
 #[derive(Debug, Clone)]
 pub struct ApiClient {
@@ -89,6 +97,22 @@ impl ApiClient {
             .await?;
         check_status(response).await?;
         Ok(())
+    }
+
+    /// Pub/Sub 구독 토큰을 받는다. API에 Pub/Sub 설정이 없으면(404) None
+    pub async fn pubsub_token(&self) -> Result<Option<PubSubToken>, ApiError> {
+        let response = self
+            .http
+            .post(self.url("/api/worker/pubsub-token"))
+            .bearer_auth(&self.token)
+            // claim과 같은 이유(Cloud Run 앞단의 411)
+            .header(reqwest::header::CONTENT_LENGTH, 0)
+            .send()
+            .await?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        Ok(Some(check_status(response).await?.json().await?))
     }
 
     fn url(&self, path: &str) -> String {
@@ -271,5 +295,41 @@ mod tests {
         let client = ApiClient::new("https://127.0.0.1:9", TOKEN);
         let error = format!("{:?}", client.claim().await.unwrap_err());
         assert!(!error.contains("scheme is not http"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn pubsub_token_returns_the_token_and_subscription() {
+        let (server, client) = server().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/pubsub-token"))
+            .and(header("authorization", format!("Bearer {TOKEN}").as_str()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "access_token": "sub-tok",
+                "subscription": "projects/p/subscriptions/posy-worker"
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        assert_eq!(
+            client.pubsub_token().await.unwrap(),
+            Some(PubSubToken {
+                access_token: "sub-tok".into(),
+                subscription: "projects/p/subscriptions/posy-worker".into(),
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn pubsub_token_is_none_when_the_api_has_no_pubsub() {
+        let (server, client) = server().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/pubsub-token"))
+            .respond_with(ResponseTemplate::new(404))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        assert_eq!(client.pubsub_token().await.unwrap(), None);
     }
 }

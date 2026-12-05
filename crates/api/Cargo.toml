@@ -14,6 +14,8 @@ axum = "0.8.9"
 render = { path = "../render" }
 # rand: 미리보기 id(공유 링크)를 OS 난수로 만든다. 레이아웃 seed(core의 Rng)와는 별개
 rand = "0.10.4"
+# reqwest: 새 작업이 생기면 Pub/Sub에 알린다(워커와 같은 버전). rustls = https로 Google API에 닿는다
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
 # serde / serde_json: 요청·응답 JSON. rc: Arc로 공유하는 값도 그대로 JSON으로 쓴다
 serde = { version = "1.0.229", features = ["derive", "rc"] }
 serde_json = "1.0.154"
@@ -39,5 +41,7 @@ db = { path = "../db" }
 [dev-dependencies]
 # time의 datetime! 매크로로 테스트 시각을 적는다
 time = { version = "0.3.55", features = ["macros"] }
+# wiremock: 가짜 메타데이터 서버·Pub/Sub. GCP 없이(CI 포함) 발행을 테스트한다
+wiremock = "0.6.5"
 # tower: 서버를 띄우지 않고 라우터에 요청을 바로 넣는다(ServiceExt::oneshot)
 tower = { version = "0.5.3", features = ["util"] }

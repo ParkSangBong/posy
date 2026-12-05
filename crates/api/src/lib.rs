@@ -6,6 +6,7 @@ pub mod error;
 pub mod jobs;
 pub mod preview;
 pub mod routes;
+pub mod wake;
 pub mod worker;
 
 #[cfg(test)]

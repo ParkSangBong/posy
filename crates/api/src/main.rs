@@ -1,7 +1,9 @@
 //! API 서버 실행 파일. `just api`로 실행한다(시드를 먼저 넣는다).
 //!
 //! 환경 변수: DATABASE_URL(필수, justfile이 넣어 준다), API_ADDR(기본 127.0.0.1:8080),
-//! ASSETS_DIR(꽃 재료 폴더, 기본 레포의 assets/), WORKER_TOKEN(워커 API 토큰, 없으면 워커 API를 끈다)
+//! ASSETS_DIR(꽃 재료 폴더, 기본 레포의 assets/), WORKER_TOKEN(워커 API 토큰, 없으면 워커 API를 끈다),
+//! PUBSUB_TOPIC(새 작업을 알릴 토픽 projects/…/topics/…, 없으면 알리지 않는다. Cloud Run에서만 쓴다),
+//! WORKER_SUBSCRIPTION·WORKER_PUBSUB_SA(워커가 신호를 받을 구독과 구독 전용 서비스 계정. 둘 다 있어야 토큰을 대신 받아 준다)
 
 use std::error::Error;
 use std::path::PathBuf;
@@ -9,6 +11,7 @@ use std::sync::Arc;
 
 use api::catalog::{load_catalog, load_catalog_view};
 use api::routes::{AppState, router};
+use api::wake::{SubscriberTokens, Waker};
 use render::assets::AssetLibrary;
 use sqlx::PgPool;
 
@@ -37,16 +40,37 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if worker_token.is_none() {
         tracing::warn!("WORKER_TOKEN이 없어서 워커 API를 모두 거절한다");
     }
+    let topic = std::env::var("PUBSUB_TOPIC").ok().filter(|t| !t.is_empty());
+    if topic.is_none() {
+        tracing::info!("PUBSUB_TOPIC이 없어서 새 작업을 워커에게 알리지 않는다");
+    }
+    let subscriber = match (
+        env_nonempty("WORKER_SUBSCRIPTION"),
+        env_nonempty("WORKER_PUBSUB_SA"),
+    ) {
+        (Some(subscription), Some(account)) => Some(Arc::new(SubscriberTokens::on_cloud_run(
+            account,
+            subscription,
+        ))),
+        _ => None,
+    };
     let app = router(AppState {
         pool,
         catalog: Arc::new(catalog),
         catalog_view: Arc::new(catalog_view),
         library: Arc::new(library),
         worker_token: worker_token.map(Arc::from),
+        waker: topic.map(|t| Arc::new(Waker::on_cloud_run(t))),
+        subscriber,
     });
 
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!("API 서버: http://{addr}");
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+// 비어 있지 않은 환경 변수만
+fn env_nonempty(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.is_empty())
 }
