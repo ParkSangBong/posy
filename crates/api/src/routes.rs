@@ -21,6 +21,7 @@ use ts_rs::TS;
 use crate::catalog::CatalogView;
 use crate::error::ApiError;
 use crate::preview::create_preview;
+use crate::wake::Waker;
 use crate::worker::{photo_type, worker_router};
 
 /// 모든 요청이 함께 쓰는 상태. 서버가 켜질 때 한 번 만든다.
@@ -38,6 +39,8 @@ pub struct AppState {
     pub library: Arc<AssetLibrary>,
     /// 워커 API 토큰(`Authorization: Bearer …`). 없으면 워커 API를 모두 거절한다
     pub worker_token: Option<Arc<str>>,
+    /// 새 사진화 작업을 Pub/Sub으로 워커에게 알린다. 없으면(로컬 개발) 알리지 않고, 워커는 묻는 간격대로 찾아간다
+    pub waker: Option<Arc<Waker>>,
 }
 
 /// API 경로 전체
@@ -119,6 +122,14 @@ async fn post_preview(
     let seed = request.seed.unwrap_or_else(rand::random);
     let month = month_in_korea(OffsetDateTime::now_utc());
     let created = create_preview(&state, request.input, seed, month).await?;
+    // 새 사진화 작업이 생겼으니 워커를 깨운다. 실패해도 미리보기는 이미 저장됐고,
+    // 워커가 묻는 간격대로 결국 찾아가므로 로그만 남긴다
+    if !created.reused
+        && let Some(waker) = &state.waker
+        && let Err(e) = waker.publish().await
+    {
+        tracing::warn!(preview = %created.id, error = %e, "워커를 깨우지 못했다");
+    }
     // 새로 만들었으면 201, 같은 꽃다발을 다시 썼으면 200
     let status = if created.reused {
         StatusCode::OK
@@ -221,13 +232,16 @@ mod tests {
     use super::*;
     use crate::jobs::{claim_job, complete_job, fail_job};
     use crate::preview::DAILY_PREVIEW_LIMIT;
-    use crate::test_support::test_state;
+    use crate::test_support::{job_count, preview_count, test_state};
     use axum::body::{Body, to_bytes};
     use axum::http::Request;
     use serde_json::{Value, json};
     use sqlx::PgPool;
+    use std::time::Duration;
     use time::macros::datetime;
     use tower::ServiceExt;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
 
     #[test]
     fn month_follows_korean_time() {
@@ -276,6 +290,89 @@ mod tests {
         assert_eq!(body["reused"], false);
         assert_eq!(body["guide_url"], format!("/api/previews/{id}/guide.png"));
         assert!(body["warnings"].is_array());
+    }
+
+    // 가짜 메타데이터 서버(토큰)와 가짜 Pub/Sub을 한 서버에 띄우고, 발행이 `publish`로 답하게 한다.
+    // expect(n): 서버가 사라질 때(drop) 발행이 정확히 n번 불렸는지 확인한다
+    async fn fake_pubsub(publish: ResponseTemplate, expected: u64) -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/computeMetadata/v1/instance/service-accounts/default/token",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                json!({ "access_token": "tok", "expires_in": 3599, "token_type": "Bearer" }),
+            ))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/v1/projects/p/topics/posy-jobs:publish"))
+            .respond_with(publish)
+            .expect(expected)
+            .mount(&server)
+            .await;
+        server
+    }
+
+    // test_state에 가짜 Pub/Sub을 가리키는 Waker를 붙인다.
+    // `..test_state(...)`: 적은 필드(waker)만 바꾸고 나머지는 뒤의 값에서 가져온다(JS의 { ...base, waker })
+    async fn state_with_waker(pool: PgPool, server: &MockServer) -> AppState {
+        AppState {
+            waker: Some(Arc::new(Waker::new(
+                server.uri(),
+                server.uri(),
+                "projects/p/topics/posy-jobs",
+                Duration::from_millis(200),
+            ))),
+            ..test_state(pool).await
+        }
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_new_preview_wakes_the_worker_once(pool: PgPool) {
+        let server = fake_pubsub(
+            ResponseTemplate::new(200).set_body_json(json!({ "messageIds": ["1"] })),
+            1,
+        )
+        .await;
+        let state = state_with_waker(pool, &server).await;
+        let (status, _) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_reused_preview_does_not_wake_the_worker_again(pool: PgPool) {
+        let server = fake_pubsub(
+            ResponseTemplate::new(200).set_body_json(json!({ "messageIds": ["1"] })),
+            1,
+        )
+        .await;
+        let state = state_with_waker(pool, &server).await;
+        let request = json!({ "input": ten_roses(), "seed": 7 }).to_string();
+        post(&state, request.clone()).await;
+        let (status, _) = post(&state, request).await;
+
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_failed_wake_still_creates_the_preview(pool: PgPool) {
+        let server = fake_pubsub(ResponseTemplate::new(500), 1).await;
+        let state = state_with_waker(pool.clone(), &server).await;
+        let (status, _) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(preview_count(&pool).await, 1);
+        assert_eq!(job_count(&pool).await, 1);
     }
 
     #[sqlx::test(migrations = "../db/migrations")]
