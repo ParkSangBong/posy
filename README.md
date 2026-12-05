@@ -147,6 +147,18 @@ just web                  # 웹 개발 서버 (http://localhost:3000). /api/*는
 
 Vercel 프로젝트 → Settings → Environment Variables에 `SITE_NOTICE`(보여 줄 문장)를 넣거나 지운 뒤, Deployments에서 최신 배포를 **Redeploy**한다. 값만 바꾸면 반영되지 않는다.
 
+### 꽃 카탈로그 바꾸기 (운영 시드)
+
+`crates/db/seed/`의 CSV를 바꿔 main에 머지했으면, 운영 DB에 시드를 넣고 **API를 다시 켠다**.
+API는 켜질 때 카탈로그를 한 번만 읽어 기억하므로, 시드만 넣으면 사이트에 반영되지 않는다.
+
+```bash
+DATABASE_URL="$(gcloud secrets versions access latest --secret=posy-database-url)" just seed
+gh run rerun <main의 최신 Deploy API 실행 번호>   # gh run list --workflow "Deploy API" --limit 1
+```
+
+마이그레이션이 함께 바뀌었다면 시드는 머지 뒤 배포가 끝난 다음에 넣는다(새 칸이 먼저 있어야 한다).
+
 ### 비용 안전장치
 
 - **예산** `posy-budget` 5,000원(크레딧 제외): 1,000·2,500·5,000원에서 메일. 5,000원에 닿으면 [budget-guard](infra/budget-guard)가 프로젝트의 **결제 연결을 끊는다**(Cloud Run이 멈춘다).
