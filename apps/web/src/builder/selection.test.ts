@@ -160,7 +160,7 @@ describe("fromInput", () => {
   const items: ItemInput[] = [{ flower: "rose", color: "red", stems: 7 }];
 
   test("예전 입력을 그대로 고른 값으로 되살린다", () => {
-    expect(fromInput({ shape: "round", size: "m", wrapping: "pink", items })).toEqual({
+    expect(fromInput({ shape: "round", size: "m", wrapping: "pink", items }, catalog)).toEqual({
       shape: "round",
       size: "m",
       wrapping: "pink",
@@ -169,11 +169,20 @@ describe("fromInput", () => {
   });
 
   test("한 송이 입력(size: null)이면 기억해 둘 크기를 S로 채운다", () => {
-    expect(fromInput({ shape: "single", size: null, wrapping: "kraft", items })).toEqual({
+    expect(fromInput({ shape: "single", size: null, wrapping: "kraft", items }, catalog)).toEqual({
       shape: "single",
       size: "s",
       wrapping: "kraft",
       items,
     });
+  });
+
+  test("목록에서 내린 꽃(카탈로그에 없는 꽃)은 빼고 되살린다", () => {
+    const old: ItemInput[] = [
+      { flower: "rose", color: "red", stems: 7 },
+      { flower: "ruscus", color: "deep_green", stems: 3 },
+    ];
+    const input = { shape: "round", size: "m", wrapping: "pink", items: old } as const;
+    expect(fromInput(input, catalog).items).toEqual([{ flower: "rose", color: "red", stems: 7 }]);
   });
 });

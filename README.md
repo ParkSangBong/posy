@@ -4,7 +4,7 @@
 
 **써 보기: [posy.quitelog.com](https://posy.quitelog.com)** (휴대폰에서 보기 좋게 만들었어요)
 
-> Phase 9(새 작업 바로 알아채기)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 1~2분 걸리고, 데스크톱이 꺼져 있거나 게임 중이면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md), 새 작업 알림은 [ADR-0008](docs/adr/0008-instant-wake-pubsub.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
+> Phase 10(꽃다발을 더 예쁘게)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 1~2분 걸리고, 데스크톱이 꺼져 있거나 게임 중이면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md), 새 작업 알림은 [ADR-0008](docs/adr/0008-instant-wake-pubsub.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
 
 ## 어떤 서비스인가요?
 
@@ -86,7 +86,8 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 7+ | 초록 소재 개선: 잎을 작게 꽃 가까이, 가벼운 잎 2종 추가 ✅ ([devlog](docs/devlog/greenery.md)) |
 | 8 | 배포·운영: Vercel + Cloud Run(서울) + Neon, 비용 안전장치, 데스크톱 워커, 솔직한 대기 안내 ✅ ([ADR-0007](docs/adr/0007-deployment.md)) |
 | 9 | 새 작업 바로 알아채기: Pub/Sub 신호로 쉬던 워커가 몇 초 안에 시작 ✅ ([ADR-0008](docs/adr/0008-instant-wake-pubsub.md)) |
-| 다음 | [backlog](docs/backlog.md): 내 꽃다발 목록, 대기 화면 다시 설계, 꽃 재료 자연스럽게, 가격 범위 |
+| 10 | 꽃다발을 더 예쁘게: 초록 잎 대신 팜파스·라그라스 소재, 사진에 잎 넣지 않기, 포장지 8색 ✅ ([devlog](docs/devlog/phase-10.md)) |
+| 다음 | [backlog](docs/backlog.md): 여러 각도에서 보기, 대기 화면 다시 설계, 꽃 재료 자연스럽게, 가격 범위 |
 
 ## 기술 스택
 

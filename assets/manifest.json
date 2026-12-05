@@ -601,6 +601,30 @@
       "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
     },
     {
+      "flower": "lagurus",
+      "color": "cream",
+      "variant": 1,
+      "file": "flowers/lagurus/cream/1.png",
+      "width": 91,
+      "height": 512,
+      "seed": 6685147029415391361,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single thin stem of bunny tail grass with one soft fluffy oval cream grass seed head on top like a small cotton tuft, no ears, no animal, no leaves, the stem pointing straight up. The color is cream (#EEE0C0). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+    },
+    {
+      "flower": "lagurus",
+      "color": "cream",
+      "variant": 2,
+      "file": "flowers/lagurus/cream/2.png",
+      "width": 86,
+      "height": 512,
+      "seed": 6685143730880506728,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single thin stem of bunny tail grass with one soft fluffy oval cream seed head on top like a small bunny tail, no leaves, the stem pointing straight up. The color is cream (#EEE0C0). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+    },
+    {
       "flower": "lily",
       "color": "light_pink",
       "variant": 1,
@@ -766,6 +790,30 @@
       "seed": 12010776560029247427,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of white feverfew: a cluster of small blossoms on thin branching stems. The color is white (#F7F4EE). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+    },
+    {
+      "flower": "pampas",
+      "color": "beige",
+      "variant": 1,
+      "file": "flowers/pampas/beige/1.png",
+      "width": 126,
+      "height": 512,
+      "seed": 1937447883893222600,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single stem of beige pampas grass with one soft feathery plume, no leaves, the stem pointing straight up. The color is beige (#D9C7A7). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+    },
+    {
+      "flower": "pampas",
+      "color": "beige",
+      "variant": 2,
+      "file": "flowers/pampas/beige/2.png",
+      "width": 190,
+      "height": 512,
+      "seed": 1937451182428107233,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single stem of beige pampas grass with one soft feathery plume, no leaves, the stem pointing straight up. The color is beige (#D9C7A7). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
       "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
     },
     {

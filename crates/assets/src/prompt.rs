@@ -52,6 +52,15 @@ pub const VIEW_OVERRIDES: &[(&str, &str)] = &[
         "ruscus",
         "a single stem of Italian {flower} with a few broad flat oval leaves in {color}, spaced far apart and alternating along the stem like bay leaves, not feathery, not fern-like, the stem pointing straight up",
     ),
+    // 초록이 아닌 소재(Phase 10)
+    (
+        "lagurus",
+        "a single thin stem of {flower} with one soft fluffy oval {color} grass seed head on top like a small cotton tuft, no ears, no animal, no leaves, the stem pointing straight up",
+    ),
+    (
+        "pampas",
+        "a single stem of {color} {flower} with one soft feathery plume, no leaves, the stem pointing straight up",
+    ),
     // 가벼운 잎(초록 소재 개선): 큰 잎 대신 가늘고 비치는 모습
     (
         "thlaspi",
@@ -243,6 +252,34 @@ mod tests {
             }
             assert!(p.contains("pointing straight up"), "{slug}: {p}");
         }
+    }
+
+    #[test]
+    fn non_green_textures_are_described_by_shape_not_by_name() {
+        // "bunny tail grass"라는 이름만 주면 진짜 토끼 모양이 나왔다(Phase 10 실험)
+        let lagurus = build_prompt(&spec(
+            "lagurus",
+            "bunny tail grass",
+            Role::Greenery,
+            "cream",
+            "#EEE0C0",
+        ));
+        assert!(
+            lagurus.contains("soft fluffy oval cream grass seed head"),
+            "{lagurus}"
+        );
+        assert!(lagurus.contains("no ears, no animal"), "{lagurus}");
+        let pampas = build_prompt(&spec(
+            "pampas",
+            "pampas grass",
+            Role::Greenery,
+            "beige",
+            "#D9C7A7",
+        ));
+        assert!(
+            pampas.contains("one soft feathery plume, no leaves"),
+            "{pampas}"
+        );
     }
 
     #[test]

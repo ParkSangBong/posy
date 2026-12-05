@@ -17,6 +17,6 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const { from } = await searchParams;
   // 없는 id거나 불러오지 못하면 조용히 처음부터 시작한다
   const previous = typeof from === "string" ? await getPreview(from, API_URL) : undefined;
-  const initial = previous?.ok ? fromInput(previous.data.input) : undefined;
+  const initial = previous?.ok ? fromInput(previous.data.input, catalog.data) : undefined;
   return <Builder catalog={catalog.data} initial={initial} />;
 }

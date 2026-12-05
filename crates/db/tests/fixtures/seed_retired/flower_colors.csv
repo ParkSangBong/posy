@@ -1,0 +1,4 @@
+flower_slug,color_slug,name_ko,name_en,hex,source,needs_review,note
+rose,red,빨강,red,#C8102E,테스트,false,
+rose,light_pink,연핑크,light pink,#F4C2CF,테스트,false,
+tulip,yellow,노랑,yellow,#FFD200,테스트,false,

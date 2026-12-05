@@ -138,7 +138,7 @@ describe("Builder: 꽃 목록", () => {
   test("처음에는 꽃이 없고, 역할마다 더하기 버튼이 있다", () => {
     render(<Builder catalog={catalog} />);
 
-    for (const name of ["+ 주인공 꽃 더하기", "+ 필러 더하기", "+ 잎 더하기"]) {
+    for (const name of ["+ 주인공 꽃 더하기", "+ 필러 더하기", "+ 소재 더하기"]) {
       expect(screen.getByRole("button", { name })).toBeDefined();
     }
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -193,9 +193,9 @@ describe("Builder: 꽃 목록", () => {
     expect(screen.queryByLabelText("장미 빨강 송이 수")).toBeNull();
   });
 
-  test("잎은 줄기로 센다", () => {
+  test("소재는 줄기로 센다", () => {
     render(<Builder catalog={catalog} />);
-    addFlower("+ 잎 더하기", "유칼립투스 세이지 그린 더하기");
+    addFlower("+ 소재 더하기", "유칼립투스 세이지 그린 더하기");
 
     expect(
       screen.getByRole("button", { name: "유칼립투스 세이지 그린 한 줄기 더하기" }),
@@ -262,9 +262,9 @@ describe("Builder: 아래 바와 미리보기 만들기", () => {
     expect(makeButton().hasAttribute("disabled")).toBe(disabled);
   });
 
-  test("잎은 송이 수에 세지 않는다", () => {
+  test("소재는 송이 수에 세지 않는다", () => {
     render(<Builder catalog={catalog} />);
-    fireEvent.click(screen.getByRole("button", { name: "+ 잎 더하기" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ 소재 더하기" }));
     fireEvent.click(screen.getByRole("button", { name: "유칼립투스 세이지 그린 더하기" }));
 
     expect(within(bar()).getByText("0송이")).toBeDefined();

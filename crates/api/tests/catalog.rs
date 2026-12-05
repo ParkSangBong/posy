@@ -12,7 +12,7 @@ async fn seeded(pool: &PgPool) {
 }
 
 #[sqlx::test(migrations = "../db/migrations")]
-async fn loads_every_flower_and_wrapping_in_slug_order(pool: PgPool) {
+async fn loads_flowers_in_slug_order_and_wrappings_in_seed_order(pool: PgPool) {
     seeded(&pool).await;
     let catalog = load_catalog(&pool).await.unwrap();
 
@@ -23,28 +23,31 @@ async fn loads_every_flower_and_wrapping_in_slug_order(pool: PgPool) {
             "calla",
             "carnation",
             "delphinium",
-            "eucalyptus",
-            "eucalyptus_parvifolia",
             "freesia",
             "gerbera",
             "gypsophila",
             "hydrangea",
+            "lagurus",
             "lily",
             "lisianthus",
             "matricaria",
+            "pampas",
             "peony",
             "ranunculus",
             "rose",
-            "ruscus",
             "statice",
             "stock",
             "sunflower",
-            "thlaspi",
             "tulip",
             "waxflower",
         ]
     );
-    assert_eq!(catalog.wrappings, ["kraft", "pink", "white"]);
+    assert_eq!(
+        catalog.wrappings,
+        [
+            "kraft", "white", "pink", "lavender", "sky", "mint", "burgundy", "black"
+        ]
+    );
 }
 
 #[sqlx::test(migrations = "../db/migrations")]
@@ -64,7 +67,7 @@ async fn flower_fields_and_colors_come_from_their_tables(pool: PgPool) {
     );
 
     assert_eq!(find("gypsophila").role, Role::Filler);
-    assert_eq!(find("eucalyptus").role, Role::Greenery);
+    assert_eq!(find("pampas").role, Role::Greenery);
     // 제철이 일부 달뿐인 꽃 (시드: 겨울~봄)
     assert_eq!(find("tulip").available_months, [12, 1, 2, 3, 4]);
 }
@@ -121,4 +124,17 @@ async fn size_ranges_come_from_bouquet_sizes(pool: PgPool) {
 async fn empty_database_gives_an_empty_catalog(pool: PgPool) {
     let catalog = load_catalog(&pool).await.unwrap();
     assert!(catalog.flowers.is_empty() && catalog.wrappings.is_empty() && catalog.sizes.is_empty());
+}
+
+#[sqlx::test(migrations = "../db/migrations")]
+async fn retired_flowers_are_left_out(pool: PgPool) {
+    seeded(&pool).await;
+    sqlx::query("UPDATE flowers SET retired = true WHERE slug = 'tulip'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let catalog = load_catalog(&pool).await.unwrap();
+    assert_eq!(catalog.flowers.len(), 19);
+    assert!(catalog.flowers.iter().all(|f| f.slug != "tulip"));
 }

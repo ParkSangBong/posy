@@ -282,10 +282,10 @@ mod tests {
     #[test]
     fn reads_every_color_of_the_real_seed_with_roles() {
         let specs = load_specs(&db_dir("seed")).unwrap();
-        assert_eq!(specs.len(), 61);
+        assert_eq!(specs.len(), 63);
         let role_of = |flower: &str| specs.iter().find(|s| s.flower_slug == flower).unwrap().role;
         assert_eq!(role_of("gypsophila"), Role::Filler);
-        assert_eq!(role_of("eucalyptus"), Role::Greenery);
+        assert_eq!(role_of("pampas"), Role::Greenery);
         // 안개꽃은 AI가 알아보는 영어 이름으로
         assert_eq!(
             specs

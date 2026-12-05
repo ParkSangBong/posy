@@ -109,11 +109,13 @@ pub async fn load_seed(pool: &PgPool, dir: &Path) -> Result<(), SeedError> {
     // 외래 키 때문에 꽃 → 색 → 꽃말 순서로 넣는다
     for f in &flowers {
         sqlx::query(
-            "INSERT INTO flowers (slug, name_ko, name_en, role, available_months, head_size_mm)
-             VALUES ($1, $2, $3, $4, $5, $6)
+            "INSERT INTO flowers
+               (slug, name_ko, name_en, role, available_months, head_size_mm, retired)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
              ON CONFLICT (slug) DO UPDATE SET
                name_ko = EXCLUDED.name_ko, name_en = EXCLUDED.name_en, role = EXCLUDED.role,
-               available_months = EXCLUDED.available_months, head_size_mm = EXCLUDED.head_size_mm",
+               available_months = EXCLUDED.available_months, head_size_mm = EXCLUDED.head_size_mm,
+               retired = EXCLUDED.retired",
         )
         .bind(&f.slug)
         .bind(&f.name_ko)
@@ -121,6 +123,7 @@ pub async fn load_seed(pool: &PgPool, dir: &Path) -> Result<(), SeedError> {
         .bind(&f.role)
         .bind(&f.available_months)
         .bind(f.head_size_mm)
+        .bind(f.retired)
         // &mut *tx: 트랜잭션 안의 연결을 빌려서 쿼리를 실행한다
         .execute(&mut *tx)
         .await?;
@@ -174,17 +177,21 @@ pub async fn load_seed(pool: &PgPool, dir: &Path) -> Result<(), SeedError> {
         .execute(&mut *tx)
         .await?;
     }
-    for w in &wrappings {
+    // enumerate(): 값과 함께 0부터 세는 번호를 준다. CSV 줄 순서가 곧 보여 줄 순서다
+    for (position, w) in wrappings.iter().enumerate() {
         sqlx::query(
-            "INSERT INTO wrappings (slug, name_ko, name_en, hex)
-             VALUES ($1, $2, $3, $4)
+            "INSERT INTO wrappings (slug, name_ko, name_en, hex, position)
+             VALUES ($1, $2, $3, $4, $5)
              ON CONFLICT (slug) DO UPDATE SET
-               name_ko = EXCLUDED.name_ko, name_en = EXCLUDED.name_en, hex = EXCLUDED.hex",
+               name_ko = EXCLUDED.name_ko, name_en = EXCLUDED.name_en, hex = EXCLUDED.hex,
+               position = EXCLUDED.position",
         )
         .bind(&w.slug)
         .bind(&w.name_ko)
         .bind(&w.name_en)
         .bind(&w.hex)
+        // usize를 DB의 smallint(i16)로. 포장지가 3만 개를 넘을 일은 없다
+        .bind(position as i16)
         .execute(&mut *tx)
         .await?;
     }
@@ -215,6 +222,9 @@ struct FlowerRow {
     #[serde(deserialize_with = "deserialize_months")]
     available_months: Vec<i16>,
     head_size_mm: i16,
+    // #[serde(default)]: CSV에 이 칸이 없으면 오류 대신 기본값(false)으로 채운다
+    #[serde(default)]
+    retired: bool,
 }
 
 #[derive(Deserialize)]

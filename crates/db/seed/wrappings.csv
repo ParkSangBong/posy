@@ -1,4 +1,9 @@
 slug,name_ko,name_en,hex,source,needs_review,note
 kraft,크라프트,brown kraft paper,#C8A27A,일반 상식,true,
-pink,파스텔 핑크,pastel pink paper,#F2C9D2,일반 상식,true,
 white,화이트,white paper,#F7F5F0,일반 상식,true,
+pink,파스텔 핑크,pastel pink paper,#F2C9D2,일반 상식,true,
+lavender,라벤더,lavender paper,#D9CCE8,일반 상식,true,
+sky,스카이 블루,sky blue paper,#CFE3F2,일반 상식,true,
+mint,민트,mint green paper,#CDEBDD,일반 상식,true,
+burgundy,버건디,burgundy paper,#7A2435,일반 상식,true,
+black,블랙,black paper,#2B2B2B,일반 상식,true,

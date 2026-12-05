@@ -23,7 +23,7 @@ async fn flowers_have_names_roles_and_meanings(pool: PgPool) {
     seeded(&pool).await;
     let view = load_catalog_view(&pool).await.unwrap();
 
-    assert_eq!(view.flowers.len(), 22);
+    assert_eq!(view.flowers.len(), 20);
     assert!(view.flowers.windows(2).all(|w| w[0].slug < w[1].slug));
     let rose = view.flowers.iter().find(|f| f.slug == "rose").unwrap();
     assert_eq!(rose.name_ko, "장미");
@@ -37,7 +37,7 @@ async fn flowers_have_names_roles_and_meanings(pool: PgPool) {
             meaning("west", "love, beauty", false)
         ]
     );
-    let roles: Vec<&str> = ["gypsophila", "eucalyptus"]
+    let roles: Vec<&str> = ["gypsophila", "pampas"]
         .iter()
         .map(|slug| {
             view.flowers
@@ -96,6 +96,7 @@ async fn sizes_and_wrappings_use_lowercase_codes(pool: PgPool) {
             stems_hard_max: 15,
         }
     );
+    // 첫 포장지가 빌더의 기본값이다
     assert_eq!(
         view.wrappings[0],
         WrappingView {
@@ -104,7 +105,7 @@ async fn sizes_and_wrappings_use_lowercase_codes(pool: PgPool) {
             hex: "#C8A27A".into(),
         }
     );
-    assert_eq!(view.wrappings.len(), 3);
+    assert_eq!(view.wrappings.len(), 8);
 }
 
 #[sqlx::test(migrations = "../db/migrations")]
@@ -123,4 +124,17 @@ async fn serializes_to_the_json_the_web_reads(pool: PgPool) {
     assert_eq!(hydrangea["meanings"][0]["culture"], "kr");
     assert_eq!(hydrangea["meanings"][0]["caution"], true);
     assert_eq!(json["sizes"][2]["code"], "m");
+}
+
+#[sqlx::test(migrations = "../db/migrations")]
+async fn retired_flowers_are_left_out(pool: PgPool) {
+    seeded(&pool).await;
+    sqlx::query("UPDATE flowers SET retired = true WHERE slug = 'tulip'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let catalog = load_catalog_view(&pool).await.unwrap();
+    assert_eq!(catalog.flowers.len(), 19);
+    assert!(catalog.flowers.iter().all(|f| f.slug != "tulip"));
 }
