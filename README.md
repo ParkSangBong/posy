@@ -4,7 +4,7 @@
 
 **써 보기: [posy.quitelog.com](https://posy.quitelog.com)** (휴대폰에서 보기 좋게 만들었어요)
 
-> Phase 8(배포)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 몇 분, 한동안 아무도 안 썼다면 15분쯤 걸리고, 데스크톱이 꺼져 있으면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
+> Phase 9(새 작업 바로 알아채기)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 1~2분 걸리고, 데스크톱이 꺼져 있거나 게임 중이면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md), 새 작업 알림은 [ADR-0008](docs/adr/0008-instant-wake-pubsub.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
 
 ## 어떤 서비스인가요?
 
@@ -46,12 +46,14 @@ flowchart LR
   api --> render[crates/render<br/>장면 → 밑그림 PNG]
   api --> db[(PostgreSQL<br/>결과·작업 대기열)]
   worker[crates/worker<br/>개인 데스크톱] -->|작업 가져가기·결과 올리기| api
+  api -->|새 작업 신호| pubsub[(Pub/Sub)]
+  worker -->|쉬는 동안 신호 기다리기| pubsub
   worker --> comfy[ComfyUI<br/>Qwen-Image-Edit]
   api -->|밑그림 → 사진| web
 ```
 
 - 백엔드가 **장면 데이터**(꽃별 위치·회전·크기·레이어 순서·포장지)를 계산하고, 꽃 재료 이미지를 장면대로 붙여 **밑그림**을 바로 만들어요.
-- 개인 데스크톱의 **AI 워커**가 밑그림을 실제 사진처럼 바꿔요(한 장에 약 1분, 차례를 기다리는 시간은 따로). 꽃 종류·색·송이 수는 유지하고, 배치는 더 자연스럽게 다듬을 수 있어요.
+- 개인 데스크톱의 **AI 워커**가 밑그림을 실제 사진처럼 바꿔요(한 장에 약 1분). 새 작업은 Pub/Sub 신호로 몇 초 안에 알아채요. 꽃 종류·색·송이 수는 유지하고, 배치는 더 자연스럽게 다듬을 수 있어요.
 - 같은 입력과 같은 seed면 밑그림은 항상 같아요. AI 결과는 한 번 만들면 저장해서 다시 써요.
 - 이렇게 정한 이유는 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md)에 있어요. Phase 4 마지막 시험에서 밑그림 24장 중 23장을 AI가 꽃 종류·색·송이 수 그대로 사진화했어요.
 
@@ -68,6 +70,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | `GET /api/previews/{id}` | 웹(공유 링크) | 입력, seed, 사진화 상태(queued·running·done·failed) |
 | `GET /api/previews/{id}/guide.png`, `photo` | 웹 | 밑그림(PNG), 사진(끝났을 때, JPEG 또는 PNG) |
 | `POST /api/worker/jobs/claim`, `{id}/complete`, `{id}/fail` | 데스크톱 워커 | 작업 가져가기, 사진 올리기, 실패 알리기 (`Authorization: Bearer` 토큰) |
+| `POST /api/worker/pubsub-token` | 데스크톱 워커 | 새 작업 신호를 받을 Pub/Sub 구독 토큰(1시간)을 대신 받아 주기. DB를 건드리지 않아요 |
 
 ## 로드맵
 
@@ -82,7 +85,8 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 7 | 웹: 선택 화면, 미리보기, 저장·공유 ✅ |
 | 7+ | 초록 소재 개선: 잎을 작게 꽃 가까이, 가벼운 잎 2종 추가 ✅ ([devlog](docs/devlog/greenery.md)) |
 | 8 | 배포·운영: Vercel + Cloud Run(서울) + Neon, 비용 안전장치, 데스크톱 워커, 솔직한 대기 안내 ✅ ([ADR-0007](docs/adr/0007-deployment.md)) |
-| 다음 | [backlog](docs/backlog.md): 새 작업 바로 알아채기, 내 꽃다발 목록, 대기 화면 다시 설계, 꽃 재료 자연스럽게, 가격 범위 |
+| 9 | 새 작업 바로 알아채기: Pub/Sub 신호로 쉬던 워커가 몇 초 안에 시작 ✅ ([ADR-0008](docs/adr/0008-instant-wake-pubsub.md)) |
+| 다음 | [backlog](docs/backlog.md): 내 꽃다발 목록, 대기 화면 다시 설계, 꽃 재료 자연스럽게, 가격 범위 |
 
 ## 기술 스택
 
@@ -93,7 +97,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 웹 | Next.js (App Router), TypeScript, Tailwind CSS |
 | AI 사진화 | Qwen-Image-Edit-2511, ComfyUI (개인 데스크톱 GPU) |
 | 테스트 | cargo test, Vitest, Testing Library |
-| 배포 | Vercel(웹), Google Cloud Run 서울(API, Docker), Neon(PostgreSQL), GitHub Actions(배포·매일 확인) |
+| 배포 | Vercel(웹), Google Cloud Run 서울(API, Docker), Neon(PostgreSQL), Pub/Sub(새 작업 신호), GitHub Actions(배포·매일 확인) |
 | 도구 | Cargo workspace, pnpm workspace, just, GitHub Actions |
 
 기술을 고른 이유는 [docs/adr](docs/adr)에 기록해요.
@@ -166,8 +170,8 @@ crates/db             마이그레이션, 시드 CSV와 적재 (seed/에서 꽃 
 crates/comfy          ComfyUI HTTP 클라이언트 (재료 생성과 AI 워커가 함께 쓴다)
 crates/assets         꽃 재료 일괄 생성 도구 (프롬프트, 배경 제거, 색 검사, 목록 파일)
 crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성, 포장지·리본)
-crates/api            Axum API 서버: 카탈로그, 미리보기, 사진화 작업 대기열과 워커 API
-crates/worker         AI 워커: 작업을 가져와 데스크톱 ComfyUI(Qwen)로 사진화하고 결과를 올린다
+crates/api            Axum API 서버: 카탈로그, 미리보기, 사진화 작업 대기열과 워커 API, 새 작업 신호 발행
+crates/worker         AI 워커: 신호를 기다리다 작업을 가져와 데스크톱 ComfyUI(Qwen)로 사진화하고 결과를 올린다
 assets/               꽃 재료 목록(manifest.json)과 재료 PNG(flowers/, 배포 이미지에 들어간다)
 apps/web              Next.js 웹 앱: 꽃다발 만들기(/), 결과·공유 화면(/p/{id}). API 타입은 src/api/types(ts-rs 생성)
 docs/adr              기술 결정 기록 (ADR)
