@@ -8,6 +8,7 @@ use tokio::sync::watch;
 use crate::api::ApiClient;
 use crate::gpu::{MIN_FREE_MIB, can_work};
 use crate::process::{Outcome, PhotoOptions, process_job};
+use crate::pubsub::Signal;
 
 #[derive(Debug, Clone)]
 pub struct LoopOptions {
@@ -18,6 +19,12 @@ pub struct LoopOptions {
     /// ComfyUI나 API에 닿지 않을 때 쉬는 시간
     pub retry: Duration,
     pub photo: PhotoOptions,
+    /// 새 작업 신호를 받을 Pub/Sub 주소
+    pub pubsub_url: String,
+    /// 신호를 기다릴 때 pull 사이 최소 간격
+    pub signal_gap: Duration,
+    /// Pub/Sub 토큰(1시간짜리)을 이보다 오래 쓰지 않는다
+    pub token_max_age: Duration,
 }
 
 impl Default for LoopOptions {
@@ -28,6 +35,9 @@ impl Default for LoopOptions {
             max_idle: Duration::from_secs(15 * 60),
             retry: Duration::from_secs(30),
             photo: PhotoOptions::default(),
+            pubsub_url: "https://pubsub.googleapis.com".into(),
+            signal_gap: Duration::from_secs(1),
+            token_max_age: Duration::from_secs(50 * 60),
         }
     }
 }
@@ -131,6 +141,12 @@ pub async fn run(
     mut stop: watch::Receiver<bool>,
 ) {
     let mut idle = IdleBackoff::new(options.idle, options.max_idle);
+    let mut signal = Signal::new(
+        api.clone(),
+        options.pubsub_url.clone(),
+        options.signal_gap,
+        options.token_max_age,
+    );
     while !*stop.borrow() {
         // cfg!(windows): Windows용으로 빌드했으면 true. 데스크톱 worker.exe는 GPU 옆에서 돌고,
         // 맥 워커는 SSH 터널로 돌아 nvidia-smi가 없으므로 Windows에서만 확인한다
@@ -166,9 +182,23 @@ pub async fn run(
             }
         };
         // select!: 먼저 끝나는 쪽을 따른다. 쉬는 중에 멈추라는 신호가 오면 바로 빠져나간다
-        tokio::select! {
-            _ = tokio::time::sleep(wait) => {}
-            _ = stop.changed() => {}
+        if tick == Tick::Idle {
+            // 할 일이 없으면 쉬는 동안 새 작업 신호를 기다린다. 신호가 오면 바로 다시 묻는다
+            tokio::select! {
+                signalled = signal.wait(wait) => {
+                    if signalled {
+                        tracing::info!("새 작업 신호를 받았다");
+                        // 새 작업이 생겼으니 이어서 요청이 올 수 있다. 짧은 간격부터 다시
+                        idle.reset();
+                    }
+                }
+                _ = stop.changed() => {}
+            }
+        } else {
+            tokio::select! {
+                _ = tokio::time::sleep(wait) => {}
+                _ = stop.changed() => {}
+            }
         }
     }
     tracing::info!("워커를 멈춘다");
@@ -192,11 +222,18 @@ mod tests {
                 poll: Duration::from_millis(5),
                 timeout: Duration::from_secs(5),
             },
+            // 닿지 않는 주소. 가짜 API에 토큰 경로가 없으면(404) 신호 없이 쉰다
+            pubsub_url: "http://127.0.0.1:9".into(),
+            signal_gap: Duration::from_millis(20),
+            token_max_age: Duration::from_secs(50 * 60),
         }
     }
 
     // claim이 `claim`으로 답하는 가짜 API (밑그림·결과 올리기도 받는다)
-    async fn fake_api(claim: ResponseTemplate, expected_claims: u64) -> MockServer {
+    async fn fake_api(
+        claim: ResponseTemplate,
+        expected_claims: impl Into<wiremock::Times>,
+    ) -> MockServer {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/api/worker/jobs/claim"))
@@ -466,5 +503,50 @@ mod tests {
         )
         .await;
         assert_eq!(tick, Tick::Processed(Outcome::Done { photo_seed: 7 }));
+    }
+
+    #[tokio::test]
+    async fn an_idle_worker_claims_right_away_when_signalled() {
+        // 할 일은 늘 없다(204). 신호가 없으면 10초 쉬는 동안 claim은 1번뿐이다
+        let api = fake_api(ResponseTemplate::new(204), 2..).await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/pubsub-token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "access_token": "sub-tok",
+                "subscription": "projects/p/subscriptions/posy-worker"
+            })))
+            .mount(&api)
+            .await;
+        // 가짜 Pub/Sub: 묻기만 하면 신호가 있다
+        Mock::given(method("POST"))
+            .and(path_regex(":pull$"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({ "receivedMessages": [
+                { "ackId": "a", "message": { "attributes": { "kind": "new_job" } } }
+            ] })),
+            )
+            .mount(&api)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex(":acknowledge$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+            .mount(&api)
+            .await;
+        let options = LoopOptions {
+            pubsub_url: api.uri(),
+            ..fast()
+        };
+        let (send, stop) = watch::channel(false);
+        let api_client = ApiClient::new(api.uri(), "t");
+        let comfy_client = comfy_up().await;
+        let comfy_client = comfy::Client::new(comfy_client.uri());
+
+        let running = run(&api_client, &comfy_client, &options, stop);
+        let stopper = async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            send.send(true).unwrap();
+        };
+        tokio::join!(running, stopper);
+        // fake_api의 claim mock은 expect(2..): 서버가 사라질 때 2번 이상 불렸는지 확인한다
     }
 }

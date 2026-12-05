@@ -7,5 +7,6 @@ pub mod job;
 pub mod jpeg;
 pub mod process;
 pub mod prompt;
+pub mod pubsub;
 pub mod run;
 pub mod workflow;
