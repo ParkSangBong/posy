@@ -21,7 +21,7 @@ use ts_rs::TS;
 use crate::catalog::CatalogView;
 use crate::error::ApiError;
 use crate::preview::create_preview;
-use crate::wake::Waker;
+use crate::wake::{SubscriberTokens, Waker};
 use crate::worker::{photo_type, worker_router};
 
 /// 모든 요청이 함께 쓰는 상태. 서버가 켜질 때 한 번 만든다.
@@ -41,6 +41,8 @@ pub struct AppState {
     pub worker_token: Option<Arc<str>>,
     /// 새 사진화 작업을 Pub/Sub으로 워커에게 알린다. 없으면(로컬 개발) 알리지 않고, 워커는 묻는 간격대로 찾아간다
     pub waker: Option<Arc<Waker>>,
+    /// 워커에게 Pub/Sub 구독 토큰을 대신 받아 준다. 없으면 `/api/worker/pubsub-token`이 404
+    pub subscriber: Option<Arc<SubscriberTokens>>,
 }
 
 /// API 경로 전체

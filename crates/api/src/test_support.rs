@@ -24,6 +24,7 @@ pub async fn test_state(pool: PgPool) -> AppState {
         library: Arc::new(library),
         worker_token: Some(WORKER_TOKEN.into()),
         waker: None,
+        subscriber: None,
     }
 }
 

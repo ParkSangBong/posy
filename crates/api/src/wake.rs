@@ -62,25 +62,12 @@ impl Waker {
     }
 
     async fn token_then_publish(&self) -> Result<(), WakeError> {
-        let token: AccessToken = check(
-            "메타데이터 서버",
-            self.http
-                .get(format!(
-                    "{}/computeMetadata/v1/instance/service-accounts/default/token",
-                    self.metadata_url
-                ))
-                // 이 헤더가 없으면 메타데이터 서버가 거절한다(다른 곳으로 가는 요청이 토큰을 빼 가지 못하게)
-                .header("Metadata-Flavor", "Google")
-                .send()
-                .await?,
-        )?
-        .json()
-        .await?;
+        let token = metadata_token(&self.http, &self.metadata_url).await?;
         check(
             "Pub/Sub",
             self.http
                 .post(format!("{}/v1/{}:publish", self.pubsub_url, self.topic))
-                .bearer_auth(token.access_token)
+                .bearer_auth(token)
                 // 내용 없는 신호. Pub/Sub은 data나 attributes 중 하나는 있어야 받는다
                 .json(&serde_json::json!({ "messages": [{ "attributes": { "kind": "new_job" } }] }))
                 .send()
@@ -88,6 +75,108 @@ impl Waker {
         )?;
         Ok(())
     }
+}
+
+/// 데스크톱 워커가 Pub/Sub 구독에서 신호를 받을 수 있게, 구독 전용 서비스 계정의 짧은 토큰을 대신 받는다.
+/// 데스크톱에 키 파일을 두지 않으려는 것이다. 배포에서만 만든다(WORKER_SUBSCRIPTION, WORKER_PUBSUB_SA가 있을 때)
+#[derive(Debug)]
+pub struct SubscriberTokens {
+    http: reqwest::Client,
+    metadata_url: String,
+    /// IAM Credentials API 주소
+    iam_url: String,
+    /// 구독 전용 서비스 계정 이메일. posy-api가 이 계정의 토큰을 만들 권한(Token Creator)을 가진다
+    service_account: String,
+    /// 예: projects/posy-prod-516520/subscriptions/posy-worker
+    subscription: String,
+}
+
+/// 워커에게 주는 토큰과 구독 이름
+#[derive(Debug, serde::Serialize)]
+pub struct IssuedToken {
+    pub access_token: String,
+    pub subscription: String,
+}
+
+impl SubscriberTokens {
+    pub fn new(
+        metadata_url: impl Into<String>,
+        iam_url: impl Into<String>,
+        service_account: impl Into<String>,
+        subscription: impl Into<String>,
+    ) -> Self {
+        Self {
+            http: reqwest::Client::new(),
+            metadata_url: metadata_url.into(),
+            iam_url: iam_url.into(),
+            service_account: service_account.into(),
+            subscription: subscription.into(),
+        }
+    }
+
+    /// 배포 환경의 기본 주소로 만든다
+    pub fn on_cloud_run(
+        service_account: impl Into<String>,
+        subscription: impl Into<String>,
+    ) -> Self {
+        Self::new(
+            "http://metadata.google.internal",
+            "https://iamcredentials.googleapis.com",
+            service_account,
+            subscription,
+        )
+    }
+
+    /// Pub/Sub만 쓸 수 있는 1시간짜리 토큰을 받는다
+    pub async fn issue(&self) -> Result<IssuedToken, WakeError> {
+        let token = metadata_token(&self.http, &self.metadata_url).await?;
+        let issued: GeneratedToken = check(
+            "IAM",
+            self.http
+                .post(format!(
+                    "{}/v1/projects/-/serviceAccounts/{}:generateAccessToken",
+                    self.iam_url, self.service_account
+                ))
+                .bearer_auth(token)
+                // scope: 이 토큰으로 할 수 있는 일을 Pub/Sub으로 좁힌다. 계정 권한(구독 하나)과 겹치는 만큼만 된다
+                .json(&serde_json::json!({
+                    "scope": ["https://www.googleapis.com/auth/pubsub"],
+                    "lifetime": "3600s"
+                }))
+                .send()
+                .await?,
+        )?
+        .json()
+        .await?;
+        Ok(IssuedToken {
+            access_token: issued.access_token,
+            subscription: self.subscription.clone(),
+        })
+    }
+}
+
+/// 이 서비스 계정(posy-api)의 토큰을 Cloud Run 메타데이터 서버에서 받는다
+async fn metadata_token(http: &reqwest::Client, metadata_url: &str) -> Result<String, WakeError> {
+    let token: AccessToken = check(
+        "메타데이터 서버",
+        http.get(format!(
+            "{metadata_url}/computeMetadata/v1/instance/service-accounts/default/token"
+        ))
+        // 이 헤더가 없으면 메타데이터 서버가 거절한다(다른 곳으로 가는 요청이 토큰을 빼 가지 못하게)
+        .header("Metadata-Flavor", "Google")
+        .send()
+        .await?,
+    )?
+    .json()
+    .await?;
+    Ok(token.access_token)
+}
+
+/// IAM generateAccessToken 응답 (expireTime은 쓰지 않는다. 워커가 50분마다 새로 받는다)
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GeneratedToken {
+    access_token: String,
 }
 
 /// 메타데이터 서버의 토큰 응답 (expires_in 등 나머지 필드는 쓰지 않는다)
@@ -190,5 +279,53 @@ mod tests {
                 .is_err()
         );
         assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    const SA: &str = "posy-worker@p.iam.gserviceaccount.com";
+
+    fn subscriber(server: &MockServer) -> SubscriberTokens {
+        SubscriberTokens::new(
+            server.uri(),
+            server.uri(),
+            SA,
+            "projects/p/subscriptions/posy-worker",
+        )
+    }
+
+    #[tokio::test]
+    async fn issue_asks_iam_for_a_one_hour_pubsub_token_of_the_subscriber_account() {
+        let server = MockServer::start().await;
+        token_ok(&server).await;
+        Mock::given(method("POST"))
+            .and(path(format!(
+                "/v1/projects/-/serviceAccounts/{SA}:generateAccessToken"
+            )))
+            .and(header("Authorization", "Bearer tok"))
+            .and(body_json(json!({
+                "scope": ["https://www.googleapis.com/auth/pubsub"],
+                "lifetime": "3600s"
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                json!({ "accessToken": "sub-tok", "expireTime": "2026-12-05T13:00:00Z" }),
+            ))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let issued = subscriber(&server).issue().await.unwrap();
+        assert_eq!(issued.access_token, "sub-tok");
+        assert_eq!(issued.subscription, "projects/p/subscriptions/posy-worker");
+    }
+
+    #[tokio::test]
+    async fn issue_fails_when_iam_refuses() {
+        let server = MockServer::start().await;
+        token_ok(&server).await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(403))
+            .mount(&server)
+            .await;
+
+        assert!(subscriber(&server).issue().await.is_err());
     }
 }

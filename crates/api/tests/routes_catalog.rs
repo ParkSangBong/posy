@@ -22,6 +22,7 @@ async fn app(pool: &PgPool) -> axum::Router {
         library: Arc::new(render::assets::AssetLibrary::default()),
         worker_token: None,
         waker: None,
+        subscriber: None,
     })
 }
 

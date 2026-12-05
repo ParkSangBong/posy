@@ -47,6 +47,7 @@ pub fn worker_router(state: AppState) -> Router<AppState> {
             post(complete).layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES)),
         )
         .route("/api/worker/jobs/{id}/fail", post(fail))
+        .route("/api/worker/pubsub-token", post(pubsub_token))
         // route_layer: 위 경로에 맞는 요청에만 미들웨어를 건다(모르는 경로는 401이 아니라 404)
         .route_layer(middleware::from_fn_with_state(state, require_token))
 }
@@ -74,6 +75,16 @@ async fn require_token(
     } else {
         Err(ApiError::Unauthorized)
     }
+}
+
+// 워커가 Pub/Sub에서 신호를 기다릴 수 있게 구독 토큰을 준다. DB를 건드리지 않는다(Neon을 깨우지 않게)
+async fn pubsub_token(State(state): State<AppState>) -> Result<Response, ApiError> {
+    let subscriber = state.subscriber.as_deref().ok_or(ApiError::NotFound)?;
+    let issued = subscriber
+        .issue()
+        .await
+        .map_err(|e| ApiError::Internal(format!("Pub/Sub 구독 토큰을 받지 못했다: {e}")))?;
+    Ok(Json(issued).into_response())
 }
 
 // 작업이 있으면 200 + 작업, 없으면 204(본문 없음). 워커는 204면 잠시 쉬었다 다시 묻는다
@@ -141,11 +152,15 @@ mod tests {
     use super::photo_type;
     use crate::routes::{AppState, router};
     use crate::test_support::{WORKER_TOKEN, test_state};
+    use crate::wake::SubscriberTokens;
     use axum::body::{Body, to_bytes};
     use axum::http::{Request, StatusCode};
     use serde_json::{Value, json};
     use sqlx::PgPool;
+    use std::sync::Arc;
     use tower::ServiceExt;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
 
     const PNG: &[u8] = &[0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', 1, 2, 3];
     const JPEG: &[u8] = &[0xff, 0xd8, 0xff, 0xe0, 1, 2, 3];
@@ -238,6 +253,7 @@ mod tests {
             "/api/worker/jobs/claim",
             "/api/worker/jobs/Ab3dE6gH9k/complete",
             "/api/worker/jobs/Ab3dE6gH9k/fail",
+            "/api/worker/pubsub-token",
         ];
         for uri in routes {
             for token in [None, Some("wrong-token"), Some("test-worker-toke")] {
@@ -435,5 +451,71 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn without_subscriber_config_the_pubsub_token_route_is_404(pool: PgPool) {
+        let state = test_state(pool).await;
+        let (status, _) = worker_post(
+            &state,
+            "/api/worker/pubsub-token",
+            Some(WORKER_TOKEN),
+            &[],
+            vec![],
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn the_pubsub_token_route_gives_the_token_without_touching_the_db(pool: PgPool) {
+        // 가짜 메타데이터 서버와 가짜 IAM
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(
+                "/computeMetadata/v1/instance/service-accounts/default/token",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                json!({ "access_token": "tok", "expires_in": 3599, "token_type": "Bearer" }),
+            ))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(
+                "/v1/projects/-/serviceAccounts/posy-worker@p.iam.gserviceaccount.com:generateAccessToken",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                json!({ "accessToken": "sub-tok", "expireTime": "2026-12-05T13:00:00Z" }),
+            ))
+            .mount(&server)
+            .await;
+        let state = AppState {
+            subscriber: Some(Arc::new(SubscriberTokens::new(
+                server.uri(),
+                server.uri(),
+                "posy-worker@p.iam.gserviceaccount.com",
+                "projects/p/subscriptions/posy-worker",
+            ))),
+            ..test_state(pool).await
+        };
+        // DB 연결을 닫아 둔다. 그래도 200이면 이 경로가 DB를 건드리지 않는다(Neon을 깨우지 않는다)
+        state.pool.close().await;
+
+        let (status, body) = worker_post(
+            &state,
+            "/api/worker/pubsub-token",
+            Some(WORKER_TOKEN),
+            &[],
+            vec![],
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            json!({
+                "access_token": "sub-tok",
+                "subscription": "projects/p/subscriptions/posy-worker"
+            })
+        );
     }
 }
