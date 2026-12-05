@@ -70,7 +70,7 @@ pub struct WrappingView {
     pub hex: String,
 }
 
-/// DB에서 화면용 카탈로그를 읽는다. 순서는 `load_catalog`와 같다(slug 순, 크기는 작은 것부터, KR·WEST 순)
+/// DB에서 화면용 카탈로그를 읽는다. 순서는 `load_catalog`와 같다(꽃·색은 slug 순, 포장지는 CSV 순, 크기는 작은 것부터, KR·WEST 순)
 pub async fn load_catalog_view(pool: &PgPool) -> Result<CatalogView, sqlx::Error> {
     let flower_rows: Vec<(String, String, String, Vec<i16>)> = sqlx::query_as(
         "SELECT slug, name_ko, role, available_months FROM flowers
@@ -179,7 +179,7 @@ fn find_mut<T>(items: &mut [T], matches: impl Fn(&T) -> bool) -> &mut T {
         .expect("색·꽃말이 가리키는 꽃·색은 있다 (외래 키)")
 }
 
-/// DB에서 카탈로그를 읽는다. 꽃·색·포장지는 slug 순서라 같은 DB면 항상 같은 순서다
+/// DB에서 카탈로그를 읽는다. 꽃·색은 slug 순서, 포장지는 CSV에 적은 순서(position)라 같은 DB면 항상 같은 순서다
 pub async fn load_catalog(pool: &PgPool) -> Result<Catalog, sqlx::Error> {
     // query_as + 튜플: SELECT한 열 순서대로 튜플 칸에 담는다(구조체를 따로 만들지 않아도 된다).
     // 타입이 DB 열과 맞지 않으면 실행할 때 에러가 난다
