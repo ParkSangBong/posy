@@ -2,6 +2,7 @@
 //! - seed_ok: 정상 시드 (꽃 2, 색 3, 꽃말 4, 크기 2, 포장지 2)
 //! - seed_unknown_color: 꽃말 하나가 장미에 없는 색(blue)을 가리킨다
 //! - seed_bad_months: 3번째 줄 튤립의 달에 3월이 두 번 있다
+//! - seed_retired: seed_ok에 retired 칸을 더하고 튤립만 숨겼다
 
 use std::path::PathBuf;
 
@@ -144,4 +145,32 @@ async fn reports_missing_file_by_name(pool: PgPool) {
         Err(SeedError::Io { file, .. }) => assert_eq!(file, "flowers.csv"),
         other => panic!("Io 에러여야 한다: {other:?}"),
     }
+}
+
+// 시드에서 숨긴 꽃 slug 목록
+async fn retired(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar("SELECT slug FROM flowers WHERE retired ORDER BY slug")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test]
+async fn flowers_without_a_retired_column_stay_visible(pool: PgPool) {
+    load_seed(&pool, &fixture("seed_ok")).await.unwrap();
+    assert!(retired(&pool).await.is_empty());
+}
+
+#[sqlx::test]
+async fn reads_the_retired_column(pool: PgPool) {
+    load_seed(&pool, &fixture("seed_retired")).await.unwrap();
+    assert_eq!(retired(&pool).await, ["tulip"]);
+}
+
+#[sqlx::test]
+async fn reloading_without_the_flag_brings_a_flower_back(pool: PgPool) {
+    // upsert가 retired도 CSV 값으로 되돌린다
+    load_seed(&pool, &fixture("seed_retired")).await.unwrap();
+    load_seed(&pool, &fixture("seed_ok")).await.unwrap();
+    assert!(retired(&pool).await.is_empty());
 }

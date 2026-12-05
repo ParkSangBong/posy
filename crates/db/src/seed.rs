@@ -109,11 +109,13 @@ pub async fn load_seed(pool: &PgPool, dir: &Path) -> Result<(), SeedError> {
     // 외래 키 때문에 꽃 → 색 → 꽃말 순서로 넣는다
     for f in &flowers {
         sqlx::query(
-            "INSERT INTO flowers (slug, name_ko, name_en, role, available_months, head_size_mm)
-             VALUES ($1, $2, $3, $4, $5, $6)
+            "INSERT INTO flowers
+               (slug, name_ko, name_en, role, available_months, head_size_mm, retired)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
              ON CONFLICT (slug) DO UPDATE SET
                name_ko = EXCLUDED.name_ko, name_en = EXCLUDED.name_en, role = EXCLUDED.role,
-               available_months = EXCLUDED.available_months, head_size_mm = EXCLUDED.head_size_mm",
+               available_months = EXCLUDED.available_months, head_size_mm = EXCLUDED.head_size_mm,
+               retired = EXCLUDED.retired",
         )
         .bind(&f.slug)
         .bind(&f.name_ko)
@@ -121,6 +123,7 @@ pub async fn load_seed(pool: &PgPool, dir: &Path) -> Result<(), SeedError> {
         .bind(&f.role)
         .bind(&f.available_months)
         .bind(f.head_size_mm)
+        .bind(f.retired)
         // &mut *tx: 트랜잭션 안의 연결을 빌려서 쿼리를 실행한다
         .execute(&mut *tx)
         .await?;
@@ -215,6 +218,9 @@ struct FlowerRow {
     #[serde(deserialize_with = "deserialize_months")]
     available_months: Vec<i16>,
     head_size_mm: i16,
+    // #[serde(default)]: CSV에 이 칸이 없으면 오류 대신 기본값(false)으로 채운다
+    #[serde(default)]
+    retired: bool,
 }
 
 #[derive(Deserialize)]

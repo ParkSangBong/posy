@@ -72,12 +72,15 @@ pub struct WrappingView {
 
 /// DB에서 화면용 카탈로그를 읽는다. 순서는 `load_catalog`와 같다(slug 순, 크기는 작은 것부터, KR·WEST 순)
 pub async fn load_catalog_view(pool: &PgPool) -> Result<CatalogView, sqlx::Error> {
-    let flower_rows: Vec<(String, String, String, Vec<i16>)> =
-        sqlx::query_as("SELECT slug, name_ko, role, available_months FROM flowers ORDER BY slug")
-            .fetch_all(pool)
-            .await?;
+    let flower_rows: Vec<(String, String, String, Vec<i16>)> = sqlx::query_as(
+        "SELECT slug, name_ko, role, available_months FROM flowers
+             WHERE NOT retired ORDER BY slug",
+    )
+    .fetch_all(pool)
+    .await?;
     let color_rows: Vec<(String, String, String, String)> = sqlx::query_as(
         "SELECT flower_slug, color_slug, name_ko, hex FROM flower_colors
+         WHERE flower_slug IN (SELECT slug FROM flowers WHERE NOT retired)
          ORDER BY flower_slug, color_slug",
     )
     .fetch_all(pool)
@@ -85,6 +88,7 @@ pub async fn load_catalog_view(pool: &PgPool) -> Result<CatalogView, sqlx::Error
     // 문화권은 DB에 대문자(KR, WEST)라 lower()로 소문자로 바꿔 읽는다
     let meaning_rows: Vec<(String, Option<String>, String, String, bool)> = sqlx::query_as(
         "SELECT flower_slug, color_slug, lower(culture), meaning, is_caution FROM flower_meanings
+         WHERE flower_slug IN (SELECT slug FROM flowers WHERE NOT retired)
          ORDER BY flower_slug, color_slug, culture",
     )
     .fetch_all(pool)
@@ -180,19 +184,23 @@ pub async fn load_catalog(pool: &PgPool) -> Result<Catalog, sqlx::Error> {
     // query_as + 튜플: SELECT한 열 순서대로 튜플 칸에 담는다(구조체를 따로 만들지 않아도 된다).
     // 타입이 DB 열과 맞지 않으면 실행할 때 에러가 난다
     let flower_rows: Vec<(String, String, i16, Vec<i16>)> = sqlx::query_as(
-        "SELECT slug, role, head_size_mm, available_months FROM flowers ORDER BY slug",
+        "SELECT slug, role, head_size_mm, available_months FROM flowers
+         WHERE NOT retired ORDER BY slug",
     )
     .fetch_all(pool)
     .await?;
     let color_rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT flower_slug, color_slug FROM flower_colors ORDER BY flower_slug, color_slug",
+        "SELECT flower_slug, color_slug FROM flower_colors
+         WHERE flower_slug IN (SELECT slug FROM flowers WHERE NOT retired)
+         ORDER BY flower_slug, color_slug",
     )
     .fetch_all(pool)
     .await?;
     // 조심할 꽃말만. color_slug가 NULL이면 꽃 전체의 꽃말 → Option<String>. 문화권은 KR, WEST 순
     let caution_rows: Vec<(String, Option<String>, String)> = sqlx::query_as(
         "SELECT flower_slug, color_slug, culture FROM flower_meanings
-         WHERE is_caution ORDER BY flower_slug, color_slug, culture",
+         WHERE is_caution AND flower_slug IN (SELECT slug FROM flowers WHERE NOT retired)
+         ORDER BY flower_slug, color_slug, culture",
     )
     .fetch_all(pool)
     .await?;

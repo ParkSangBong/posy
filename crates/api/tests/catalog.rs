@@ -122,3 +122,16 @@ async fn empty_database_gives_an_empty_catalog(pool: PgPool) {
     let catalog = load_catalog(&pool).await.unwrap();
     assert!(catalog.flowers.is_empty() && catalog.wrappings.is_empty() && catalog.sizes.is_empty());
 }
+
+#[sqlx::test(migrations = "../db/migrations")]
+async fn retired_flowers_are_left_out(pool: PgPool) {
+    seeded(&pool).await;
+    sqlx::query("UPDATE flowers SET retired = true WHERE slug = 'eucalyptus'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let catalog = load_catalog(&pool).await.unwrap();
+    assert_eq!(catalog.flowers.len(), 21);
+    assert!(catalog.flowers.iter().all(|f| f.slug != "eucalyptus"));
+}

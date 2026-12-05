@@ -65,6 +65,16 @@ async fn accepts_valid_flower(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_new_flower_is_not_retired(pool: PgPool) {
+    insert(&pool, &rose()).await.unwrap();
+    let retired: bool = sqlx::query_scalar("SELECT retired FROM flowers WHERE slug = 'rose'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!retired);
+}
+
+#[sqlx::test]
 async fn rejects_invalid_slug(pool: PgPool) {
     // slug는 URL과 공유 입력 JSON에 들어가므로 영어 소문자·숫자·밑줄만 허용한다
     for slug in ["", "Rose", "baby breath", "1rose", "장미"] {

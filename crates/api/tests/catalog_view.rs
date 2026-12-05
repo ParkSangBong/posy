@@ -124,3 +124,16 @@ async fn serializes_to_the_json_the_web_reads(pool: PgPool) {
     assert_eq!(hydrangea["meanings"][0]["caution"], true);
     assert_eq!(json["sizes"][2]["code"], "m");
 }
+
+#[sqlx::test(migrations = "../db/migrations")]
+async fn retired_flowers_are_left_out(pool: PgPool) {
+    seeded(&pool).await;
+    sqlx::query("UPDATE flowers SET retired = true WHERE slug = 'eucalyptus'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let catalog = load_catalog_view(&pool).await.unwrap();
+    assert_eq!(catalog.flowers.len(), 21);
+    assert!(catalog.flowers.iter().all(|f| f.slug != "eucalyptus"));
+}
