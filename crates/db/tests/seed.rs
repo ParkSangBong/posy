@@ -3,6 +3,7 @@
 //! - seed_unknown_color: 꽃말 하나가 장미에 없는 색(blue)을 가리킨다
 //! - seed_bad_months: 3번째 줄 튤립의 달에 3월이 두 번 있다
 //! - seed_retired: seed_ok에 retired 칸을 더하고 튤립만 숨겼다
+//! - seed_wrapping_order: seed_ok에서 포장지 순서만 화이트, 크라프트로 뒤집었다
 
 use std::path::PathBuf;
 
@@ -173,4 +174,16 @@ async fn reloading_without_the_flag_brings_a_flower_back(pool: PgPool) {
     load_seed(&pool, &fixture("seed_retired")).await.unwrap();
     load_seed(&pool, &fixture("seed_ok")).await.unwrap();
     assert!(retired(&pool).await.is_empty());
+}
+
+#[sqlx::test]
+async fn keeps_wrappings_in_csv_order(pool: PgPool) {
+    load_seed(&pool, &fixture("seed_wrapping_order"))
+        .await
+        .unwrap();
+    let slugs: Vec<String> = sqlx::query_scalar("SELECT slug FROM wrappings ORDER BY position")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(slugs, ["white", "kraft"]);
 }

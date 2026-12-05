@@ -96,6 +96,7 @@ async fn sizes_and_wrappings_use_lowercase_codes(pool: PgPool) {
             stems_hard_max: 15,
         }
     );
+    // 첫 포장지가 빌더의 기본값이다
     assert_eq!(
         view.wrappings[0],
         WrappingView {
@@ -104,7 +105,7 @@ async fn sizes_and_wrappings_use_lowercase_codes(pool: PgPool) {
             hex: "#C8A27A".into(),
         }
     );
-    assert_eq!(view.wrappings.len(), 3);
+    assert_eq!(view.wrappings.len(), 8);
 }
 
 #[sqlx::test(migrations = "../db/migrations")]

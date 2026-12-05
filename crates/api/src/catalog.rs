@@ -101,7 +101,7 @@ pub async fn load_catalog_view(pool: &PgPool) -> Result<CatalogView, sqlx::Error
     .fetch_all(pool)
     .await?;
     let wrapping_rows: Vec<(String, String, String)> =
-        sqlx::query_as("SELECT slug, name_ko, hex FROM wrappings ORDER BY slug")
+        sqlx::query_as("SELECT slug, name_ko, hex FROM wrappings ORDER BY position")
             .fetch_all(pool)
             .await?;
 
@@ -210,7 +210,7 @@ pub async fn load_catalog(pool: &PgPool) -> Result<Catalog, sqlx::Error> {
     )
     .fetch_all(pool)
     .await?;
-    let wrappings: Vec<String> = sqlx::query_scalar("SELECT slug FROM wrappings ORDER BY slug")
+    let wrappings: Vec<String> = sqlx::query_scalar("SELECT slug FROM wrappings ORDER BY position")
         .fetch_all(pool)
         .await?;
 

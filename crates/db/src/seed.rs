@@ -177,17 +177,21 @@ pub async fn load_seed(pool: &PgPool, dir: &Path) -> Result<(), SeedError> {
         .execute(&mut *tx)
         .await?;
     }
-    for w in &wrappings {
+    // enumerate(): 값과 함께 0부터 세는 번호를 준다. CSV 줄 순서가 곧 보여 줄 순서다
+    for (position, w) in wrappings.iter().enumerate() {
         sqlx::query(
-            "INSERT INTO wrappings (slug, name_ko, name_en, hex)
-             VALUES ($1, $2, $3, $4)
+            "INSERT INTO wrappings (slug, name_ko, name_en, hex, position)
+             VALUES ($1, $2, $3, $4, $5)
              ON CONFLICT (slug) DO UPDATE SET
-               name_ko = EXCLUDED.name_ko, name_en = EXCLUDED.name_en, hex = EXCLUDED.hex",
+               name_ko = EXCLUDED.name_ko, name_en = EXCLUDED.name_en, hex = EXCLUDED.hex,
+               position = EXCLUDED.position",
         )
         .bind(&w.slug)
         .bind(&w.name_ko)
         .bind(&w.name_en)
         .bind(&w.hex)
+        // usize를 DB의 smallint(i16)로. 포장지가 3만 개를 넘을 일은 없다
+        .bind(position as i16)
         .execute(&mut *tx)
         .await?;
     }

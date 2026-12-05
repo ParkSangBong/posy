@@ -12,7 +12,7 @@ async fn seeded(pool: &PgPool) {
 }
 
 #[sqlx::test(migrations = "../db/migrations")]
-async fn loads_every_flower_and_wrapping_in_slug_order(pool: PgPool) {
+async fn loads_flowers_in_slug_order_and_wrappings_in_seed_order(pool: PgPool) {
     seeded(&pool).await;
     let catalog = load_catalog(&pool).await.unwrap();
 
@@ -42,7 +42,12 @@ async fn loads_every_flower_and_wrapping_in_slug_order(pool: PgPool) {
             "waxflower",
         ]
     );
-    assert_eq!(catalog.wrappings, ["kraft", "pink", "white"]);
+    assert_eq!(
+        catalog.wrappings,
+        [
+            "kraft", "white", "pink", "lavender", "sky", "mint", "burgundy", "black"
+        ]
+    );
 }
 
 #[sqlx::test(migrations = "../db/migrations")]
