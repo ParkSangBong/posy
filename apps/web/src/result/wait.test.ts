@@ -32,6 +32,16 @@ describe("waitNotice", () => {
   test("사용자 시계가 틀려 지난 시간이 음수면 막 만든 것으로 본다", () => {
     expect(waitNotice("queued", -30).title).toBe("사진 만들 차례를 기다리는 중이에요");
   });
+
+  test("기다리는(queued) 작업은 보통 1~2분이라고 안내하고, 15분은 더 말하지 않는다", () => {
+    const notice = waitNotice("queued", 0);
+    expect(notice.body).toContain("1~2분");
+    expect(notice.body).not.toContain("15분");
+  });
+
+  test("만드는 중(running)이면 1분쯤 걸린다고 안내한다", () => {
+    expect(waitNotice("running", 0).body).toContain("1분쯤");
+  });
 });
 
 describe("nextPollMs", () => {

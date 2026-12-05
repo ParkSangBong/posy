@@ -1,5 +1,6 @@
 // 사진을 기다리는 동안의 안내. 상태와 기다린 시간으로 정한다.
-// 워커는 한동안 할 일이 없으면 15분까지 쉬고, 집 컴퓨터가 꺼져 있으면 더 늦는다. 그래서 시간이 지날수록 솔직하게 말한다
+// 워커는 새 작업 신호(Pub/Sub)를 받으면 몇 초 안에 시작하고, 사진 한 장은 약 1분 걸린다(Phase 9 측정: 요청부터 73초).
+// 집 컴퓨터가 꺼져 있거나 게임 중이면 더 늦는다. 그래서 시간이 지날수록 솔직하게 말한다
 import type { PhotoView } from "@/api/types/PhotoView";
 
 // Extract: 유니온 타입에서 고른 것만 남긴다. 기다리는 동안의 상태는 이 둘뿐이다
@@ -18,13 +19,13 @@ export function waitNotice(status: WaitingStatus, elapsedSec: number): { title: 
     };
   }
   if (status === "running") {
-    return { title: "사진을 만드는 중이에요", body: "몇 분 안에 자동으로 바뀌어요." };
+    return { title: "사진을 만드는 중이에요", body: "1분쯤 걸려요. 끝나면 자동으로 바뀌어요." };
   }
   // 사용자 시계가 서버보다 느리면 음수가 나오는데, 이 비교에서는 막 만든 것과 같이 처리된다
   if (elapsedSec < SLOW_AFTER_SEC) {
     return {
       title: "사진 만들 차례를 기다리는 중이에요",
-      body: "보통 몇 분, 한동안 쉬고 있었다면 15분쯤 걸려요. 끝나면 자동으로 바뀌어요.",
+      body: "보통 1~2분이면 사진이 나와요. 끝나면 자동으로 바뀌어요.",
     };
   }
   return {
