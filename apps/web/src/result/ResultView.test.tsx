@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { AnglePhotoView } from "@/api/types/AnglePhotoView";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PhotoView } from "@/api/types/PhotoView";
 import type { PreviewView } from "@/api/types/PreviewView";
@@ -69,7 +70,7 @@ describe("ResultView: 사진과 밑그림", () => {
     vi.useFakeTimers();
     // 미리보기를 만든 지 1분 뒤
     vi.setSystemTime(new Date("2026-12-01T00:01:00Z"));
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ photo: done }, { status: 200 })));
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ photo: done, views: [] }, { status: 200 })));
     render(<ResultView preview={preview({ status: "running", url: null })} catalog={catalog} />);
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
@@ -98,6 +99,65 @@ describe("ResultView: 사진과 밑그림", () => {
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
     expect(screen.getByText("사진을 만들지 못했어요. 밑그림으로 꽃 구성을 확인해 주세요.")).toBeDefined();
+  });
+});
+
+describe("ResultView: 여러 각도", () => {
+  const angle = (view: "left" | "right", status: AnglePhotoView["status"]): AnglePhotoView => ({
+    view,
+    status,
+    url: status === "done" ? `/api/previews/abc/photo?view=${view}` : null,
+  });
+  const withViews = (...views: AnglePhotoView[]): PreviewView => ({ ...preview(done), views });
+  const angleGroup = () => screen.queryByRole("group", { name: "각도" });
+  const ANGLE_NOTE = "다른 각도는 AI가 다시 그린 모습이라 조금 다를 수 있어요.";
+
+  test("각도 사진이 없는 미리보기(예전 것, 한 송이)는 각도 줄이 없다", () => {
+    render(<ResultView preview={preview(done)} catalog={catalog} />);
+    expect(angleGroup()).toBeNull();
+  });
+
+  test("왼쪽·정면·오른쪽을 바꿔 보고, 저장도 보이는 각도의 사진으로 한다", () => {
+    render(<ResultView preview={withViews(angle("left", "done"), angle("right", "done"))} catalog={catalog} />);
+    const save = () => screen.getByRole("link", { name: "이미지 저장" });
+    expect(screen.getByRole("button", { name: "정면" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByText(ANGLE_NOTE)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "왼쪽" }));
+    expect(image().getAttribute("src")).toBe("/api/previews/abc/photo?view=left");
+    expect(save().getAttribute("href")).toBe("/api/previews/abc/photo?view=left");
+    expect(save().getAttribute("download")).toBe("posy-abc-left.png");
+    expect(screen.getByText(ANGLE_NOTE)).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "정면" }));
+    expect(image().getAttribute("src")).toBe("/api/previews/abc/photo");
+    expect(save().getAttribute("download")).toBe("posy-abc.png");
+    expect(screen.queryByText(ANGLE_NOTE)).toBeNull();
+  });
+
+  test("만드는 중인 각도는 누를 수 없고 만드는 중이라고 보인다", () => {
+    render(<ResultView preview={withViews(angle("left", "running"), angle("right", "queued"))} catalog={catalog} />);
+    expect(screen.getByRole("button", { name: "왼쪽 만드는 중" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "오른쪽 만드는 중" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  test("실패한 각도는 버튼이 없고, 모두 실패하면 각도 줄이 없다", () => {
+    const { unmount } = render(
+      <ResultView preview={withViews(angle("left", "failed"), angle("right", "done"))} catalog={catalog} />,
+    );
+    expect(screen.queryByRole("button", { name: /왼쪽/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "오른쪽" })).toBeDefined();
+    unmount();
+
+    render(<ResultView preview={withViews(angle("left", "failed"), angle("right", "failed"))} catalog={catalog} />);
+    expect(angleGroup()).toBeNull();
+  });
+
+  test("밑그림을 보는 동안에는 각도 줄을 숨긴다", () => {
+    render(<ResultView preview={withViews(angle("left", "done"), angle("right", "done"))} catalog={catalog} />);
+    fireEvent.click(screen.getByRole("button", { name: "밑그림" }));
+    expect(angleGroup()).toBeNull();
+    expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
   });
 });
 

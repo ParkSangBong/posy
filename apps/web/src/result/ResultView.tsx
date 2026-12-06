@@ -16,6 +16,14 @@ import { waitNotice } from "./wait";
 /** 작은 안내 문장(정보 아이콘 + 글) */
 const CULTURE_KO = { kr: "한국", west: "서양" } as const;
 
+/** 각도 버튼. 공간 순서대로 왼쪽·정면·오른쪽 */
+const ANGLES = [
+  { view: "left", label: "왼쪽" },
+  { view: "front", label: "정면" },
+  { view: "right", label: "오른쪽" },
+] as const;
+type Angle = (typeof ANGLES)[number]["view"];
+
 function Note({ children }: { children: React.ReactNode }) {
   return (
     <p className="flex items-start gap-2 text-[13px] leading-relaxed text-subtle">
@@ -37,11 +45,16 @@ export function ResultView({
   catalog: CatalogView;
 }) {
   const title = bouquetTitle(preview.input, catalog);
-  const { photo, checkedAt } = usePhotoStatus(preview.id, preview.photo, preview.created_at);
+  const { photo, views, checkedAt } = usePhotoStatus(preview.id, preview.photo, preview.views, preview.created_at);
   // 사진이 있어도 밑그림을 다시 볼 수 있다
   const [showGuide, setShowGuide] = useState(false);
-  const photoUrl = photo.status === "done" ? photo.url : null;
+  const [angle, setAngle] = useState<Angle>("front");
+  // 실패한 각도는 버튼을 숨긴다. 남은 각도가 없으면 각도 줄도 없다
+  const angleViews = views.filter((v) => v.status !== "failed");
+  const angleUrl = angle === "front" ? null : (views.find((v) => v.view === angle)?.url ?? null);
+  const photoUrl = photo.status === "done" ? (angleUrl ?? photo.url) : null;
   const showingPhoto = photoUrl !== null && !showGuide;
+  const showingAngle = showingPhoto && angleUrl !== null;
   const imageUrl = showingPhoto ? photoUrl : preview.guide_url;
   // 기다리는 동안의 안내. 지난 시간은 상태를 새로 받을 때마다 다시 잰다
   const elapsedSec = (checkedAt - Date.parse(preview.created_at)) / 1000;
@@ -156,6 +169,38 @@ export function ResultView({
               })}
             </div>
           )}
+          {showingPhoto && angleViews.length > 0 && (
+            <div role="group" aria-label="각도" className="grid grid-cols-3 gap-1">
+              {ANGLES.map(({ view, label }) => {
+                const angleView = views.find((v) => v.view === view);
+                if (view !== "front" && (angleView === undefined || angleView.status === "failed")) return null;
+                const making = angleView !== undefined && angleView.status !== "done";
+                const selected = angle === view;
+                return (
+                  <button
+                    key={view}
+                    type="button"
+                    aria-pressed={selected}
+                    disabled={making}
+                    onClick={() => setAngle(view)}
+                    className={`flex h-10 items-center justify-center gap-1 rounded-[9px] border text-sm disabled:opacity-50 ${
+                      selected ? "border-accent font-bold text-accent" : "border-line text-subtle"
+                    }`}
+                  >
+                    {label}
+                    {making && (
+                      // 공백을 span 밖에 두어야 버튼 이름이 "왼쪽 만드는 중"으로 띄어 읽힌다
+                      <>
+                        {" "}
+                        <span className="text-xs">만드는 중</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {showingAngle && <Note>다른 각도는 AI가 다시 그린 모습이라 조금 다를 수 있어요.</Note>}
           {photoUrl !== null && (
             <Note>AI 사진은 실제 꽃다발과 다를 수 있어요. 꽃 종류와 송이 수는 아래 목록이 기준이에요.</Note>
           )}
@@ -224,7 +269,7 @@ export function ResultView({
           {/* download: 같은 주소(/api, rewrites)의 파일이라 브라우저가 이 이름으로 내려받는다 */}
           <a
             href={imageUrl}
-            download={`posy-${preview.id}.png`}
+            download={`posy-${preview.id}${showingAngle ? `-${angle}` : ""}.png`}
             className="flex h-13 items-center justify-center gap-2 rounded-[14px] bg-accent text-base font-bold text-white"
           >
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
