@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 
 use crate::error::ApiError;
-use crate::jobs::{AfterFailure, claim_job, complete_job, fail_job};
+use crate::jobs::{AfterFailure, claim_job, complete_job, complete_left_job, fail_job};
+use crate::photo::mirror_photo;
 use crate::routes::AppState;
 
 /// PNG 파일의 첫 8바이트
@@ -152,7 +153,15 @@ async fn complete(
     if photo_type(&body).is_none() {
         return Err(ApiError::BadRequest("본문이 PNG·JPEG가 아니다".into()));
     }
-    if complete_job(&state.pool, &id, &view, &body, version, seed).await? {
+    // 왼쪽 사진은 뒤집어 오른쪽 사진도 만든다. 읽을 수 없는 사진이면 400(작업은 running 그대로)
+    let done = if view == "left" {
+        let mirrored = mirror_photo(&body)
+            .map_err(|e| ApiError::BadRequest(format!("사진을 읽을 수 없다: {e}")))?;
+        complete_left_job(&state.pool, &id, &body, &mirrored, version, seed).await?
+    } else {
+        complete_job(&state.pool, &id, &view, &body, version, seed).await?
+    };
+    if done {
         Ok(Json(json!({ "status": "done" })))
     } else {
         Err(ApiError::Conflict("running인 작업이 아니다".into()))
@@ -188,7 +197,7 @@ async fn fail(
 mod tests {
     use super::photo_type;
     use crate::routes::{AppState, router};
-    use crate::test_support::{WORKER_TOKEN, test_state};
+    use crate::test_support::{WORKER_TOKEN, red_blue_png, test_state};
     use crate::wake::SubscriberTokens;
     use axum::body::{Body, to_bytes};
     use axum::http::{Request, StatusCode};
@@ -569,6 +578,10 @@ mod tests {
     }
 
     const CLAIM_ANGLES: &str = "/api/worker/jobs/claim?angles=true";
+    const ANGLE_HEADERS: [Header; 2] = [
+        ("x-workflow-version", "qwen/angle-1"),
+        ("x-photo-seed", "78"),
+    ];
 
     #[sqlx::test(migrations = "../db/migrations")]
     async fn only_a_worker_asking_for_angles_gets_angle_jobs(pool: PgPool) {
@@ -595,28 +608,10 @@ mod tests {
         let id = new_preview(&state, 7).await;
         finish_front(&state, &id).await;
         worker_post(&state, CLAIM_ANGLES, Some(WORKER_TOKEN), &[], vec![]).await; // left
-        worker_post(&state, CLAIM_ANGLES, Some(WORKER_TOKEN), &[], vec![]).await; // right
-
-        let headers = [
-            ("x-workflow-version", "qwen/angle-1"),
-            ("x-photo-seed", "78"),
-        ];
-        let (status, body) = worker_post(
-            &state,
-            &format!("/api/worker/jobs/{id}/complete?view=left"),
-            Some(WORKER_TOKEN),
-            &headers,
-            PNG.to_vec(),
-        )
-        .await;
-        assert_eq!(
-            (status, body),
-            (StatusCode::OK, json!({ "status": "done" }))
-        );
 
         let (status, body) = worker_post(
             &state,
-            &format!("/api/worker/jobs/{id}/fail?view=right"),
+            &format!("/api/worker/jobs/{id}/fail?view=left"),
             Some(WORKER_TOKEN),
             &[("content-type", "application/json")],
             json!({ "error": "ComfyUI에 연결할 수 없다" })
@@ -628,6 +623,50 @@ mod tests {
             (status, body),
             (StatusCode::OK, json!({ "status": "queued" }))
         );
+
+        worker_post(&state, CLAIM_ANGLES, Some(WORKER_TOKEN), &[], vec![]).await; // left 다시
+        let (status, body) = worker_post(
+            &state,
+            &format!("/api/worker/jobs/{id}/complete?view=left"),
+            Some(WORKER_TOKEN),
+            &ANGLE_HEADERS,
+            red_blue_png(),
+        )
+        .await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::OK, json!({ "status": "done" }))
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_left_photo_that_cannot_be_mirrored_is_400_and_stays_running(pool: PgPool) {
+        let state = test_state(pool).await;
+        let id = new_preview(&state, 7).await;
+        finish_front(&state, &id).await;
+        worker_post(&state, CLAIM_ANGLES, Some(WORKER_TOKEN), &[], vec![]).await; // left
+        let uri = format!("/api/worker/jobs/{id}/complete?view=left");
+
+        let (status, body) = worker_post(
+            &state,
+            &uri,
+            Some(WORKER_TOKEN),
+            &ANGLE_HEADERS,
+            PNG.to_vec(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"], "bad_request");
+        // 아직 running이라 제대로 된 사진으로 끝낼 수 있다
+        let (status, _) = worker_post(
+            &state,
+            &uri,
+            Some(WORKER_TOKEN),
+            &ANGLE_HEADERS,
+            red_blue_png(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
     }
 
     #[sqlx::test(migrations = "../db/migrations")]

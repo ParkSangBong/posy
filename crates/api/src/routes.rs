@@ -267,7 +267,7 @@ fn month_in_korea(now: OffsetDateTime) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::jobs::{claim_job, complete_job, fail_job};
+    use crate::jobs::{claim_job, complete_job, complete_left_job, fail_job};
     use crate::preview::DAILY_PREVIEW_LIMIT;
     use crate::test_support::{job_count, preview_count, test_state};
     use axum::body::{Body, to_bytes};
@@ -819,7 +819,9 @@ mod tests {
     // 각도 작업을 하나 가져가 끝낸다(새 워커처럼)
     async fn finish_angle(pool: &PgPool, id: &str, bytes: &[u8]) {
         let job = claim_job(pool, true).await.unwrap().unwrap();
-        complete_job(pool, id, &job.view, bytes, "qwen/angle-1", 78)
+        // 새 흐름에서 각도 작업은 왼쪽뿐이고, 오른쪽은 뒤집은 사진(여기서는 같은 바이트)으로 함께 생긴다
+        assert_eq!(job.view, "left");
+        complete_left_job(pool, id, bytes, bytes, "qwen/angle-1", 78)
             .await
             .unwrap();
     }
@@ -847,7 +849,7 @@ mod tests {
             json_of(get(&state, &uri).await).await["views"],
             json!([
                 { "view": "left", "status": "done", "url": format!("/api/previews/{id}/photo?view=left") },
-                { "view": "right", "status": "queued", "url": null },
+                { "view": "right", "status": "done", "url": format!("/api/previews/{id}/photo?view=right") },
             ])
         );
     }
@@ -877,6 +879,11 @@ mod tests {
             .to_string();
         assert!(cache.contains("immutable"), "{cache}");
         let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(bytes.as_ref(), ANGLE);
+        // 오른쪽은 왼쪽과 함께 생긴 뒤집은 사진
+        let right = get(&state, &format!("/api/previews/{id}/photo?view=right")).await;
+        assert_eq!(right.status(), StatusCode::OK);
+        let bytes = to_bytes(right.into_body(), usize::MAX).await.unwrap();
         assert_eq!(bytes.as_ref(), ANGLE);
         // 각도 없이 부르면 여전히 정면
         let front = get(&state, &format!("/api/previews/{id}/photo")).await;

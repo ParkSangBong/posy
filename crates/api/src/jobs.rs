@@ -137,13 +137,56 @@ pub async fn claim_job(pool: &PgPool, angles: bool) -> Result<Option<ClaimedJob>
 
 /// 사진을 올려 작업을 끝낸다. 사진을 만든 워크플로 버전과 seed를 함께 저장한다(같은 사진을 다시 만들 수 있게).
 /// running인 작업만 끝낼 수 있다(없거나 이미 끝났으면 false).
-/// 정면 사진을 끝내면 왼쪽·오른쪽 작업을 같은 트랜잭션에서 쌓는다(한 송이는 빼고).
+/// 정면 사진을 끝내면 왼쪽 작업을 같은 트랜잭션에서 쌓는다(한 송이는 빼고). 오른쪽은 왼쪽을 뒤집어 만든다.
 /// 시간 초과로 다른 워커가 다시 가져간 작업이면 먼저 끝낸 쪽의 사진을 쓴다(같은 미리보기의 사진이라 괜찮다)
 pub async fn complete_job(
     pool: &PgPool,
     preview_id: &str,
     view: &str,
     photo: &[u8],
+    workflow_version: &str,
+    photo_seed: u32,
+) -> Result<bool, sqlx::Error> {
+    finish(
+        pool,
+        preview_id,
+        view,
+        photo,
+        None,
+        workflow_version,
+        photo_seed,
+    )
+    .await
+}
+
+/// 왼쪽 각도 사진을 올려 작업을 끝내고, 그 사진을 뒤집은 mirrored를 오른쪽 사진으로 함께 저장한다
+pub async fn complete_left_job(
+    pool: &PgPool,
+    preview_id: &str,
+    photo: &[u8],
+    mirrored: &[u8],
+    workflow_version: &str,
+    photo_seed: u32,
+) -> Result<bool, sqlx::Error> {
+    finish(
+        pool,
+        preview_id,
+        "left",
+        photo,
+        Some(mirrored),
+        workflow_version,
+        photo_seed,
+    )
+    .await
+}
+
+// complete_job과 complete_left_job이 함께 쓴다. mirrored가 있으면 오른쪽 사진으로 저장한다
+async fn finish(
+    pool: &PgPool,
+    preview_id: &str,
+    view: &str,
+    photo: &[u8],
+    mirrored: Option<&[u8]>,
     workflow_version: &str,
     photo_seed: u32,
 ) -> Result<bool, sqlx::Error> {
@@ -170,11 +213,28 @@ pub async fn complete_job(
         // ON CONFLICT DO NOTHING: 이미 있으면(시간 초과로 정면이 두 번 끝난 경우) 그대로 둔다
         sqlx::query(
             "INSERT INTO photo_jobs (preview_id, view)
-             SELECT p.id, v.view FROM previews p, (VALUES ('left'), ('right')) AS v(view)
-             WHERE p.id = $1 AND p.input->>'shape' <> 'single'
+             SELECT id, 'left' FROM previews
+             WHERE id = $1 AND input->>'shape' <> 'single'
              ON CONFLICT DO NOTHING",
         )
         .bind(preview_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    if let Some(mirrored) = mirrored {
+        // AI가 그린 왼쪽·오른쪽이 거의 같아서(Phase 11 확인) 오른쪽은 왼쪽의 거울상이다. 워커가 가져갈 일 없이 바로 done.
+        // 버전 끝의 +mirror로 뒤집어 만든 사진임을 남긴다.
+        // ON CONFLICT DO NOTHING: 예전 흐름에서 이미 쌓인 오른쪽 작업이 있으면 그대로 둔다
+        sqlx::query(
+            "INSERT INTO photo_jobs
+               (preview_id, view, status, photo, workflow_version, photo_seed, finished_at)
+             VALUES ($1, 'right', 'done', $2, $3 || '+mirror', $4, now())
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(preview_id)
+        .bind(mirrored)
+        .bind(workflow_version)
+        .bind(i64::from(photo_seed))
         .execute(&mut *tx)
         .await?;
     }
@@ -526,7 +586,7 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "../db/migrations")]
-    async fn finishing_the_front_photo_queues_left_and_right(pool: PgPool) {
+    async fn finishing_the_front_photo_queues_only_left(pool: PgPool) {
         let state = test_state(pool.clone()).await;
         let id = preview(&state, 1).await;
         claim_job(&pool, true).await.unwrap().unwrap();
@@ -537,11 +597,65 @@ mod tests {
         );
         assert_eq!(
             views(&pool, &id).await,
+            [pair("front", "done"), pair("left", "queued")]
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn finishing_left_saves_the_mirrored_photo_as_right(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let id = preview(&state, 1).await;
+        claim_job(&pool, true).await.unwrap().unwrap();
+        complete_job(&pool, &id, "front", PNG, WORKFLOW, 77)
+            .await
+            .unwrap();
+        claim_job(&pool, true).await.unwrap().unwrap(); // left
+        const MIRRORED: &[u8] = &[0xff, 0xd8, 0xff, 0xe0, 4, 5, 6];
+        assert!(
+            complete_left_job(&pool, &id, PNG, MIRRORED, "qwen/angle-1", 78)
+                .await
+                .unwrap()
+        );
+
+        assert_eq!(
+            views(&pool, &id).await,
             [
                 pair("front", "done"),
-                pair("left", "queued"),
-                pair("right", "queued")
+                pair("left", "done"),
+                pair("right", "done")
             ]
+        );
+        let right: (Vec<u8>, String, i64) = sqlx::query_as(
+            "SELECT photo, workflow_version, photo_seed FROM photo_jobs
+             WHERE preview_id = $1 AND view = 'right'",
+        )
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            right,
+            (MIRRORED.to_vec(), "qwen/angle-1+mirror".to_string(), 78)
+        );
+        // 오른쪽은 워커가 가져갈 일이 없다
+        assert_eq!(claim_job(&pool, true).await.unwrap(), None);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_failed_left_photo_makes_no_right(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let id = preview(&state, 1).await;
+        claim_job(&pool, true).await.unwrap().unwrap();
+        complete_job(&pool, &id, "front", PNG, WORKFLOW, 77)
+            .await
+            .unwrap();
+        for _ in 0..MAX_ATTEMPTS {
+            claim_job(&pool, true).await.unwrap().unwrap();
+            fail_job(&pool, &id, "left", "x").await.unwrap();
+        }
+        assert_eq!(
+            views(&pool, &id).await,
+            [pair("front", "done"), pair("left", "failed")]
         );
     }
 
@@ -596,11 +710,7 @@ mod tests {
         }
         assert_eq!(
             order,
-            [
-                (newer, "front".to_string()),
-                (older.clone(), "left".to_string()),
-                (older, "right".to_string()),
-            ]
+            [(newer, "front".to_string()), (older, "left".to_string()),]
         );
     }
 
@@ -630,16 +740,16 @@ mod tests {
             !complete_job(&pool, &id, "right", PNG, WORKFLOW, 78)
                 .await
                 .unwrap(),
-            "아직 안 가져간 각도"
+            "오른쪽 작업은 없다(왼쪽을 뒤집어 만든다)"
         );
         assert!(
-            complete_job(&pool, &id, "left", PNG, WORKFLOW, 78)
+            complete_left_job(&pool, &id, PNG, PNG, WORKFLOW, 78)
                 .await
                 .unwrap()
         );
         assert_eq!(
             views(&pool, &id).await[1..],
-            [pair("left", "done"), pair("right", "queued")]
+            [pair("left", "done"), pair("right", "done")]
         );
     }
 }
