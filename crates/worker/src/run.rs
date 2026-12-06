@@ -120,7 +120,7 @@ pub async fn tick(
         Ok(None) => return Tick::Idle,
         Err(e) => return Tick::ApiDown(e.to_string()),
     };
-    tracing::info!(preview = %job.preview_id, attempt = job.attempt, "사진화 시작");
+    tracing::info!(preview = %job.preview_id, view = job.view.as_str(), attempt = job.attempt, "사진화 시작");
     let processed = process_job(api, comfy, &job, photo).await;
     // 성공이든 실패든 모델을 내려 VRAM을 비운다. 사용자가 바로 게임을 켜도 모자라지 않게
     if let Err(e) = comfy.free_memory().await {

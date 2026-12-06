@@ -1,14 +1,15 @@
 //! 작업 하나 처리: 밑그림 받기 → ComfyUI로 사진화 → 사진 올리기. 사진화가 실패하면 이유를 알린다.
+//! 각도 작업(왼쪽·오른쪽)은 밑그림 대신 정면 사진을 받아 다른 각도에서 다시 그린다.
 
 use std::time::Duration;
 
 use comfy::ComfyError;
 
 use crate::api::{ApiClient, ApiError};
-use crate::job::Job;
+use crate::job::{Job, View};
 use crate::jpeg::png_to_jpeg;
-use crate::prompt::photo_prompt;
-use crate::workflow::{SAVE_NODE, WORKFLOW_VERSION, photo_workflow};
+use crate::prompt::{angle_prompt, photo_prompt};
+use crate::workflow::{ANGLE_WORKFLOW_VERSION, SAVE_NODE, WORKFLOW_VERSION, photo_workflow};
 
 /// 사진화를 기다리는 방법
 #[derive(Debug, Clone)]
@@ -54,21 +55,36 @@ pub async fn process_job(
     job: &Job,
     options: &PhotoOptions,
 ) -> Result<Outcome, ApiError> {
-    let guide = api.guide_png(job).await?;
+    // 정면은 밑그림을, 각도는 정면 사진을 ComfyUI에 올린다
+    let recipe = match job.view {
+        View::Front => Recipe {
+            image: api.guide_png(job).await?,
+            file_name: format!("guide-{}.png", job.preview_id),
+            prompt: photo_prompt(job),
+            version: WORKFLOW_VERSION,
+        },
+        View::Left | View::Right => Recipe {
+            image: api.front_photo(job).await?,
+            file_name: format!("front-{}.jpg", job.preview_id),
+            prompt: angle_prompt(job),
+            version: ANGLE_WORKFLOW_VERSION,
+        },
+    };
+    let version = recipe.version;
     let seed = photo_seed(job);
     // ComfyUI가 준 PNG를 JPEG로 바꾼다. 어느 단계든 실패하면 이유 문장으로 모은다
-    let photo = match photoize(comfy, job, guide, seed, options).await {
+    let photo = match photoize(comfy, recipe, seed, options).await {
         Ok(png) => png_to_jpeg(&png).map_err(|e| format!("사진을 JPEG로 바꾸지 못했다: {e}")),
         Err(e) => Err(e.to_string()),
     };
     let reported = match photo {
         Ok(photo) => api
-            .complete(&job.preview_id, photo, WORKFLOW_VERSION, seed)
+            .complete(&job.preview_id, job.view, photo, version, seed)
             .await
             .map(|()| Outcome::Done { photo_seed: seed }),
         // ComfyUI·변환 실패는 이 작업의 실패로 알린다 (API가 다시 대기시키거나 3번째면 포기한다)
         Err(reason) => api
-            .fail(&job.preview_id, &reason)
+            .fail(&job.preview_id, job.view, &reason)
             .await
             .map(|()| Outcome::Failed { reason }),
     };
@@ -79,18 +95,23 @@ pub async fn process_job(
     }
 }
 
-// 밑그림 올리기 → 워크플로 넣기 → 끝날 때까지 기다리기 → 사진 받기
+// ComfyUI에 무엇을 올려 어떤 프롬프트로 그릴지
+struct Recipe {
+    image: Vec<u8>,
+    file_name: String,
+    prompt: String,
+    version: &'static str,
+}
+
+// 입력 이미지 올리기 → 워크플로 넣기 → 끝날 때까지 기다리기 → 사진 받기
 async fn photoize(
     comfy: &comfy::Client,
-    job: &Job,
-    guide: Vec<u8>,
+    recipe: Recipe,
     seed: u32,
     options: &PhotoOptions,
 ) -> Result<Vec<u8>, ComfyError> {
-    let uploaded = comfy
-        .upload_image(&format!("guide-{}.png", job.preview_id), guide)
-        .await?;
-    let workflow = photo_workflow(&uploaded, &photo_prompt(job), u64::from(seed));
+    let uploaded = comfy.upload_image(&recipe.file_name, recipe.image).await?;
+    let workflow = photo_workflow(&uploaded, &recipe.prompt, u64::from(seed));
     let prompt_id = comfy.queue_prompt(&workflow).await?;
     let image = comfy
         .wait_for_output(&prompt_id, SAVE_NODE, options.poll, options.timeout)
@@ -101,14 +122,17 @@ async fn photoize(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::job::View;
     use crate::jpeg::test_png;
-    use crate::prompt::photo_prompt;
-    use crate::workflow::{SAVE_NODE, WORKFLOW_VERSION};
+    use crate::prompt::{angle_prompt, photo_prompt};
+    use crate::workflow::{ANGLE_WORKFLOW_VERSION, SAVE_NODE, WORKFLOW_VERSION};
     use serde_json::json;
-    use wiremock::matchers::{body_bytes, header, method, path, path_regex};
+    use wiremock::matchers::{body_bytes, header, method, path, path_regex, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     const GUIDE: &[u8] = &[0x89, b'P', b'N', b'G', 1, 1, 1];
+    // 정면 사진(JPEG)
+    const FRONT: &[u8] = &[0xFF, 0xD8, 0xFF, 9, 9, 9];
 
     fn job(seed: u32, attempt: i16) -> Job {
         serde_json::from_value(json!({
@@ -124,6 +148,12 @@ mod tests {
             "wrapping_en": "brown kraft paper"
         }))
         .unwrap()
+    }
+
+    fn angle_job() -> Job {
+        let mut job = job(7, 1);
+        job.view = View::Left;
+        job
     }
 
     fn fast() -> PhotoOptions {
@@ -209,6 +239,7 @@ mod tests {
         let api = fake_api().await;
         Mock::given(method("POST"))
             .and(path("/api/worker/jobs/Ab3dE6gH9k/complete"))
+            .and(query_param("view", "front"))
             .and(header("content-type", "image/jpeg"))
             .and(header("x-workflow-version", WORKFLOW_VERSION))
             .and(header("x-photo-seed", "8"))
@@ -247,6 +278,87 @@ mod tests {
             .find(|r| r.url.path() == "/upload/image")
             .unwrap();
         assert!(upload.body.windows(GUIDE.len()).any(|w| w == GUIDE));
+    }
+
+    #[tokio::test]
+    async fn an_angle_photo_redraws_the_front_photo() {
+        let api = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/previews/Ab3dE6gH9k/photo"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(FRONT))
+            .expect(1)
+            .mount(&api)
+            .await;
+        // 밑그림은 받지 않는다
+        Mock::given(method("GET"))
+            .and(path("/api/previews/Ab3dE6gH9k/guide.png"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(GUIDE))
+            .expect(0)
+            .mount(&api)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/jobs/Ab3dE6gH9k/complete"))
+            .and(query_param("view", "left"))
+            .and(header("x-workflow-version", ANGLE_WORKFLOW_VERSION))
+            .and(header("x-photo-seed", "7"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(1)
+            .mount(&api)
+            .await;
+        let comfy = fake_comfy(finished()).await;
+
+        let outcome = process_job(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &angle_job(),
+            &fast(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(outcome, Outcome::Done { photo_seed: 7 });
+
+        // ComfyUI에 올린 것은 정면 사진, 넣은 프롬프트는 각도 프롬프트
+        let requests = comfy.received_requests().await.unwrap();
+        let upload = requests
+            .iter()
+            .find(|r| r.url.path() == "/upload/image")
+            .unwrap();
+        assert!(upload.body.windows(FRONT.len()).any(|w| w == FRONT));
+        assert!(String::from_utf8_lossy(&upload.body).contains("front-Ab3dE6gH9k.jpg"));
+        let queued = requests.iter().find(|r| r.url.path() == "/prompt").unwrap();
+        let text = String::from_utf8_lossy(&queued.body);
+        assert!(
+            text.contains(&angle_prompt(&angle_job()).replace('"', "\\\"")),
+            "{text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_angle_photo_is_reported_for_its_view() {
+        let api = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/previews/Ab3dE6gH9k/photo"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(FRONT))
+            .mount(&api)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/jobs/Ab3dE6gH9k/fail"))
+            .and(query_param("view", "left"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(1)
+            .mount(&api)
+            .await;
+        let comfy = fake_comfy(crashed()).await;
+
+        let outcome = process_job(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &angle_job(),
+            &fast(),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(outcome, Outcome::Failed { .. }), "{outcome:?}");
     }
 
     #[tokio::test]

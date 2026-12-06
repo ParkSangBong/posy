@@ -1,7 +1,7 @@
 //! posy API 클라이언트(워커 쪽). 작업 가져오기, 밑그림 받기, 사진 올리기, 실패 알리기.
 //! 모든 요청에 `Authorization: Bearer <WORKER_TOKEN>`을 붙인다.
 
-use crate::job::Job;
+use crate::job::{Job, View};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
@@ -39,11 +39,11 @@ impl ApiClient {
         }
     }
 
-    /// 작업 하나를 가져온다. 할 일이 없으면(204) None
+    /// 작업 하나를 가져온다. 할 일이 없으면(204) None. 각도 사진도 만들 수 있다고 알린다(angles=true)
     pub async fn claim(&self) -> Result<Option<Job>, ApiError> {
         let response = self
             .http
-            .post(self.url("/api/worker/jobs/claim"))
+            .post(self.url("/api/worker/jobs/claim?angles=true"))
             .bearer_auth(&self.token)
             // 본문이 없는 POST에도 Content-Length: 0을 붙인다. 없으면 Cloud Run 앞단이 411로 거절한다
             // (reqwest는 빈 본문만으로는 이 헤더를 붙이지 않는다)
@@ -64,17 +64,28 @@ impl ApiClient {
         Ok(check_status(response).await?.bytes().await?.to_vec())
     }
 
-    /// 사진(JPEG)을 올려 작업을 끝낸다. 사진을 만든 워크플로 버전과 seed를 헤더로 함께 보낸다
+    /// 각도 사진의 재료인 정면 사진을 받는다. 사진도 공개 주소라 토큰이 필요 없다
+    pub async fn front_photo(&self, job: &Job) -> Result<Vec<u8>, ApiError> {
+        let url = self.url(&format!("/api/previews/{}/photo", job.preview_id));
+        let response = self.http.get(url).send().await?;
+        Ok(check_status(response).await?.bytes().await?.to_vec())
+    }
+
+    /// 사진(JPEG)을 올려 그 각도의 작업을 끝낸다. 사진을 만든 워크플로 버전과 seed를 헤더로 함께 보낸다
     pub async fn complete(
         &self,
         preview_id: &str,
+        view: View,
         photo_jpeg: Vec<u8>,
         workflow_version: &str,
         photo_seed: u32,
     ) -> Result<(), ApiError> {
         let response = self
             .http
-            .post(self.url(&format!("/api/worker/jobs/{preview_id}/complete")))
+            .post(self.url(&format!(
+                "/api/worker/jobs/{preview_id}/complete?view={}",
+                view.as_str()
+            )))
             .bearer_auth(&self.token)
             .header("content-type", "image/jpeg")
             .header("x-workflow-version", workflow_version)
@@ -86,11 +97,14 @@ impl ApiClient {
         Ok(())
     }
 
-    /// 실패를 알린다(이유는 API에 저장된다)
-    pub async fn fail(&self, preview_id: &str, reason: &str) -> Result<(), ApiError> {
+    /// 그 각도의 실패를 알린다(이유는 API에 저장된다)
+    pub async fn fail(&self, preview_id: &str, view: View, reason: &str) -> Result<(), ApiError> {
         let response = self
             .http
-            .post(self.url(&format!("/api/worker/jobs/{preview_id}/fail")))
+            .post(self.url(&format!(
+                "/api/worker/jobs/{preview_id}/fail?view={}",
+                view.as_str()
+            )))
             .bearer_auth(&self.token)
             .json(&serde_json::json!({ "error": reason }))
             .send()
@@ -136,8 +150,9 @@ async fn check_status(response: reqwest::Response) -> Result<reqwest::Response, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::job::View;
     use serde_json::json;
-    use wiremock::matchers::{body_bytes, body_json, header, method, path};
+    use wiremock::matchers::{body_bytes, body_json, header, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     const TOKEN: &str = "test-token";
@@ -176,6 +191,8 @@ mod tests {
             .and(header("authorization", "Bearer test-token"))
             // Cloud Run(Google Front End)은 길이를 모르는 POST를 411로 거절한다
             .and(header("content-length", "0"))
+            // 각도 사진도 만들 수 있다고 알린다
+            .and(query_param("angles", "true"))
             .respond_with(ResponseTemplate::new(200).set_body_json(job_json()))
             .expect(1)
             .mount(&server)
@@ -222,6 +239,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_front_photo_comes_from_the_preview_s_photo_url() {
+        let (server, client) = server().await;
+        Mock::given(method("GET"))
+            .and(path("/api/previews/Ab3dE6gH9k/photo"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(PNG))
+            .expect(1)
+            .mount(&server)
+            .await;
+        assert_eq!(client.front_photo(&job()).await.unwrap(), PNG);
+    }
+
+    #[tokio::test]
     async fn complete_sends_the_jpeg_with_its_version_and_seed() {
         let (server, client) = server().await;
         Mock::given(method("POST"))
@@ -230,13 +259,20 @@ mod tests {
             .and(header("content-type", "image/jpeg"))
             .and(header("x-workflow-version", "qwen/photo-1"))
             .and(header("x-photo-seed", "4294967295"))
+            .and(query_param("view", "left"))
             .and(body_bytes(PNG))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "status": "done" })))
             .expect(1)
             .mount(&server)
             .await;
         client
-            .complete("Ab3dE6gH9k", PNG.to_vec(), "qwen/photo-1", u32::MAX)
+            .complete(
+                "Ab3dE6gH9k",
+                View::Left,
+                PNG.to_vec(),
+                "qwen/photo-1",
+                u32::MAX,
+            )
             .await
             .unwrap();
     }
@@ -251,7 +287,7 @@ mod tests {
             .mount(&server)
             .await;
         let err = client
-            .complete("Ab3dE6gH9k", PNG.to_vec(), "v", 1)
+            .complete("Ab3dE6gH9k", View::Front, PNG.to_vec(), "v", 1)
             .await
             .unwrap_err();
         assert!(
@@ -266,13 +302,14 @@ mod tests {
         Mock::given(method("POST"))
             .and(path("/api/worker/jobs/Ab3dE6gH9k/fail"))
             .and(header("authorization", "Bearer test-token"))
+            .and(query_param("view", "right"))
             .and(body_json(json!({ "error": "ComfyUI에 연결할 수 없다" })))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "status": "queued" })))
             .expect(1)
             .mount(&server)
             .await;
         client
-            .fail("Ab3dE6gH9k", "ComfyUI에 연결할 수 없다")
+            .fail("Ab3dE6gH9k", View::Right, "ComfyUI에 연결할 수 없다")
             .await
             .unwrap();
     }

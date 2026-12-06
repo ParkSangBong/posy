@@ -12,7 +12,35 @@ pub fn photo_prompt(job: &Job) -> String {
     } else {
         "a florist bouquet"
     };
-    // 주인공 꽃은 정확한 송이 수와 함께. 필러·잎은 덩어리라 세지 않고 이름만
+    let keep = keep_sentence(job);
+    // "do not add any other flowers": Phase 4 사진화에서 틀린 경우는 대부분 AI가 빈자리에 꽃을 더한 것이었다.
+    // 초록 잎 금지: 잎을 고르지 않아도 AI가 고사리·잎을 채워 넣어 나뭇잎 묶음처럼 보였다(Phase 10)
+    format!(
+        "Turn this into a realistic professional photo of {subject} wrapped in {} with a ribbon. \
+         {keep} Do not change the flower types, colors or count, and do not add any other flowers. \
+         Do not add any green leaves, ferns, eucalyptus or other foliage: fill the gaps between the blooms only with the flowers listed above. \
+         The arrangement may be adjusted slightly to look more natural. Soft natural light, plain background.",
+        job.wrapping_en
+    )
+}
+
+/// 정면 사진을 다른 각도에서 다시 그리는 프롬프트(영어). Phase 11 실험의 프롬프트(각도 사진 10장 모두 송이 수 유지)
+pub fn angle_prompt(job: &Job) -> String {
+    format!(
+        "Show the exact same bouquet photographed from a different camera position: the camera is \
+         slightly higher than before and moved about 30 degrees to the {side} around the bouquet, \
+         looking down at about 20 degrees, the bouquet still standing upright. The camera orbits \
+         around the bouquet, so the flowers are seen from a new side and some flowers partly hide \
+         others. {keep} Do not change the flower types, colors or count, and do not add or remove any flowers. \
+         Keep the same {wrapping} and ribbon. Same soft light, plain light gray background, realistic photo.",
+        side = job.view.as_str(),
+        keep = keep_sentence(job),
+        wrapping = job.wrapping_en,
+    )
+}
+
+/// 지킬 꽃 문장. 주인공 꽃은 정확한 송이 수와 함께, 필러·잎은 덩어리라 세지 않고 이름만
+fn keep_sentence(job: &Job) -> String {
     let (mains, others): (Vec<&JobFlower>, Vec<&JobFlower>) =
         job.flowers.iter().partition(|f| f.role == "main");
     let mains: Vec<String> = mains
@@ -30,7 +58,7 @@ pub fn photo_prompt(job: &Job) -> String {
         .iter()
         .map(|f| format!("{} {}", f.color_en, f.flower_en))
         .collect();
-    let keep = match (mains.is_empty(), others.is_empty()) {
+    match (mains.is_empty(), others.is_empty()) {
         (false, true) => format!("Keep exactly {}.", join_and(&mains)),
         (false, false) => format!(
             "Keep exactly {}, plus {}.",
@@ -38,16 +66,7 @@ pub fn photo_prompt(job: &Job) -> String {
             join_and(&others)
         ),
         (true, _) => format!("Keep only {}.", join_and(&others)),
-    };
-    // "do not add any other flowers": Phase 4 사진화에서 틀린 경우는 대부분 AI가 빈자리에 꽃을 더한 것이었다.
-    // 초록 잎 금지: 잎을 고르지 않아도 AI가 고사리·잎을 채워 넣어 나뭇잎 묶음처럼 보였다(Phase 10)
-    format!(
-        "Turn this into a realistic professional photo of {subject} wrapped in {} with a ribbon. \
-         {keep} Do not change the flower types, colors or count, and do not add any other flowers. \
-         Do not add any green leaves, ferns, eucalyptus or other foliage: fill the gaps between the blooms only with the flowers listed above. \
-         The arrangement may be adjusted slightly to look more natural. Soft natural light, plain background.",
-        job.wrapping_en
-    )
+    }
 }
 
 /// 꽃 이름의 복수형. 시드의 주인공 꽃 이름에 맞춘 규칙(자음 + y → ies, s로 끝나면 그대로, 나머지 + s)
@@ -78,6 +97,7 @@ fn join_and(items: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::job::View;
     use bouquet_core::input::{BouquetInput, Size};
 
     fn flower(flower_en: &str, color_en: &str, role: &str, stems: u16) -> JobFlower {
@@ -107,7 +127,40 @@ mod tests {
             guide_url: "/api/previews/Ab3dE6gH9k/guide.png".into(),
             flowers,
             wrapping_en: "brown kraft paper".into(),
+            view: View::Front,
         }
+    }
+
+    #[test]
+    fn an_angle_photo_moves_the_camera_and_keeps_the_same_flowers() {
+        let mut job = job(
+            Shape::Round,
+            vec![
+                flower("baby's breath", "white", "filler", 6),
+                flower("rose", "cream", "main", 3),
+                flower("rose", "hot pink", "main", 4),
+            ],
+        );
+        job.view = View::Left;
+        assert_eq!(
+            angle_prompt(&job),
+            "Show the exact same bouquet photographed from a different camera position: the camera is \
+             slightly higher than before and moved about 30 degrees to the left around the bouquet, \
+             looking down at about 20 degrees, the bouquet still standing upright. The camera orbits \
+             around the bouquet, so the flowers are seen from a new side and some flowers partly hide \
+             others. Keep exactly 3 cream roses and 4 hot pink roses, plus white baby's breath. \
+             Do not change the flower types, colors or count, and do not add or remove any flowers. \
+             Keep the same brown kraft paper and ribbon. Same soft light, plain light gray background, \
+             realistic photo."
+        );
+    }
+
+    #[test]
+    fn the_right_view_moves_the_camera_to_the_right() {
+        let mut job = job(Shape::Round, vec![flower("tulip", "yellow", "main", 7)]);
+        job.view = View::Right;
+        let prompt = angle_prompt(&job);
+        assert!(prompt.contains("30 degrees to the right"), "{prompt}");
     }
 
     #[test]
