@@ -44,6 +44,7 @@ const preview: PreviewView = {
   created_at: "2026-12-01T00:00:00Z",
   guide_url: "/api/previews/abc123XYZ0/guide.png",
   photo: { status: "queued", url: null },
+  views: [],
 };
 
 // 주소에 따라 다른 응답을 주는 가짜 fetch

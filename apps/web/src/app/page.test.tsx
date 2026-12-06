@@ -91,6 +91,7 @@ test("?from={id}면 예전 미리보기의 고른 값으로 시작한다", async
         created_at: "2026-12-01T00:00:00Z",
         guide_url: "/x",
         photo: { status: "queued", url: null },
+        views: [],
       },
     ],
   });

@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use axum::extract::rejection::JsonRejection;
-use axum::extract::{Path, State};
+use axum::extract::rejection::{JsonRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -22,7 +22,7 @@ use crate::catalog::CatalogView;
 use crate::error::ApiError;
 use crate::preview::create_preview;
 use crate::wake::{SubscriberTokens, Waker};
-use crate::worker::{photo_type, worker_router};
+use crate::worker::{ViewQuery, photo_type, view_of, worker_router};
 
 /// 모든 요청이 함께 쓰는 상태. 서버가 켜질 때 한 번 만든다.
 // Arc: 여러 스레드가 같은 값을 함께 읽게 하는 "참조 개수를 세는" 포인터.
@@ -96,7 +96,22 @@ pub struct PreviewView {
     /// UTC, RFC 3339 (예: 2026-12-01T07:21:05Z)
     pub created_at: String,
     pub guide_url: String,
+    /// 정면 사진
     pub photo: PhotoView,
+    /// 조금 위에서 왼쪽·오른쪽으로 돌린 사진. 정면이 끝나야 생기고, 한 송이와 Phase 11 전 미리보기는 비어 있다
+    pub views: Vec<AnglePhotoView>,
+}
+
+/// 각도 사진 하나의 상태
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct AnglePhotoView {
+    #[ts(type = r#""left" | "right""#)]
+    pub view: String,
+    #[ts(type = r#""queued" | "running" | "done" | "failed""#)]
+    pub status: String,
+    /// done일 때만
+    pub url: Option<String>,
 }
 
 /// 사진화 상태. 웹은 queued·running이면 밑그림을 보여 주며 기다리고, done이면 사진으로 바꾼다
@@ -172,25 +187,45 @@ async fn get_preview(
     let status =
         status.ok_or_else(|| ApiError::Internal(format!("미리보기 {id}에 사진화 작업이 없다")))?;
     let url = (status == "done").then(|| format!("/api/previews/{id}/photo"));
+    // 각도는 정면 다음이라 left, right 순(글자 순서와 같다)
+    let angle_rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT view, status FROM photo_jobs WHERE preview_id = $1 AND view <> 'front' ORDER BY view",
+    )
+    .bind(&id)
+    .fetch_all(&state.pool)
+    .await?;
+    let views = angle_rows
+        .into_iter()
+        .map(|(view, status)| AnglePhotoView {
+            url: (status == "done").then(|| format!("/api/previews/{id}/photo?view={view}")),
+            view,
+            status,
+        })
+        .collect();
     Ok(Json(PreviewView {
         seed: u32::try_from(seed).expect("0 ~ 2^32-1 (CHECK)"),
         input,
         created_at,
         guide_url: format!("/api/previews/{id}/guide.png"),
         photo: PhotoView { status, url },
+        views,
         id,
     }))
 }
 
+// ?view=left처럼 각도를 고른다. 없으면 정면
 async fn get_photo(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    view: Result<Query<ViewQuery>, QueryRejection>,
 ) -> Result<Response, ApiError> {
+    let view = view_of(view)?;
     // done이 아니면 사진이 없다(CHECK) → 404. 웹은 상태가 done일 때만 이 주소를 쓴다
     let photo: Option<Vec<u8>> = sqlx::query_scalar(
-        "SELECT photo FROM photo_jobs WHERE preview_id = $1 AND view = 'front' AND status = 'done'",
+        "SELECT photo FROM photo_jobs WHERE preview_id = $1 AND view = $2 AND status = 'done'",
     )
     .bind(&id)
+    .bind(&view)
     .fetch_optional(&state.pool)
     .await?;
     let photo = photo.ok_or(ApiError::NotFound)?;
@@ -491,6 +526,8 @@ mod tests {
         assert_eq!(body["input"]["items"][1]["color"], "white");
         assert_eq!(body["input"]["shape"], "round");
         assert_eq!(body["guide_url"], format!("/api/previews/{id}/guide.png"));
+        // 정면 사진이 끝나기 전에는 각도 사진이 없다
+        assert_eq!(body["views"], json!([]));
         // 2026-12-01T07:21:05Z 모양
         let created_at = body["created_at"].as_str().unwrap();
         assert_eq!(created_at.len(), 20, "{created_at}");
@@ -773,5 +810,84 @@ mod tests {
         assert_eq!(photo.status(), StatusCode::OK);
         let bytes = to_bytes(photo.into_body(), usize::MAX).await.unwrap();
         assert_eq!(bytes.as_ref(), PHOTO);
+    }
+
+    // ---- 각도 사진 (Phase 11) ----
+
+    const ANGLE: &[u8] = &[0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', 9, 9, 9];
+
+    // 각도 작업을 하나 가져가 끝낸다(새 워커처럼)
+    async fn finish_angle(pool: &PgPool, id: &str, bytes: &[u8]) {
+        let job = claim_job(pool, true).await.unwrap().unwrap();
+        complete_job(pool, id, &job.view, bytes, "qwen/angle-1", 78)
+            .await
+            .unwrap();
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_preview_lists_its_angle_photos(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let (_, created) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        let id = created["id"].as_str().unwrap();
+        let uri = format!("/api/previews/{id}");
+
+        // 정면이 끝나기 전에는 각도가 없다
+        assert_eq!(json_of(get(&state, &uri).await).await["views"], json!([]));
+
+        claim_job(&pool, false).await.unwrap().unwrap();
+        complete_job(&pool, id, "front", PHOTO, "qwen/1", 77)
+            .await
+            .unwrap();
+        finish_angle(&pool, id, ANGLE).await; // left
+        assert_eq!(
+            json_of(get(&state, &uri).await).await["views"],
+            json!([
+                { "view": "left", "status": "done", "url": format!("/api/previews/{id}/photo?view=left") },
+                { "view": "right", "status": "queued", "url": null },
+            ])
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn an_angle_photo_is_served_once_it_is_done(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let (_, created) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        let id = created["id"].as_str().unwrap();
+        let left = format!("/api/previews/{id}/photo?view=left");
+        claim_job(&pool, false).await.unwrap().unwrap();
+        complete_job(&pool, id, "front", PHOTO, "qwen/1", 77)
+            .await
+            .unwrap();
+        assert_eq!(get(&state, &left).await.status(), StatusCode::NOT_FOUND);
+
+        finish_angle(&pool, id, ANGLE).await;
+        let response = get(&state, &left).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let cache = response.headers()["cache-control"]
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(cache.contains("immutable"), "{cache}");
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(bytes.as_ref(), ANGLE);
+        // 각도 없이 부르면 여전히 정면
+        let front = get(&state, &format!("/api/previews/{id}/photo")).await;
+        let bytes = to_bytes(front.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(bytes.as_ref(), PHOTO);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn an_unknown_photo_view_is_400(pool: PgPool) {
+        let state = test_state(pool).await;
+        let response = get(&state, "/api/previews/Ab3dE6gH9k/photo?view=top").await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
 }

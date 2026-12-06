@@ -39,6 +39,7 @@ const preview: PreviewView = {
   created_at: "2026-12-01T07:21:05Z",
   guide_url: "/api/previews/abc123XYZ0/guide.png",
   photo: { status: "queued", url: null },
+  views: [],
 };
 
 describe("fetchCatalog", () => {

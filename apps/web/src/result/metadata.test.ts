@@ -26,6 +26,7 @@ const preview = (photo: PhotoView): PreviewView => ({
   created_at: "2026-12-01T00:00:00Z",
   guide_url: "/api/previews/abc/guide.png",
   photo,
+  views: [],
 });
 
 describe("previewMetadata", () => {

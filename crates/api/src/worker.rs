@@ -97,7 +97,7 @@ struct ClaimQuery {
 
 /// `complete?view=left`처럼 어느 각도의 작업인지. 없으면 정면(예전 워커)
 #[derive(Debug, Deserialize)]
-struct ViewQuery {
+pub(crate) struct ViewQuery {
     #[serde(default = "front")]
     view: String,
 }
@@ -107,7 +107,7 @@ fn front() -> String {
 }
 
 // 주소의 view를 확인해 꺼낸다. 만들지 않는 각도(예: top)는 400
-fn view_of(query: Result<Query<ViewQuery>, QueryRejection>) -> Result<String, ApiError> {
+pub(crate) fn view_of(query: Result<Query<ViewQuery>, QueryRejection>) -> Result<String, ApiError> {
     let Query(query) = query.map_err(|rejection| ApiError::BadRequest(rejection.body_text()))?;
     if ["front", "left", "right"].contains(&query.view.as_str()) {
         Ok(query.view)
