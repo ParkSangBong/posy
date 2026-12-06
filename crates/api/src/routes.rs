@@ -162,7 +162,7 @@ async fn get_preview(
         r#"SELECT p.seed, p.input,
                   to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
                   j.status
-           FROM previews p LEFT JOIN photo_jobs j ON j.preview_id = p.id
+           FROM previews p LEFT JOIN photo_jobs j ON j.preview_id = p.id AND j.view = 'front'
            WHERE p.id = $1"#,
     )
     .bind(&id)
@@ -188,7 +188,7 @@ async fn get_photo(
 ) -> Result<Response, ApiError> {
     // done이 아니면 사진이 없다(CHECK) → 404. 웹은 상태가 done일 때만 이 주소를 쓴다
     let photo: Option<Vec<u8>> = sqlx::query_scalar(
-        "SELECT photo FROM photo_jobs WHERE preview_id = $1 AND status = 'done'",
+        "SELECT photo FROM photo_jobs WHERE preview_id = $1 AND view = 'front' AND status = 'done'",
     )
     .bind(&id)
     .fetch_optional(&state.pool)
@@ -570,12 +570,14 @@ mod tests {
             photo_of(&state, id).await,
             json!({ "status": "queued", "url": null })
         );
-        claim_job(&pool).await.unwrap().unwrap();
+        claim_job(&pool, false).await.unwrap().unwrap();
         assert_eq!(
             photo_of(&state, id).await,
             json!({ "status": "running", "url": null })
         );
-        complete_job(&pool, id, PHOTO, "qwen/1", 77).await.unwrap();
+        complete_job(&pool, id, "front", PHOTO, "qwen/1", 77)
+            .await
+            .unwrap();
         assert_eq!(
             photo_of(&state, id).await,
             json!({ "status": "done", "url": format!("/api/previews/{id}/photo") })
@@ -592,8 +594,10 @@ mod tests {
         .await;
         let id = created["id"].as_str().unwrap();
         for _ in 0..crate::jobs::MAX_ATTEMPTS {
-            claim_job(&pool).await.unwrap().unwrap();
-            fail_job(&pool, id, "송이 수가 틀렸다").await.unwrap();
+            claim_job(&pool, false).await.unwrap().unwrap();
+            fail_job(&pool, id, "front", "송이 수가 틀렸다")
+                .await
+                .unwrap();
         }
         assert_eq!(
             photo_of(&state, id).await,
@@ -616,8 +620,10 @@ mod tests {
         assert_eq!(waiting.status(), StatusCode::NOT_FOUND);
         assert_eq!(json_of(waiting).await, json!({ "error": "not_found" }));
 
-        claim_job(&pool).await.unwrap().unwrap();
-        complete_job(&pool, id, PHOTO, "qwen/1", 77).await.unwrap();
+        claim_job(&pool, false).await.unwrap().unwrap();
+        complete_job(&pool, id, "front", PHOTO, "qwen/1", 77)
+            .await
+            .unwrap();
         let response = get(&state, &uri).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()["content-type"], "image/png");
@@ -647,8 +653,10 @@ mod tests {
         )
         .await;
         let id = created["id"].as_str().unwrap();
-        claim_job(&pool).await.unwrap().unwrap();
-        complete_job(&pool, id, JPEG, "qwen/1", 77).await.unwrap();
+        claim_job(&pool, false).await.unwrap().unwrap();
+        complete_job(&pool, id, "front", JPEG, "qwen/1", 77)
+            .await
+            .unwrap();
 
         let response = get(&state, &format!("/api/previews/{id}/photo")).await;
         assert_eq!(response.status(), StatusCode::OK);
@@ -741,5 +749,29 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::CREATED);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn angle_jobs_do_not_change_the_front_photo(pool: PgPool) {
+        // 미리보기의 photo는 계속 정면 사진이다(각도는 따로 보여 준다)
+        let state = test_state(pool.clone()).await;
+        let (_, created) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        let id = created["id"].as_str().unwrap();
+        claim_job(&pool, true).await.unwrap().unwrap();
+        complete_job(&pool, id, "front", PHOTO, "qwen/1", 77)
+            .await
+            .unwrap();
+
+        let preview = get(&state, &format!("/api/previews/{id}")).await;
+        assert_eq!(preview.status(), StatusCode::OK);
+        assert_eq!(json_of(preview).await["photo"]["status"], "done");
+        let photo = get(&state, &format!("/api/previews/{id}/photo")).await;
+        assert_eq!(photo.status(), StatusCode::OK);
+        let bytes = to_bytes(photo.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(bytes.as_ref(), PHOTO);
     }
 }

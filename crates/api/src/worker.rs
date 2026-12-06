@@ -89,7 +89,7 @@ async fn pubsub_token(State(state): State<AppState>) -> Result<Response, ApiErro
 
 // 작업이 있으면 200 + 작업, 없으면 204(본문 없음). 워커는 204면 잠시 쉬었다 다시 묻는다
 async fn claim(State(state): State<AppState>) -> Result<Response, ApiError> {
-    Ok(match claim_job(&state.pool).await? {
+    Ok(match claim_job(&state.pool, false).await? {
         Some(job) => Json(job).into_response(),
         None => StatusCode::NO_CONTENT.into_response(),
     })
@@ -117,7 +117,7 @@ async fn complete(
     if photo_type(&body).is_none() {
         return Err(ApiError::BadRequest("본문이 PNG·JPEG가 아니다".into()));
     }
-    if complete_job(&state.pool, &id, &body, version, seed).await? {
+    if complete_job(&state.pool, &id, "front", &body, version, seed).await? {
         Ok(Json(json!({ "status": "done" })))
     } else {
         Err(ApiError::Conflict("running인 작업이 아니다".into()))
@@ -139,7 +139,7 @@ async fn fail(
     if request.error.trim().is_empty() {
         return Err(ApiError::BadRequest("실패 이유가 비어 있다".into()));
     }
-    let status = match fail_job(&state.pool, &id, &request.error).await? {
+    let status = match fail_job(&state.pool, &id, "front", &request.error).await? {
         Some(AfterFailure::Queued) => "queued",
         Some(AfterFailure::Failed) => "failed",
         None => return Err(ApiError::Conflict("running인 작업이 아니다".into())),
