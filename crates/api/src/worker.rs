@@ -2,8 +2,8 @@
 //! 모든 요청에 `Authorization: Bearer <WORKER_TOKEN>`이 있어야 한다.
 
 use axum::body::Bytes;
-use axum::extract::rejection::JsonRejection;
-use axum::extract::{DefaultBodyLimit, Path, Request, State};
+use axum::extract::rejection::{JsonRejection, QueryRejection};
+use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -87,9 +87,42 @@ async fn pubsub_token(State(state): State<AppState>) -> Result<Response, ApiErro
     Ok(Json(issued).into_response())
 }
 
+/// `claim?angles=true`: 각도 사진도 만들 줄 아는 워커. 없으면 false(정면만 받는 예전 워커)
+#[derive(Debug, Deserialize)]
+struct ClaimQuery {
+    // #[serde(default)]: 주소에 이 값이 없으면 bool의 기본값(false)으로 채운다
+    #[serde(default)]
+    angles: bool,
+}
+
+/// `complete?view=left`처럼 어느 각도의 작업인지. 없으면 정면(예전 워커)
+#[derive(Debug, Deserialize)]
+struct ViewQuery {
+    #[serde(default = "front")]
+    view: String,
+}
+
+fn front() -> String {
+    "front".into()
+}
+
+// 주소의 view를 확인해 꺼낸다. 만들지 않는 각도(예: top)는 400
+fn view_of(query: Result<Query<ViewQuery>, QueryRejection>) -> Result<String, ApiError> {
+    let Query(query) = query.map_err(|rejection| ApiError::BadRequest(rejection.body_text()))?;
+    if ["front", "left", "right"].contains(&query.view.as_str()) {
+        Ok(query.view)
+    } else {
+        Err(ApiError::BadRequest(format!("모르는 각도: {}", query.view)))
+    }
+}
+
 // 작업이 있으면 200 + 작업, 없으면 204(본문 없음). 워커는 204면 잠시 쉬었다 다시 묻는다
-async fn claim(State(state): State<AppState>) -> Result<Response, ApiError> {
-    Ok(match claim_job(&state.pool, false).await? {
+async fn claim(
+    State(state): State<AppState>,
+    query: Result<Query<ClaimQuery>, QueryRejection>,
+) -> Result<Response, ApiError> {
+    let Query(query) = query.map_err(|rejection| ApiError::BadRequest(rejection.body_text()))?;
+    Ok(match claim_job(&state.pool, query.angles).await? {
         Some(job) => Json(job).into_response(),
         None => StatusCode::NO_CONTENT.into_response(),
     })
@@ -99,9 +132,11 @@ async fn claim(State(state): State<AppState>) -> Result<Response, ApiError> {
 async fn complete(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    view: Result<Query<ViewQuery>, QueryRejection>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
+    let view = view_of(view)?;
     let version = headers
         .get("x-workflow-version")
         .and_then(|value| value.to_str().ok())
@@ -117,7 +152,7 @@ async fn complete(
     if photo_type(&body).is_none() {
         return Err(ApiError::BadRequest("본문이 PNG·JPEG가 아니다".into()));
     }
-    if complete_job(&state.pool, &id, "front", &body, version, seed).await? {
+    if complete_job(&state.pool, &id, &view, &body, version, seed).await? {
         Ok(Json(json!({ "status": "done" })))
     } else {
         Err(ApiError::Conflict("running인 작업이 아니다".into()))
@@ -133,13 +168,15 @@ struct FailRequest {
 async fn fail(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    view: Result<Query<ViewQuery>, QueryRejection>,
     body: Result<Json<FailRequest>, JsonRejection>,
 ) -> Result<Json<Value>, ApiError> {
+    let view = view_of(view)?;
     let Json(request) = body.map_err(|rejection| ApiError::BadRequest(rejection.body_text()))?;
     if request.error.trim().is_empty() {
         return Err(ApiError::BadRequest("실패 이유가 비어 있다".into()));
     }
-    let status = match fail_job(&state.pool, &id, "front", &request.error).await? {
+    let status = match fail_job(&state.pool, &id, &view, &request.error).await? {
         Some(AfterFailure::Queued) => "queued",
         Some(AfterFailure::Failed) => "failed",
         None => return Err(ApiError::Conflict("running인 작업이 아니다".into())),
@@ -517,5 +554,95 @@ mod tests {
                 "subscription": "projects/p/subscriptions/posy-worker"
             })
         );
+    }
+
+    // ---- 각도 사진 (Phase 11) ----
+
+    // 정면 사진을 끝내 각도 작업 둘을 쌓는다(예전 워커처럼 view 없이)
+    async fn finish_front(state: &AppState, id: &str) {
+        claim(state).await;
+        let uri = format!("/api/worker/jobs/{id}/complete");
+        let headers = [("x-workflow-version", "qwen/1"), ("x-photo-seed", "77")];
+        let (status, _) =
+            worker_post(state, &uri, Some(WORKER_TOKEN), &headers, PNG.to_vec()).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+
+    const CLAIM_ANGLES: &str = "/api/worker/jobs/claim?angles=true";
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn only_a_worker_asking_for_angles_gets_angle_jobs(pool: PgPool) {
+        let state = test_state(pool).await;
+        let id = new_preview(&state, 7).await;
+        finish_front(&state, &id).await;
+
+        // 지금 데스크톱의 worker.exe처럼 묻지 않으면 각도 작업은 없다
+        let (status, _) = claim(&state).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+
+        let (status, job) =
+            worker_post(&state, CLAIM_ANGLES, Some(WORKER_TOKEN), &[], vec![]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            (job["preview_id"].as_str(), job["view"].as_str()),
+            (Some(id.as_str()), Some("left"))
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn complete_and_fail_name_their_view(pool: PgPool) {
+        let state = test_state(pool).await;
+        let id = new_preview(&state, 7).await;
+        finish_front(&state, &id).await;
+        worker_post(&state, CLAIM_ANGLES, Some(WORKER_TOKEN), &[], vec![]).await; // left
+        worker_post(&state, CLAIM_ANGLES, Some(WORKER_TOKEN), &[], vec![]).await; // right
+
+        let headers = [
+            ("x-workflow-version", "qwen/angle-1"),
+            ("x-photo-seed", "78"),
+        ];
+        let (status, body) = worker_post(
+            &state,
+            &format!("/api/worker/jobs/{id}/complete?view=left"),
+            Some(WORKER_TOKEN),
+            &headers,
+            PNG.to_vec(),
+        )
+        .await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::OK, json!({ "status": "done" }))
+        );
+
+        let (status, body) = worker_post(
+            &state,
+            &format!("/api/worker/jobs/{id}/fail?view=right"),
+            Some(WORKER_TOKEN),
+            &[("content-type", "application/json")],
+            json!({ "error": "ComfyUI에 연결할 수 없다" })
+                .to_string()
+                .into_bytes(),
+        )
+        .await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::OK, json!({ "status": "queued" }))
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn an_unknown_view_is_400(pool: PgPool) {
+        // 바로 위(top) 같은 각도는 만들지 않는다
+        let state = test_state(pool).await;
+        let id = new_preview(&state, 7).await;
+        let (status, _) = worker_post(
+            &state,
+            &format!("/api/worker/jobs/{id}/complete?view=top"),
+            Some(WORKER_TOKEN),
+            &[("x-workflow-version", "v"), ("x-photo-seed", "1")],
+            PNG.to_vec(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 }
