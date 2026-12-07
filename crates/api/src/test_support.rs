@@ -28,6 +28,23 @@ pub async fn test_state(pool: PgPool) -> AppState {
     }
 }
 
+/// 왼쪽 절반은 빨강, 오른쪽 절반은 파랑인 16×8 PNG (좌우 뒤집기 확인용)
+pub fn red_blue_png() -> Vec<u8> {
+    // RgbImage::from_fn: (x, y)마다 색을 정해 이미지를 만든다
+    let image = image::RgbImage::from_fn(16, 8, |x, _| {
+        if x < 8 {
+            image::Rgb([255, 0, 0])
+        } else {
+            image::Rgb([0, 0, 255])
+        }
+    });
+    let mut png = Vec::new();
+    image
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    png
+}
+
 /// 테스트 상태의 워커 토큰
 pub const WORKER_TOKEN: &str = "test-worker-token";
 

@@ -1,4 +1,4 @@
-//! `photo_jobs` 테이블 제약조건 테스트. 미리보기 하나에 사진화 작업 하나.
+//! `photo_jobs` 테이블 제약조건 테스트. 미리보기 하나에 각도(정면·왼쪽·오른쪽)마다 작업 하나.
 //! 상태: queued(대기) → running(워커가 가져감) → done(사진 있음) / failed(포기). 실패하면 다시 queued.
 
 mod common;
@@ -159,4 +159,51 @@ async fn attempts_are_not_negative(pool: PgPool) {
         .await
         .map(|_| ());
     assert_check_violation(negative, "음수 시도 횟수");
+}
+
+#[sqlx::test]
+async fn a_job_without_a_view_is_the_front_photo(pool: PgPool) {
+    // 기존 작업과 예전 API가 넣는 작업은 view를 모른다. 모두 정면 사진이다
+    insert_preview(&pool, PREVIEW).await;
+    sqlx::query("INSERT INTO photo_jobs (preview_id) VALUES ($1)")
+        .bind(PREVIEW)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let view: String = sqlx::query_scalar("SELECT view FROM photo_jobs WHERE preview_id = $1")
+        .bind(PREVIEW)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(view, "front");
+}
+
+// 각도를 정해 대기 중인 작업 하나를 넣는다
+async fn insert_view(pool: &PgPool, view: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO photo_jobs (preview_id, view) VALUES ($1, $2)")
+        .bind(PREVIEW)
+        .bind(view)
+        .execute(pool)
+        .await
+        .map(|_| ())
+}
+
+#[sqlx::test]
+async fn one_job_per_preview_and_view(pool: PgPool) {
+    insert_preview(&pool, PREVIEW).await;
+    for view in ["front", "left", "right"] {
+        insert_view(&pool, view).await.expect("각도마다 작업 하나");
+    }
+    assert_violation(
+        insert_view(&pool, "left").await,
+        ErrorKind::UniqueViolation,
+        "같은 미리보기의 같은 각도에 작업 둘",
+    );
+}
+
+#[sqlx::test]
+async fn view_is_front_left_or_right(pool: PgPool) {
+    // 바로 위(90도)에서 본 모습은 예쁘지 않아 만들지 않는다(Phase 11 실험)
+    insert_preview(&pool, PREVIEW).await;
+    assert_check_violation(insert_view(&pool, "top").await, "모르는 각도");
 }

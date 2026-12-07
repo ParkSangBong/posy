@@ -12,6 +12,8 @@ bouquet-core = { path = "../bouquet-core" }
 axum = "0.8.9"
 # render: 장면 → 밑그림 PNG
 render = { path = "../render" }
+# image: 왼쪽 각도 사진을 좌우로 뒤집어 오른쪽 사진을 만든다(ADR-0009). 워커와 같은 버전, PNG·JPEG만 켠다
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 # rand: 미리보기 id(공유 링크)를 OS 난수로 만든다. 레이아웃 seed(core의 Rng)와는 별개
 rand = "0.10.4"
 # reqwest: 새 작업이 생기면 Pub/Sub에 알린다(워커와 같은 버전). rustls = https로 Google API에 닿는다

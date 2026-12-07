@@ -4,7 +4,7 @@
 
 **써 보기: [posy.quitelog.com](https://posy.quitelog.com)** (휴대폰에서 보기 좋게 만들었어요)
 
-> Phase 10(꽃다발을 더 예쁘게)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 1~2분 걸리고, 데스크톱이 꺼져 있거나 게임 중이면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md), 새 작업 알림은 [ADR-0008](docs/adr/0008-instant-wake-pubsub.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
+> Phase 11(여러 각도에서 보기)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 1~2분 걸리고, 1분 반쯤 뒤 왼쪽·오른쪽에서 본 사진도 붙어요. 데스크톱이 꺼져 있거나 게임 중이면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md), 새 작업 알림은 [ADR-0008](docs/adr/0008-instant-wake-pubsub.md), 각도 사진은 [ADR-0009](docs/adr/0009-angle-photos.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
 
 ## 어떤 서비스인가요?
 
@@ -54,6 +54,7 @@ flowchart LR
 
 - 백엔드가 **장면 데이터**(꽃별 위치·회전·크기·레이어 순서·포장지)를 계산하고, 꽃 재료 이미지를 장면대로 붙여 **밑그림**을 바로 만들어요.
 - 개인 데스크톱의 **AI 워커**가 밑그림을 실제 사진처럼 바꿔요(한 장에 약 1분). 새 작업은 Pub/Sub 신호로 몇 초 안에 알아채요. 꽃 종류·색·송이 수는 유지하고, 배치는 더 자연스럽게 다듬을 수 있어요.
+- 정면 사진이 나오면 워커가 그 사진을 조금 위에서 왼쪽으로 30도 돌려 본 모습으로 다시 그리고, API가 그 사진을 좌우로 뒤집어 오른쪽 사진을 만들어요(한 송이 꽃은 빼요). 결과 화면에서 넘겨 볼 수 있어요([ADR-0009](docs/adr/0009-angle-photos.md)).
 - 같은 입력과 같은 seed면 밑그림은 항상 같아요. AI 결과는 한 번 만들면 저장해서 다시 써요.
 - 이렇게 정한 이유는 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md)에 있어요. Phase 4 마지막 시험에서 밑그림 24장 중 23장을 AI가 꽃 종류·색·송이 수 그대로 사진화했어요.
 
@@ -67,9 +68,9 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 |---|---|---|
 | `GET /api/catalog` | 웹 | 꽃·색(이름, hex)·꽃말·크기별 송이 수·포장지 |
 | `POST /api/previews` | 웹 | 고른 값 + seed → 미리보기 만들기(같은 꽃다발이면 다시 쓰기). 만들 수 없으면 422 + 에러·경고 |
-| `GET /api/previews/{id}` | 웹(공유 링크) | 입력, seed, 사진화 상태(queued·running·done·failed) |
-| `GET /api/previews/{id}/guide.png`, `photo` | 웹 | 밑그림(PNG), 사진(끝났을 때, JPEG 또는 PNG) |
-| `POST /api/worker/jobs/claim`, `{id}/complete`, `{id}/fail` | 데스크톱 워커 | 작업 가져가기, 사진 올리기, 실패 알리기 (`Authorization: Bearer` 토큰) |
+| `GET /api/previews/{id}` | 웹(공유 링크) | 입력, seed, 사진화 상태(queued·running·done·failed), 각도 사진 상태(`views`) |
+| `GET /api/previews/{id}/guide.png`, `photo` | 웹 | 밑그림(PNG), 사진(끝났을 때, JPEG 또는 PNG). 각도 사진은 `photo?view=left`, `right` |
+| `POST /api/worker/jobs/claim`, `{id}/complete`, `{id}/fail` | 데스크톱 워커 | 작업 가져가기(`?angles=true`면 각도 작업도), 사진 올리기, 실패 알리기(`?view=`, 없으면 정면) (`Authorization: Bearer` 토큰) |
 | `POST /api/worker/pubsub-token` | 데스크톱 워커 | 새 작업 신호를 받을 Pub/Sub 구독 토큰(1시간)을 대신 받아 주기. DB를 건드리지 않아요 |
 
 ## 로드맵
@@ -87,7 +88,8 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 8 | 배포·운영: Vercel + Cloud Run(서울) + Neon, 비용 안전장치, 데스크톱 워커, 솔직한 대기 안내 ✅ ([ADR-0007](docs/adr/0007-deployment.md)) |
 | 9 | 새 작업 바로 알아채기: Pub/Sub 신호로 쉬던 워커가 몇 초 안에 시작 ✅ ([ADR-0008](docs/adr/0008-instant-wake-pubsub.md)) |
 | 10 | 꽃다발을 더 예쁘게: 초록 잎 대신 팜파스·라그라스 소재, 사진에 잎 넣지 않기, 포장지 8색 ✅ ([devlog](docs/devlog/phase-10.md)) |
-| 다음 | [backlog](docs/backlog.md): 여러 각도에서 보기, 대기 화면 다시 설계, 꽃 재료 자연스럽게, 가격 범위 |
+| 11 | 여러 각도에서 보기: 정면 사진을 AI로 다시 그린 왼쪽 사진과 그것을 뒤집은 오른쪽 사진 ✅ ([ADR-0009](docs/adr/0009-angle-photos.md)) |
+| 다음 | [backlog](docs/backlog.md): 대기 화면 다시 설계, 꽃 재료 자연스럽게, 가격 범위 |
 
 ## 기술 스택
 
@@ -174,6 +176,10 @@ openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add posy-worker-toke
 ```
 
 그다음 Deploy API를 다시 실행해 API가 새 값을 읽게 하고, 워커도 새 값으로 다시 켠다.
+
+### API와 워커를 함께 바꿀 때
+
+API를 먼저 배포하고(main 머지), 워커는 그다음 `just deploy-worker`로 바꾼다. API는 각도를 묻지 않는 예전 워커에게 정면 작업만 주므로, 그사이에도 정면 사진은 계속 나온다.
 
 ## 레포 구조
 
