@@ -6,7 +6,7 @@ use bouquet_core::layout::{PlacedFlower, SPIKE_FLOWERS, Scene};
 
 use std::collections::BTreeMap;
 
-use crate::assets::{AssetImage, AssetLibrary, RenderError};
+use crate::assets::{AssetImage, AssetLibrary, RenderError, View};
 use crate::frame::{CANVAS_HEIGHT, CANVAS_WIDTH, Frame};
 use crate::wrap::{paper_shape, wrap_svg};
 
@@ -124,6 +124,43 @@ pub fn place_flower(p: &PlacedFlower, image: &AssetImage, frame: &Frame) -> Flow
     }
 }
 
+/// 가운데에서 이만큼(가장 먼 꽃까지 거리의 비율)보다 먼 꽃이 가장자리다 (Phase 14 실험 값)
+const RIM_RATIO: f64 = 0.55;
+
+/// 가운데에서 (dx, dy) 쪽에 있는 꽃의 재료를 돌릴 각도(도, 시계 방향). 재료의 위쪽(꽃의 얼굴)이
+/// 바깥을 보게 한다. 장면 y도 이미지처럼 아래로 커져서 위쪽 (0, -1)이 0도, 오른쪽이 90도다
+pub(crate) fn outward_deg(dx: f64, dy: f64) -> f64 {
+    dx.atan2(-dy).to_degrees()
+}
+
+/// 꽃마다 가장자리면 바깥으로 돌릴 각도, 아니면 None. 위에서 본 주인공 꽃만 본다
+/// (옆모습·꽃대 재료는 기울여도 달라 보이지 않고, 필러·소재는 꽃다발의 모양을 정하지 않는다).
+/// 가운데는 그 꽃들의 평균 위치다
+pub(crate) fn rim_turns(flowers: &[PlacedFlower]) -> Vec<Option<f64>> {
+    let turns = |p: &PlacedFlower| {
+        p.role == Role::Main
+            && !SIDE_VIEW.contains(&p.flower.as_str())
+            && !SPIKES.contains(&p.flower.as_str())
+    };
+    let tops: Vec<&PlacedFlower> = flowers.iter().filter(|p| turns(p)).collect();
+    if tops.is_empty() {
+        return vec![None; flowers.len()];
+    }
+    let n = tops.len() as f64;
+    let cx = tops.iter().map(|p| p.x_mm).sum::<f64>() / n;
+    let cy = tops.iter().map(|p| p.y_mm).sum::<f64>() / n;
+    let dist = |p: &PlacedFlower| (p.x_mm - cx).hypot(p.y_mm - cy);
+    // fold: 처음 값(0)에서 시작해 하나씩 큰 값을 남긴다 (f64에는 max()가 없어서 이렇게 쓴다)
+    let farthest = tops.iter().map(|p| dist(p)).fold(0.0, f64::max);
+    flowers
+        .iter()
+        .map(|p| {
+            let rim = turns(p) && farthest > 0.0 && dist(p) > RIM_RATIO * farthest;
+            rim.then(|| outward_deg(p.x_mm - cx, p.y_mm - cy))
+        })
+        .collect()
+}
+
 /// 송이 하나의 SVG 조각. `id`는 SVG 안에서 겹치지 않는 번호(잘라내기 영역 이름에 쓴다)
 pub fn flower_svg(b: &FlowerBox, png: &[u8], id: usize) -> String {
     use base64::Engine;
@@ -157,14 +194,41 @@ pub fn scene_svg(scene: &Scene, library: &AssetLibrary, hex: &str) -> Result<Str
     );
     svg += &wrap.behind;
 
-    // 같은 꽃·색이 몇 번째 나왔는지 세서 재료를 번갈아 쓴다
-    let mut seen: BTreeMap<(&str, &str), usize> = BTreeMap::new();
-    for (id, p) in scene.flowers.iter().enumerate() {
-        let occurrence = seen.entry((&p.flower, &p.color)).or_default();
-        let image = library.pick(&p.flower, &p.color, *occurrence)?;
-        // *occurrence: 빌린 값(&mut usize)이 가리키는 숫자 자체를 바꾼다
+    // 가장자리 꽃은 비스듬한 재료를 바깥쪽으로 기울여, 꽃마다 방향이 달라 보이게 한다(Phase 14).
+    // 같은 꽃·색의 가장자리 송이는 비스듬 → 비스듬 → 봉오리 순서로 쓴다(봉오리 재료가 없으면 비스듬만)
+    let turns = rim_turns(&scene.flowers);
+    // 같은 꽃·색이 몇 번째 나왔는지 방향별로 세서 재료를 번갈아 쓴다
+    let mut seen: BTreeMap<(&str, &str, View), usize> = BTreeMap::new();
+    let mut rim_seen: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+    for (id, (p, turn)) in scene.flowers.iter().zip(&turns).enumerate() {
+        let kind = (p.flower.as_str(), p.color.as_str());
+        let has = |view| library.pick_view(kind.0, kind.1, view, 0).is_some();
+        // 비스듬한 재료가 없는 꽃은 가장자리여도 지금처럼 정면으로 그린다
+        let outward = turn.filter(|_| has(View::Angled));
+        let view = match outward {
+            Some(_) => {
+                let k = rim_seen.entry(kind).or_default();
+                let view = if *k % 3 == 2 && has(View::Bud) {
+                    View::Bud
+                } else {
+                    View::Angled
+                };
+                // *k: 빌린 값(&mut usize)이 가리키는 숫자 자체를 바꾼다
+                *k += 1;
+                view
+            }
+            None => View::Front,
+        };
+        let occurrence = seen.entry((kind.0, kind.1, view)).or_default();
+        let image = library
+            .pick_view(kind.0, kind.1, view, *occurrence)
+            .ok_or_else(|| RenderError::MissingAsset {
+                flower: p.flower.clone(),
+                color: p.color.clone(),
+            })?;
         *occurrence += 1;
-        let b = place_flower(p, image, &frame);
+        let mut b = place_flower(p, image, &frame);
+        b.rotation_deg += outward.unwrap_or(0.0);
         svg += &format!(
             r#"<g filter="url(#shadow)">{}</g>"#,
             flower_svg(&b, &image.png, id)
@@ -552,5 +616,120 @@ mod tests {
         let a = scene_svg(&sample_scene(), &library(), "#C8A27A").unwrap();
         let b = scene_svg(&sample_scene(), &library(), "#C8A27A").unwrap();
         assert_eq!(a, b);
+    }
+
+    // ---- 가장자리 꽃 (rim_turns, outward_deg) ----
+
+    #[test]
+    fn outward_turn_points_the_image_top_away_from_the_middle() {
+        assert!(close(outward_deg(0.0, -1.0), 0.0)); // 위쪽 꽃: 그대로
+        assert!(close(outward_deg(1.0, 0.0), 90.0)); // 오른쪽
+        assert!(close(outward_deg(0.0, 1.0), 180.0)); // 아래쪽
+        assert!(close(outward_deg(-1.0, 0.0), -90.0)); // 왼쪽
+    }
+
+    #[test]
+    fn only_top_view_main_flowers_far_from_the_middle_turn() {
+        let flowers = [
+            at("rose", "red", Role::Main, 0.0, 0.0),
+            at("rose", "red", Role::Main, 50.0, 0.0),
+            at("rose", "red", Role::Main, -50.0, 0.0),
+            at("rose", "red", Role::Main, 0.0, -50.0),
+            at("rose", "red", Role::Main, 0.0, 50.0),
+            // 바깥에 있어도 돌지 않는다: 필러, 소재, 옆모습, 꽃대
+            at("gypsophila", "white", Role::Filler, 70.0, 0.0),
+            at("eucalyptus", "green", Role::Greenery, -70.0, 0.0),
+            at("tulip", "yellow", Role::Main, 0.0, -70.0),
+            at("stock", "white", Role::Main, 0.0, 70.0),
+        ];
+        let turns = rim_turns(&flowers);
+        assert_eq!(turns[0], None);
+        assert!(close(turns[1].unwrap(), 90.0) && close(turns[2].unwrap(), -90.0));
+        assert!(close(turns[3].unwrap(), 0.0) && close(turns[4].unwrap(), 180.0));
+        assert!(turns[5..].iter().all(Option::is_none), "{turns:?}");
+    }
+
+    #[test]
+    fn the_rim_starts_past_55_percent_of_the_farthest_flower() {
+        // 가운데가 (0, 0)이 되게 짝으로 놓는다. 가장 먼 꽃 100, 56%는 가장자리, 54%는 아니다
+        let d = 54.0 / 2f64.sqrt();
+        let flowers = [
+            at("rose", "red", Role::Main, 100.0, 0.0),
+            at("rose", "red", Role::Main, -100.0, 0.0),
+            at("rose", "red", Role::Main, 0.0, 56.0),
+            at("rose", "red", Role::Main, 0.0, -56.0),
+            at("rose", "red", Role::Main, d, d),
+            at("rose", "red", Role::Main, -d, -d),
+        ];
+        let rim: Vec<bool> = rim_turns(&flowers).iter().map(Option::is_some).collect();
+        assert_eq!(rim, vec![true, true, true, true, false, false]);
+    }
+
+    #[test]
+    fn a_single_flower_never_turns() {
+        assert_eq!(
+            rim_turns(&[at("rose", "red", Role::Main, 0.0, 0.0)]),
+            vec![None]
+        );
+    }
+
+    // 장미 빨강: 정면 1번, 비스듬 3·4번, 봉오리 5번(with_bud일 때) (fake_png(1, 번호))
+    fn library_with_views(with_bud: bool) -> AssetLibrary {
+        let mut kinds = vec![
+            ("rose", "red", View::Front, vec![fake_png(1, 1)]),
+            (
+                "rose",
+                "red",
+                View::Angled,
+                vec![fake_png(1, 3), fake_png(1, 4)],
+            ),
+        ];
+        if with_bud {
+            kinds.push(("rose", "red", View::Bud, vec![fake_png(1, 5)]));
+        }
+        AssetLibrary::from_views(kinds)
+    }
+
+    // 가운데 장미 1송이 + 반지름 50 원 위의 장미 6송이(오른쪽 (50, 0)부터 60도씩)
+    fn ring_scene() -> Scene {
+        let mut scene = sample_scene();
+        scene.flowers = std::iter::once(at("rose", "red", Role::Main, 0.0, 0.0))
+            .chain((0..6).map(|i| {
+                let a = f64::from(i) * 60f64.to_radians();
+                at("rose", "red", Role::Main, 50.0 * a.cos(), 50.0 * a.sin())
+            }))
+            .collect();
+        scene
+    }
+
+    #[test]
+    fn rim_flowers_take_angled_angled_bud_in_turn_and_turn_outward() {
+        let svg = scene_svg(&ring_scene(), &library_with_views(true), "#C8A27A").unwrap();
+        // 가운데만 정면
+        assert_eq!(svg.matches(encoded(&fake_png(1, 1)).as_str()).count(), 1);
+        assert_eq!(svg.matches(encoded(&fake_png(1, 3)).as_str()).count(), 2);
+        assert_eq!(svg.matches(encoded(&fake_png(1, 4)).as_str()).count(), 2);
+        assert_eq!(svg.matches(encoded(&fake_png(1, 5)).as_str()).count(), 2);
+        // 오른쪽 (50, 0)의 장미: 장면 회전 10 × 0.5 + 바깥 90
+        assert!(svg.contains("rotate(95.0)"), "{svg}");
+        // 가운데 장미는 장면 회전만
+        assert_eq!(svg.matches("rotate(5.0)").count(), 1);
+    }
+
+    #[test]
+    fn without_bud_assets_the_rim_uses_angled_only() {
+        // 수국·거베라처럼 봉오리 재료가 없는 꽃
+        let svg = scene_svg(&ring_scene(), &library_with_views(false), "#C8A27A").unwrap();
+        assert_eq!(svg.matches(encoded(&fake_png(1, 3)).as_str()).count(), 3);
+        assert_eq!(svg.matches(encoded(&fake_png(1, 4)).as_str()).count(), 3);
+    }
+
+    #[test]
+    fn flowers_without_angled_assets_stay_front_and_unturned() {
+        // 정면 재료만 있으면 지금과 같다: 정면 1·2번을 번갈아, 모든 회전은 장면 회전 × 0.5
+        let svg = scene_svg(&ring_scene(), &library(), "#C8A27A").unwrap();
+        assert_eq!(svg.matches(encoded(&fake_png(1, 1)).as_str()).count(), 4);
+        assert_eq!(svg.matches(encoded(&fake_png(1, 2)).as_str()).count(), 3);
+        assert_eq!(svg.matches("rotate(5.0)").count(), 7);
     }
 }
