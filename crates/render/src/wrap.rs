@@ -345,6 +345,17 @@ mod tests {
         assert_eq!(base, with_leaf);
     }
 
+    #[test]
+    fn big_flowers_take_as_much_paper_as_their_real_size() {
+        // 큰 꽃을 작게 그리는 건 svg.rs에서만 한다. 포장지는 실제 지름대로 덮어서 지금 크기를 지킨다
+        let f = frame();
+        let low_edge = |flower| placed(flower, Role::Main, 90.0, 60.0, 80.0);
+        assert_eq!(
+            paper_shape(&scene(vec![low_edge("rose")]), &f),
+            paper_shape(&scene(vec![low_edge("hydrangea")]), &f)
+        );
+    }
+
     // 태그 `<tag ...>`마다 속성 `name`의 숫자 값
     fn attrs(svg: &str, tag: &str, name: &str) -> Vec<f64> {
         svg.split(&format!("<{tag} "))
