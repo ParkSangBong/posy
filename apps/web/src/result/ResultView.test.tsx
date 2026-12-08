@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { hydrateRoot } from "react-dom/client";
 import type { AnglePhotoView } from "@/api/types/AnglePhotoView";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PhotoView } from "@/api/types/PhotoView";
@@ -121,6 +123,32 @@ describe("ResultView: 사진과 밑그림", () => {
     const status = screen.getByRole("status").textContent;
     expect(status).toContain("사진이 아직 준비되지 않았어요");
     expect(status).toContain("다시 열어");
+  });
+
+  test("서버에서 그린 뒤 1초 늦게 이어받아도 hydration 오류가 없다", async () => {
+    vi.useFakeTimers();
+    const waiting = preview({ status: "running", url: null });
+    // 서버가 HTML을 만든 시각
+    vi.setSystemTime(new Date("2026-12-01T00:01:12Z"));
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(<ResultView preview={waiting} catalog={catalog} />);
+    document.body.appendChild(container);
+
+    // 브라우저가 1초 뒤에 이어받는다. 지난 시간 글자가 1초 어긋난다
+    vi.setSystemTime(new Date("2026-12-01T00:01:13Z"));
+    const errors: unknown[] = [];
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    // render()가 아니라 직접 붙였으니 테스트가 끝나면 직접 치운다. 안 치우면 다음 테스트 화면에 남는다
+    onTestFinished(() => {
+      act(() => root?.unmount());
+      container.remove();
+    });
+    await act(async () => {
+      root = hydrateRoot(container, <ResultView preview={waiting} catalog={catalog} />, {
+        onRecoverableError: (e) => errors.push(e),
+      });
+    });
+    expect(errors).toEqual([]);
   });
 
   test("사진화가 실패했으면 밑그림만 보여 주고 알린다", () => {

@@ -167,7 +167,10 @@ export function ResultView({
                     </li>
                   ))}
                 </ol>
-                <p className="text-sm text-muted">{elapsedLabel(elapsedSec)} 지남</p>
+                {/* 서버와 브라우저가 그리는 시각이 달라 초가 어긋날 수 있다. 이 글자만 어긋남을 허용하고 다음 상태 확인에서 맞춘다 */}
+                <p suppressHydrationWarning className="text-sm text-muted">
+                  {`${elapsedLabel(elapsedSec)} 지남`}
+                </p>
               </div>
             )}
             {showingPhoto && (
