@@ -43,7 +43,7 @@ pub fn new_preview_id() -> String {
 
 /// 레이아웃·밑그림 엔진 버전. 레이아웃이나 render를 바꿔 같은 입력·seed의 밑그림이 달라지면 올린다.
 /// 저장된 미리보기는 그대로 두고(공유 링크가 바뀌지 않게), 새 요청부터 새 엔진으로 그린다
-pub const ENGINE_VERSION: &str = "2";
+pub const ENGINE_VERSION: &str = "3";
 
 /// 최근 24시간 동안 새로 만들 수 있는 미리보기 수(전체). 새 미리보기마다 사진화 작업이 하나 생기므로
 /// 하루 사진화 수 한도도 된다. 같은 꽃다발을 다시 쓰는 요청은 세지 않는다
@@ -490,7 +490,7 @@ mod tests {
     }
 
     /// 이 ENGINE_VERSION에서 아래 꽃다발들을 그린 SVG의 해시
-    const GOLDEN: (&str, u64) = ("2", 10_258_919_454_660_612_350);
+    const GOLDEN: (&str, u64) = ("3", 790_750_486_166_172_866);
 
     #[sqlx::test(migrations = "../db/migrations")]
     async fn the_engine_draws_what_it_drew_when_its_version_was_set(pool: PgPool) {
@@ -555,6 +555,8 @@ mod tests {
                 vec![
                     item("lisianthus", "white", 3),
                     item("waxflower", "white", 3),
+                    // 큰 꽃을 그릴 때만 줄이는 규칙(render DRAW_SHRINK)도 해시에 들어가게
+                    item("hydrangea", "blue", 2),
                 ],
             ),
             (

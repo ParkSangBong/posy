@@ -53,6 +53,16 @@ const SIDE_VIEW: &[&str] = &["tulip", "calla"];
 /// 긴 꽃대 재료. 지름은 꽃대 폭이라 폭을 맞추고, 꽃대는 자르지 않는다.
 /// 레이아웃도 이 꽃들을 맨 뒤에 그리도록 순서를 정해서, 목록을 bouquet-core 한곳에 둔다
 const SPIKES: &[&str] = SPIKE_FLOWERS;
+/// 실제로 큰 꽃은 그릴 때만 이 배율로 줄인다. 실제 크기로 그리면 장미 같은 꽃을 덮어서
+/// 사진에서 큰 꽃만 눈에 띄었다. 자리와 포장지는 실제 크기 그대로라 꽃 사이가 조금 벌어지고,
+/// 그 틈은 AI 사진화가 잎과 필러로 채운다 (Phase 12, 사진 비교로 고른 값)
+const DRAW_SHRINK: &[(&str, f64)] = &[
+    ("hydrangea", 0.47),
+    ("lily", 0.53),
+    ("sunflower", 0.53),
+    ("peony", 0.67),
+    ("gerbera", 0.7),
+];
 
 pub(crate) fn look(flower: &str, role: Role) -> Look {
     // 꽃 재료는 이미 조금씩 비스듬해서 장면 회전의 절반만 준다. 잎은 그대로 돈다
@@ -84,7 +94,12 @@ pub(crate) fn look(flower: &str, role: Role) -> Look {
 /// 장면의 꽃 한 송이를 재료 이미지로 그릴 위치·크기·회전
 pub fn place_flower(p: &PlacedFlower, image: &AssetImage, frame: &Frame) -> FlowerBox {
     let l = look(&p.flower, p.role);
-    let size = p.diameter_mm * frame.scale * l.size_k;
+    // 표에 없는 꽃은 1배. find는 Option을 돌려줘서 map_or로 "없으면 1.0"을 정한다
+    let shrink = DRAW_SHRINK
+        .iter()
+        .find(|(slug, _)| *slug == p.flower)
+        .map_or(1.0, |(_, k)| *k);
+    let size = p.diameter_mm * frame.scale * l.size_k * shrink;
     let (w, h) = (f64::from(image.width), f64::from(image.height));
     let fit_width = match l.fit {
         Fit::Width => true,
@@ -228,6 +243,29 @@ mod tests {
     }
 
     #[test]
+    fn big_flowers_are_drawn_smaller_in_the_same_place() {
+        // 같은 180mm라도 수국은 그릴 때만 0.47배: 180 × 2px × 1.4 × 0.47 = 236.88px (장미는 504px)
+        let f = frame();
+        let rose = place_flower(
+            &placed("rose", Role::Main, 180.0, 0.0),
+            &image(500, 500),
+            &f,
+        );
+        let hydrangea = place_flower(
+            &placed("hydrangea", Role::Main, 180.0, 0.0),
+            &image(500, 500),
+            &f,
+        );
+        assert!(close(rose.width, 504.0), "{rose:?}");
+        assert!(
+            close(hydrangea.width, 236.88) && close(hydrangea.height, 236.88),
+            "{hydrangea:?}"
+        );
+        // 자리는 그대로
+        assert_eq!((hydrangea.x, hydrangea.y), (rose.x, rose.y));
+    }
+
+    #[test]
     fn side_view_flowers_are_anchored_high_and_cut_above_the_stem() {
         // 튤립 50mm × 2 × 1.45 = 145px 폭, 세로 2배 이미지 → 290px
         let b = place_flower(
@@ -317,7 +355,11 @@ mod tests {
             .skip(1)
             .filter_map(|l| l.split(',').next())
             .collect();
-        for slug in SIDE_VIEW.iter().chain(SPIKES) {
+        for slug in SIDE_VIEW
+            .iter()
+            .chain(SPIKES)
+            .chain(DRAW_SHRINK.iter().map(|(slug, _)| slug))
+        {
             assert!(slugs.contains(slug), "시드에 없는 꽃: {slug}");
         }
         assert!(!SIDE_VIEW.is_empty() && !SPIKES.is_empty());
