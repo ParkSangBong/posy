@@ -310,19 +310,38 @@ export function ResultView({
           </p>
         ))}
         <div className="flex flex-col gap-2">
-          {/* download: 같은 주소(/api, rewrites)의 파일이라 브라우저가 이 이름으로 내려받는다 */}
-          <a
-            href={imageUrl}
-            download={`posy-${preview.id}${showingAngle ? `-${angle}` : ""}.png`}
-            className="flex h-13 items-center justify-center gap-2 rounded-[14px] bg-accent text-base font-bold text-white"
-          >
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-              <path d="M10 3V13" />
-              <path d="M6 9L10 13L14 9" />
-              <path d="M4 16H16" />
-            </svg>
-            이미지 저장
-          </a>
+          {wait !== null ? (
+            // 기다리는 동안은 완성 사진이 없다. 밑그림을 사진으로 알고 저장하지 않게 막는다
+            <>
+              <button
+                type="button"
+                disabled
+                className="flex h-13 items-center justify-center gap-2 rounded-[14px] bg-accent text-base font-bold text-white disabled:opacity-40"
+              >
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                  <path d="M10 3V13" />
+                  <path d="M6 9L10 13L14 9" />
+                  <path d="M4 16H16" />
+                </svg>
+                이미지 저장
+              </button>
+              <p className="text-center text-[13px] text-muted">사진이 나오면 저장할 수 있어요</p>
+            </>
+          ) : (
+            // download: 같은 주소(/api, rewrites)의 파일이라 브라우저가 이 이름으로 내려받는다
+            <a
+              href={imageUrl}
+              download={`posy-${preview.id}${showingAngle ? `-${angle}` : ""}.png`}
+              className="flex h-13 items-center justify-center gap-2 rounded-[14px] bg-accent text-base font-bold text-white"
+            >
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <path d="M10 3V13" />
+                <path d="M6 9L10 13L14 9" />
+                <path d="M4 16H16" />
+              </svg>
+              이미지 저장
+            </a>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"

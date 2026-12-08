@@ -274,6 +274,27 @@ describe("ResultView: 저장·공유·다른 배치", () => {
     expect(save().getAttribute("href")).toBe("/api/previews/abc/guide.png");
   });
 
+  test("사진을 기다리는 동안에는 이미지 저장을 막고 이유를 알려 준다", () => {
+    render(<ResultView preview={preview({ status: "running", url: null })} catalog={catalog} />);
+
+    // 내려받기 링크 대신 눌리지 않는 버튼
+    expect(screen.queryByRole("link", { name: "이미지 저장" })).toBeNull();
+    const save = screen.getByRole("button", { name: "이미지 저장" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(screen.getByText("사진이 나오면 저장할 수 있어요")).toBeDefined();
+
+    // 배치 보기로 또렷하게 봐도 여전히 막는다
+    fireEvent.click(screen.getByRole("button", { name: "배치 보기" }));
+    expect(screen.queryByRole("link", { name: "이미지 저장" })).toBeNull();
+  });
+
+  test("사진을 만들지 못했으면 밑그림을 저장할 수 있다", () => {
+    render(<ResultView preview={preview({ status: "failed", url: null })} catalog={catalog} />);
+
+    expect(screen.getByRole("link", { name: "이미지 저장" }).getAttribute("href")).toBe("/api/previews/abc/guide.png");
+    expect(screen.queryByText("사진이 나오면 저장할 수 있어요")).toBeNull();
+  });
+
   test("카카오톡처럼 내려받기가 안 되는 곳을 위해 길게 눌러 저장하는 법을 알려 준다", () => {
     render(<ResultView preview={preview(done)} catalog={catalog} />);
 
