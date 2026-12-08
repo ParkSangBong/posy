@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { nextPollMs, waitNotice } from "./wait";
+import { elapsedLabel, nextPollMs, waitNotice, waitSteps } from "./wait";
 
 const MIN = 60;
 
@@ -61,5 +61,36 @@ describe("nextPollMs", () => {
 
   test("지난 시간이 음수면 막 만든 것으로 본다", () => {
     expect(nextPollMs(-30)).toBe(3000);
+  });
+});
+
+describe("waitSteps", () => {
+  test("단계는 차례 기다리기, 사진 만들기, 완성 세 개다", () => {
+    expect(waitSteps("queued").map((s) => s.label)).toEqual(["차례 기다리기", "사진 만들기", "완성"]);
+  });
+
+  test("기다리는(queued) 작업은 첫 단계가 진행 중이다", () => {
+    expect(waitSteps("queued").map((s) => s.state)).toEqual(["current", "todo", "todo"]);
+  });
+
+  test("워커가 가져간(running) 작업은 첫 단계가 끝나고 둘째 단계가 진행 중이다", () => {
+    expect(waitSteps("running").map((s) => s.state)).toEqual(["done", "current", "todo"]);
+  });
+});
+
+describe("elapsedLabel", () => {
+  test("1분 전까지는 초로 말한다(소수점은 버린다)", () => {
+    expect(elapsedLabel(0)).toBe("0초");
+    expect(elapsedLabel(12.7)).toBe("12초");
+    expect(elapsedLabel(59)).toBe("59초");
+  });
+
+  test("1분부터는 분과 초로, 초가 0이면 분만 말한다", () => {
+    expect(elapsedLabel(60)).toBe("1분");
+    expect(elapsedLabel(72)).toBe("1분 12초");
+  });
+
+  test("사용자 시계가 틀려 음수면 0초로 본다", () => {
+    expect(elapsedLabel(-30)).toBe("0초");
   });
 });
