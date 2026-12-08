@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
+import { hydrateRoot } from "react-dom/client";
 import type { AnglePhotoView } from "@/api/types/AnglePhotoView";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PhotoView } from "@/api/types/PhotoView";
@@ -74,6 +76,8 @@ describe("ResultView: 사진과 밑그림", () => {
     render(<ResultView preview={preview({ status: "running", url: null })} catalog={catalog} />);
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
+    // 기다리는 동안 밑그림은 흐리게
+    expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 밑그림 (사진을 만드는 동안 흐리게)");
     expect(screen.getByRole("status").textContent).toContain("사진을 만드는 중이에요");
     expect(screen.queryByRole("button", { name: "밑그림" })).toBeNull();
 
@@ -81,6 +85,33 @@ describe("ResultView: 사진과 밑그림", () => {
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/photo");
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  test("기다리는 동안 밑그림을 흐리게 깔고 진행 단계와 지난 시간을 보여 준다", () => {
+    vi.useFakeTimers();
+    // 미리보기를 만든 지 1분 12초 뒤, 워커가 만드는 중
+    vi.setSystemTime(new Date("2026-12-01T00:01:12Z"));
+    render(<ResultView preview={preview({ status: "running", url: null })} catalog={catalog} />);
+
+    const steps = within(screen.getByRole("list", { name: "진행 단계" })).getAllByRole("listitem");
+    expect(steps.map((s) => s.textContent)).toEqual(["차례 기다리기", "사진 만들기", "완성"]);
+    // 지금 단계는 aria-current로 알린다
+    expect(steps.map((s) => s.getAttribute("aria-current"))).toEqual([null, "step", null]);
+    expect(screen.getByText("1분 12초 지남")).toBeDefined();
+  });
+
+  test("배치 보기를 누르면 또렷한 밑그림을 보고, 다시 누르면 흐리게 돌아간다", () => {
+    render(<ResultView preview={preview({ status: "queued", url: null })} catalog={catalog} />);
+    const toggle = () => screen.getByRole("button", { name: "배치 보기" });
+
+    expect(toggle().getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(toggle());
+    expect(toggle().getAttribute("aria-pressed")).toBe("true");
+    expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 밑그림");
+    expect(screen.queryByRole("list", { name: "진행 단계" })).toBeNull();
+
+    fireEvent.click(toggle());
+    expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 밑그림 (사진을 만드는 동안 흐리게)");
   });
 
   test("만든 지 오래된 미리보기는 사진이 아직이라고 솔직하게 말하고 나중에 다시 열어 보라고 한다", () => {
@@ -94,11 +125,40 @@ describe("ResultView: 사진과 밑그림", () => {
     expect(status).toContain("다시 열어");
   });
 
+  test("서버에서 그린 뒤 1초 늦게 이어받아도 hydration 오류가 없다", async () => {
+    vi.useFakeTimers();
+    const waiting = preview({ status: "running", url: null });
+    // 서버가 HTML을 만든 시각
+    vi.setSystemTime(new Date("2026-12-01T00:01:12Z"));
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(<ResultView preview={waiting} catalog={catalog} />);
+    document.body.appendChild(container);
+
+    // 브라우저가 1초 뒤에 이어받는다. 지난 시간 글자가 1초 어긋난다
+    vi.setSystemTime(new Date("2026-12-01T00:01:13Z"));
+    const errors: unknown[] = [];
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    // render()가 아니라 직접 붙였으니 테스트가 끝나면 직접 치운다. 안 치우면 다음 테스트 화면에 남는다
+    onTestFinished(() => {
+      act(() => root?.unmount());
+      container.remove();
+    });
+    await act(async () => {
+      root = hydrateRoot(container, <ResultView preview={waiting} catalog={catalog} />, {
+        onRecoverableError: (e) => errors.push(e),
+      });
+    });
+    expect(errors).toEqual([]);
+  });
+
   test("사진화가 실패했으면 밑그림만 보여 주고 알린다", () => {
     render(<ResultView preview={preview({ status: "failed", url: null })} catalog={catalog} />);
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
     expect(screen.getByText("사진을 만들지 못했어요. 밑그림으로 꽃 구성을 확인해 주세요.")).toBeDefined();
+    // 실패하면 흐리게 하지 않고, 진행 단계와 배치 보기도 없다
+    expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 밑그림");
+    expect(screen.queryByRole("button", { name: "배치 보기" })).toBeNull();
   });
 });
 
@@ -240,6 +300,27 @@ describe("ResultView: 저장·공유·다른 배치", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "밑그림" }));
     expect(save().getAttribute("href")).toBe("/api/previews/abc/guide.png");
+  });
+
+  test("사진을 기다리는 동안에는 이미지 저장을 막고 이유를 알려 준다", () => {
+    render(<ResultView preview={preview({ status: "running", url: null })} catalog={catalog} />);
+
+    // 내려받기 링크 대신 눌리지 않는 버튼
+    expect(screen.queryByRole("link", { name: "이미지 저장" })).toBeNull();
+    const save = screen.getByRole("button", { name: "이미지 저장" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(screen.getByText("사진이 나오면 저장할 수 있어요")).toBeDefined();
+
+    // 배치 보기로 또렷하게 봐도 여전히 막는다
+    fireEvent.click(screen.getByRole("button", { name: "배치 보기" }));
+    expect(screen.queryByRole("link", { name: "이미지 저장" })).toBeNull();
+  });
+
+  test("사진을 만들지 못했으면 밑그림을 저장할 수 있다", () => {
+    render(<ResultView preview={preview({ status: "failed", url: null })} catalog={catalog} />);
+
+    expect(screen.getByRole("link", { name: "이미지 저장" }).getAttribute("href")).toBe("/api/previews/abc/guide.png");
+    expect(screen.queryByText("사진이 나오면 저장할 수 있어요")).toBeNull();
   });
 
   test("카카오톡처럼 내려받기가 안 되는 곳을 위해 길게 눌러 저장하는 법을 알려 준다", () => {

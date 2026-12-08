@@ -11,7 +11,7 @@ import type { PreviewView } from "@/api/types/PreviewView";
 import { cautionWarnings, chosenFlowers } from "./flowers";
 import { bouquetSubtitle, bouquetTitle } from "./title";
 import { usePhotoStatus } from "./usePhotoStatus";
-import { waitNotice } from "./wait";
+import { elapsedLabel, waitNotice, waitSteps } from "./wait";
 
 /** 작은 안내 문장(정보 아이콘 + 글) */
 const CULTURE_KO = { kr: "한국", west: "서양" } as const;
@@ -60,6 +60,10 @@ export function ResultView({
   const elapsedSec = (checkedAt - Date.parse(preview.created_at)) / 1000;
   const wait =
     photo.status === "queued" || photo.status === "running" ? waitNotice(photo.status, elapsedSec) : null;
+  // 기다리는 동안은 밑그림을 흐리게 깔고 단계를 겹친다. 배치 보기를 누르면 또렷하게 본다
+  const [showLayout, setShowLayout] = useState(false);
+  const steps =
+    (photo.status === "queued" || photo.status === "running") && !showLayout ? waitSteps(photo.status) : null;
 
   // 링크 공유: 휴대폰은 공유 창(Web Share), 없으면 주소 복사
   const [shareNotice, setShareNotice] = useState<string | null>(null);
@@ -135,9 +139,40 @@ export function ResultView({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={imageUrl}
-              alt={`${title} 꽃다발 ${showingPhoto ? "AI 사진" : "밑그림"}`}
-              className="block aspect-[4/5] w-full object-cover"
+              alt={`${title} 꽃다발 ${showingPhoto ? "AI 사진" : "밑그림"}${steps !== null ? " (사진을 만드는 동안 흐리게)" : ""}`}
+              className={`block aspect-[4/5] w-full object-cover transition-[filter] ${steps !== null ? "blur-md" : ""}`}
             />
+            {steps !== null && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-white/45 p-6">
+                <ol aria-label="진행 단계" className="flex flex-col gap-2.5">
+                  {steps.map((step) => (
+                    <li
+                      key={step.label}
+                      aria-current={step.state === "current" ? "step" : undefined}
+                      className={`flex items-center gap-2.5 text-[15px] ${
+                        step.state === "current" ? "font-bold text-ink" : step.state === "done" ? "text-muted" : "text-subtle"
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`size-2.5 flex-none rounded-full ${
+                          step.state === "current"
+                            ? "animate-pulse bg-accent"
+                            : step.state === "done"
+                              ? "bg-muted"
+                              : "border border-subtle"
+                        }`}
+                      />
+                      {step.label}
+                    </li>
+                  ))}
+                </ol>
+                {/* 서버와 브라우저가 그리는 시각이 달라 초가 어긋날 수 있다. 이 글자만 어긋남을 허용하고 다음 상태 확인에서 맞춘다 */}
+                <p suppressHydrationWarning className="text-sm text-muted">
+                  {`${elapsedLabel(elapsedSec)} 지남`}
+                </p>
+              </div>
+            )}
             {showingPhoto && (
               <span className="absolute top-3 left-3 rounded-full bg-ink/70 px-2.5 py-1 text-xs font-medium text-white">
                 AI 사진
@@ -199,6 +234,18 @@ export function ResultView({
                 );
               })}
             </div>
+          )}
+          {wait !== null && (
+            <button
+              type="button"
+              aria-pressed={showLayout}
+              onClick={() => setShowLayout((v) => !v)}
+              className={`h-10 rounded-xl border text-sm ${
+                showLayout ? "border-accent font-bold text-accent" : "border-line text-subtle"
+              }`}
+            >
+              배치 보기
+            </button>
           )}
           {showingAngle && <Note>다른 각도는 AI가 다시 그린 모습이라 조금 다를 수 있어요.</Note>}
           {photoUrl !== null && (
@@ -266,19 +313,38 @@ export function ResultView({
           </p>
         ))}
         <div className="flex flex-col gap-2">
-          {/* download: 같은 주소(/api, rewrites)의 파일이라 브라우저가 이 이름으로 내려받는다 */}
-          <a
-            href={imageUrl}
-            download={`posy-${preview.id}${showingAngle ? `-${angle}` : ""}.png`}
-            className="flex h-13 items-center justify-center gap-2 rounded-[14px] bg-accent text-base font-bold text-white"
-          >
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-              <path d="M10 3V13" />
-              <path d="M6 9L10 13L14 9" />
-              <path d="M4 16H16" />
-            </svg>
-            이미지 저장
-          </a>
+          {wait !== null ? (
+            // 기다리는 동안은 완성 사진이 없다. 밑그림을 사진으로 알고 저장하지 않게 막는다
+            <>
+              <button
+                type="button"
+                disabled
+                className="flex h-13 items-center justify-center gap-2 rounded-[14px] bg-accent text-base font-bold text-white disabled:opacity-40"
+              >
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                  <path d="M10 3V13" />
+                  <path d="M6 9L10 13L14 9" />
+                  <path d="M4 16H16" />
+                </svg>
+                이미지 저장
+              </button>
+              <p className="text-center text-[13px] text-muted">사진이 나오면 저장할 수 있어요</p>
+            </>
+          ) : (
+            // download: 같은 주소(/api, rewrites)의 파일이라 브라우저가 이 이름으로 내려받는다
+            <a
+              href={imageUrl}
+              download={`posy-${preview.id}${showingAngle ? `-${angle}` : ""}.png`}
+              className="flex h-13 items-center justify-center gap-2 rounded-[14px] bg-accent text-base font-bold text-white"
+            >
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <path d="M10 3V13" />
+                <path d="M6 9L10 13L14 9" />
+                <path d="M4 16H16" />
+              </svg>
+              이미지 저장
+            </a>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
