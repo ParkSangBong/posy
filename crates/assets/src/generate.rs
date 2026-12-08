@@ -6,6 +6,7 @@ use std::time::Duration;
 use comfy::{Client, ComfyError};
 use image::RgbaImage;
 
+use crate::batch::AssetView;
 use crate::image_ops::{ColorProblem, MAX_SIDE, check_color, parse_hex, trim_to_alpha};
 use crate::prompt::{AssetSpec, build_prompt};
 use crate::workflow::{SAVE_NODE, asset_workflow};
@@ -60,13 +61,14 @@ pub enum AssetError {
 pub async fn generate_asset(
     client: &Client,
     spec: &AssetSpec,
+    view: AssetView,
     base_seed: u64,
     options: &GenerateOptions,
 ) -> Result<GeneratedAsset, AssetError> {
     let canvas = client
         .upload_image("posy_white_canvas.png", white_canvas_png()?)
         .await?;
-    let prompt = build_prompt(spec);
+    let prompt = build_prompt(spec, view);
     let target = parse_hex(&spec.hex).expect("시드 hex는 DB CHECK로 형식이 보장된다");
 
     let mut last = ColorProblem::NoColor;
@@ -158,13 +160,22 @@ mod tests {
             .mount(&server)
             .await;
 
-        let asset = generate_asset(&Client::new(server.uri()), &yellow_tulip(), 100, &fast())
-            .await
-            .unwrap();
+        let asset = generate_asset(
+            &Client::new(server.uri()),
+            &yellow_tulip(),
+            AssetView::Front,
+            100,
+            &fast(),
+        )
+        .await
+        .unwrap();
         assert_eq!((asset.seed, asset.attempts), (100, 1));
         // 32×32 꽃 + 여백 4px
         assert_eq!(asset.image.dimensions(), (40, 40));
-        assert_eq!(asset.prompt, crate::prompt::build_prompt(&yellow_tulip()));
+        assert_eq!(
+            asset.prompt,
+            crate::prompt::build_prompt(&yellow_tulip(), AssetView::Front)
+        );
         assert_eq!(queued_seeds(&server).await, vec![100]);
     }
 
@@ -185,9 +196,15 @@ mod tests {
             .mount(&server)
             .await;
 
-        let asset = generate_asset(&Client::new(server.uri()), &yellow_tulip(), 100, &fast())
-            .await
-            .unwrap();
+        let asset = generate_asset(
+            &Client::new(server.uri()),
+            &yellow_tulip(),
+            AssetView::Front,
+            100,
+            &fast(),
+        )
+        .await
+        .unwrap();
         assert_eq!((asset.seed, asset.attempts), (101, 2));
         assert_eq!(queued_seeds(&server).await, vec![100, 101]);
     }
@@ -201,9 +218,15 @@ mod tests {
             .mount(&server)
             .await;
 
-        let err = generate_asset(&Client::new(server.uri()), &yellow_tulip(), 100, &fast())
-            .await
-            .unwrap_err();
+        let err = generate_asset(
+            &Client::new(server.uri()),
+            &yellow_tulip(),
+            AssetView::Front,
+            100,
+            &fast(),
+        )
+        .await
+        .unwrap_err();
         assert!(
             matches!(
                 err,
@@ -225,9 +248,15 @@ mod tests {
             .respond_with(ResponseTemplate::new(200).set_body_bytes(png(YELLOW)))
             .mount(&server)
             .await;
-        generate_asset(&Client::new(server.uri()), &yellow_tulip(), 1, &fast())
-            .await
-            .unwrap();
+        generate_asset(
+            &Client::new(server.uri()),
+            &yellow_tulip(),
+            AssetView::Front,
+            1,
+            &fast(),
+        )
+        .await
+        .unwrap();
 
         let uploads: Vec<_> = server
             .received_requests()
@@ -256,9 +285,15 @@ mod tests {
             .respond_with(ResponseTemplate::new(500).set_body_string("boom"))
             .mount(&server)
             .await;
-        let err = generate_asset(&Client::new(server.uri()), &yellow_tulip(), 1, &fast())
-            .await
-            .unwrap_err();
+        let err = generate_asset(
+            &Client::new(server.uri()),
+            &yellow_tulip(),
+            AssetView::Front,
+            1,
+            &fast(),
+        )
+        .await
+        .unwrap_err();
         assert!(
             matches!(
                 err,
@@ -276,6 +311,7 @@ mod tests {
         let asset = generate_asset(
             &Client::new("http://127.0.0.1:8188"),
             &yellow_tulip(),
+            AssetView::Front,
             1,
             &GenerateOptions::default(),
         )

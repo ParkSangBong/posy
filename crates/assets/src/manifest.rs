@@ -3,6 +3,8 @@
 
 use std::path::Path;
 
+use crate::batch::AssetView;
+
 /// 재료 한 장의 기록
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ManifestEntry {
@@ -20,6 +22,9 @@ pub struct ManifestEntry {
     pub prompt: String,
     /// 워크플로(모델·설정) 버전. 모델을 바꾸면 이 값도 바꾼다
     pub workflow: String,
+    /// 꽃을 보는 방향. 이 칸이 생기기 전 재료(정면)는 JSON에 없어서 기본값 Front로 읽는다
+    #[serde(default)]
+    pub view: AssetView,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -108,7 +113,29 @@ mod tests {
             attempts: 1,
             prompt: "a single rose".into(),
             workflow: "test".into(),
+            view: AssetView::Front,
         }
+    }
+
+    #[test]
+    fn old_entries_without_a_view_are_front() {
+        // 지금 manifest.json의 126장에는 view가 없다. 다시 쓰지 않아도 정면으로 읽혀야 한다
+        let json = r#"{"entries":[{"flower":"rose","color":"red","variant":1,"file":"flowers/rose/red/1.png","width":10,"height":10,"seed":1,"attempts":1,"prompt":"","workflow":""}]}"#;
+        let m: Manifest = serde_json::from_str(json).unwrap();
+        assert_eq!(m.entries[0].view, AssetView::Front);
+    }
+
+    #[test]
+    fn view_is_written_in_lowercase() {
+        let e = ManifestEntry {
+            view: AssetView::Angled,
+            ..entry("rose", "red", 3, 1)
+        };
+        assert!(
+            serde_json::to_string(&e)
+                .unwrap()
+                .contains(r#""view":"angled""#)
+        );
     }
 
     #[test]

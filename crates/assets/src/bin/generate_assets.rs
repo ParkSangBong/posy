@@ -1,12 +1,13 @@
 //! 꽃 재료 일괄 생성. `just assets`로 실행한다.
 //!
 //! 사용법: generate_assets [--variants N] [--only 꽃 또는 꽃/색] [--dry-run]
+//! 재료 번호는 정면 1·2, 비스듬 3·4, 봉오리 5. --variants N이면 N번까지만 만든다(기본 5, 꽃마다 있는 만큼).
 //! 데스크톱 ComfyUI(기본 http://127.0.0.1:8188, SSH 터널)가 켜져 있어야 한다. COMFY_URL로 바꿀 수 있다.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use assets::batch::{load_specs, plan_jobs, run_batch, select_specs};
+use assets::batch::{load_specs, plan_jobs, run_batch, select_specs, views_for};
 use assets::generate::GenerateOptions;
 use assets::manifest::Manifest;
 
@@ -30,7 +31,7 @@ struct Args {
 
 fn parse_args() -> Result<Args, String> {
     let mut args = Args {
-        variants: 2,
+        variants: 5,
         only: None,
         dry_run: false,
     };
@@ -61,17 +62,23 @@ async fn run() -> Result<bool, Box<dyn std::error::Error>> {
     let specs = select_specs(load_specs(&seed_dir)?, args.only.as_deref());
     let manifest = Manifest::load(&assets_dir.join("manifest.json"))?;
     let jobs = plan_jobs(&specs, args.variants, &manifest, &assets_dir);
+    // 꽃마다 방향 수가 달라서(정면만 2장, 비스듬·봉오리까지 5장) 꽃별로 더한다
+    let total: usize = specs
+        .iter()
+        .map(|s| views_for(&s.flower_slug).len().min(args.variants as usize))
+        .sum();
     println!(
-        "재료 {}가지 × {}장 중 할 일 {}개 (이미 있는 것 {}개)",
+        "재료 {}가지, {}번까지 {}장 중 할 일 {}개 (이미 있는 것 {}개)",
         specs.len(),
         args.variants,
+        total,
         jobs.len(),
-        specs.len() as u32 * args.variants - jobs.len() as u32
+        total - jobs.len()
     );
 
     if args.dry_run {
         for job in &jobs {
-            println!("  {} (seed {})", job.file, job.seed);
+            println!("  {} {:?} (seed {})", job.file, job.view, job.seed);
         }
         return Ok(true);
     }
