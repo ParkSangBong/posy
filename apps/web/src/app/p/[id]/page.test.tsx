@@ -67,7 +67,7 @@ test("미리보기의 제목·부제와 밑그림을 보여 준다", async () =>
 
   expect(screen.getByRole("heading", { level: 1, name: "장미 4송이" })).toBeDefined();
   expect(screen.getByText("라운드 · S · 크라프트 포장")).toBeDefined();
-  const image = screen.getByRole("img", { name: "장미 4송이 꽃다발 밑그림" });
+  const image = screen.getByRole("img", { name: "장미 4송이 꽃다발 밑그림 (사진을 만드는 동안 흐리게)" });
   expect(image.getAttribute("src")).toBe("/api/previews/abc123XYZ0/guide.png");
 });
 

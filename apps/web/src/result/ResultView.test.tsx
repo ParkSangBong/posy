@@ -74,6 +74,8 @@ describe("ResultView: 사진과 밑그림", () => {
     render(<ResultView preview={preview({ status: "running", url: null })} catalog={catalog} />);
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
+    // 기다리는 동안 밑그림은 흐리게
+    expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 밑그림 (사진을 만드는 동안 흐리게)");
     expect(screen.getByRole("status").textContent).toContain("사진을 만드는 중이에요");
     expect(screen.queryByRole("button", { name: "밑그림" })).toBeNull();
 
@@ -81,6 +83,33 @@ describe("ResultView: 사진과 밑그림", () => {
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/photo");
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  test("기다리는 동안 밑그림을 흐리게 깔고 진행 단계와 지난 시간을 보여 준다", () => {
+    vi.useFakeTimers();
+    // 미리보기를 만든 지 1분 12초 뒤, 워커가 만드는 중
+    vi.setSystemTime(new Date("2026-12-01T00:01:12Z"));
+    render(<ResultView preview={preview({ status: "running", url: null })} catalog={catalog} />);
+
+    const steps = within(screen.getByRole("list", { name: "진행 단계" })).getAllByRole("listitem");
+    expect(steps.map((s) => s.textContent)).toEqual(["차례 기다리기", "사진 만들기", "완성"]);
+    // 지금 단계는 aria-current로 알린다
+    expect(steps.map((s) => s.getAttribute("aria-current"))).toEqual([null, "step", null]);
+    expect(screen.getByText("1분 12초 지남")).toBeDefined();
+  });
+
+  test("배치 보기를 누르면 또렷한 밑그림을 보고, 다시 누르면 흐리게 돌아간다", () => {
+    render(<ResultView preview={preview({ status: "queued", url: null })} catalog={catalog} />);
+    const toggle = () => screen.getByRole("button", { name: "배치 보기" });
+
+    expect(toggle().getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(toggle());
+    expect(toggle().getAttribute("aria-pressed")).toBe("true");
+    expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 밑그림");
+    expect(screen.queryByRole("list", { name: "진행 단계" })).toBeNull();
+
+    fireEvent.click(toggle());
+    expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 밑그림 (사진을 만드는 동안 흐리게)");
   });
 
   test("만든 지 오래된 미리보기는 사진이 아직이라고 솔직하게 말하고 나중에 다시 열어 보라고 한다", () => {
@@ -99,6 +128,9 @@ describe("ResultView: 사진과 밑그림", () => {
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
     expect(screen.getByText("사진을 만들지 못했어요. 밑그림으로 꽃 구성을 확인해 주세요.")).toBeDefined();
+    // 실패하면 흐리게 하지 않고, 진행 단계와 배치 보기도 없다
+    expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 밑그림");
+    expect(screen.queryByRole("button", { name: "배치 보기" })).toBeNull();
   });
 });
 
