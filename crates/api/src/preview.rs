@@ -43,7 +43,7 @@ pub fn new_preview_id() -> String {
 
 /// 레이아웃·밑그림 엔진 버전. 레이아웃이나 render를 바꿔 같은 입력·seed의 밑그림이 달라지면 올린다.
 /// 저장된 미리보기는 그대로 두고(공유 링크가 바뀌지 않게), 새 요청부터 새 엔진으로 그린다
-pub const ENGINE_VERSION: &str = "3";
+pub const ENGINE_VERSION: &str = "4";
 
 /// 최근 24시간 동안 새로 만들 수 있는 미리보기 수(전체). 새 미리보기마다 사진화 작업이 하나 생기므로
 /// 하루 사진화 수 한도도 된다. 같은 꽃다발을 다시 쓰는 요청은 세지 않는다
@@ -313,7 +313,7 @@ mod tests {
 
     use crate::test_support::{job_count, preview_count, test_state};
     use bouquet_core::validate::ValidationError;
-    use render::assets::{AssetImage, AssetLibrary};
+    use render::assets::{AssetImage, AssetLibrary, View};
     use sqlx::PgPool;
 
     fn roses(shape: Shape, items: Vec<ItemInput>) -> BouquetInput {
@@ -490,7 +490,7 @@ mod tests {
     }
 
     /// 이 ENGINE_VERSION에서 아래 꽃다발들을 그린 SVG의 해시
-    const GOLDEN: (&str, u64) = ("3", 790_750_486_166_172_866);
+    const GOLDEN: (&str, u64) = ("4", 1_985_983_528_728_550_591);
 
     #[sqlx::test(migrations = "../db/migrations")]
     async fn the_engine_draws_what_it_drew_when_its_version_was_set(pool: PgPool) {
@@ -506,15 +506,19 @@ mod tests {
             .unwrap();
         let catalog = crate::catalog::load_catalog(&pool).await.unwrap();
         let catalog_view = crate::catalog::load_catalog_view(&pool).await.unwrap();
-        // 재료는 카탈로그 색과 상관없는 회색 한 장 (시드 hex를 고쳐도 해시가 바뀌지 않게)
-        let gray = AssetImage {
-            png: svg_to_png(
-                r##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#888888"/></svg>"##,
-            )
+        // 재료는 카탈로그 색과 상관없는 회색 (시드 hex를 고쳐도 해시가 바뀌지 않게).
+        // 방향마다 다른 회색이라 어느 재료를 골랐는지도 해시에 들어간다
+        let gray = |hex: &str| {
+            AssetImage {
+            png: svg_to_png(&format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="{hex}"/></svg>"#
+            ))
             .unwrap(),
             width: 16,
             height: 16,
+        }
         };
+        let (front, angled, bud) = (gray("#888888"), gray("#666666"), gray("#444444"));
         let kinds = catalog_view
             .flowers
             .iter()
@@ -523,9 +527,16 @@ mod tests {
                     .iter()
                     .map(move |c| (f.slug.as_str(), c.slug.as_str()))
             })
-            .map(|(flower, color)| (flower, color, vec![gray.clone()]))
+            // 엔진 확인용: 모든 꽃에 비스듬·봉오리 재료를 준다. 어느 꽃을 기울일지는 render가 정한다
+            .flat_map(|(flower, color)| {
+                [
+                    (flower, color, View::Front, vec![front.clone()]),
+                    (flower, color, View::Angled, vec![angled.clone()]),
+                    (flower, color, View::Bud, vec![bud.clone()]),
+                ]
+            })
             .collect();
-        let library = AssetLibrary::from_images(kinds);
+        let library = AssetLibrary::from_views(kinds);
 
         let bouquets = [
             (
