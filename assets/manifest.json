@@ -10,7 +10,8 @@
       "seed": 2700720337586289994,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single deep purple calla lily seen from the side, elegant trumpet shape, with a short piece of green stem. The color is deep purple (#4B2A5C). The petals are a uniform deep purple color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "calla",
@@ -22,7 +23,8 @@
       "seed": 2700719238074661783,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single deep purple calla lily seen from the side, elegant trumpet shape, with a short piece of green stem. The color is deep purple (#4B2A5C). The petals are a uniform deep purple color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "calla",
@@ -34,7 +36,8 @@
       "seed": 12583259903298825470,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white calla lily seen from the side, elegant trumpet shape, with a short piece of green stem. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "calla",
@@ -46,7 +49,8 @@
       "seed": 12583258803787197259,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white calla lily seen from the side, elegant trumpet shape, with a short piece of green stem. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "calla",
@@ -58,7 +62,8 @@
       "seed": 6367688620756009865,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow calla lily seen from the side, elegant trumpet shape, with a short piece of green stem. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "calla",
@@ -70,7 +75,8 @@
       "seed": 6367685322221125232,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow calla lily seen from the side, elegant trumpet shape, with a short piece of green stem. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "carnation",
@@ -82,7 +88,8 @@
       "seed": 14030135868779736186,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink carnation flower head seen from slightly above, fully open, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "carnation",
@@ -94,7 +101,47 @@
       "seed": 14030134769268107975,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink carnation flower head seen from slightly above, fully open, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "carnation",
+      "color": "light_pink",
+      "variant": 3,
+      "file": "flowers/carnation/light_pink/3.png",
+      "width": 468,
+      "height": 512,
+      "seed": 14030133669756479764,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink carnation flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "carnation",
+      "color": "light_pink",
+      "variant": 4,
+      "file": "flowers/carnation/light_pink/4.png",
+      "width": 458,
+      "height": 512,
+      "seed": 14030132570244851553,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink carnation flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "carnation",
+      "color": "light_pink",
+      "variant": 5,
+      "file": "flowers/carnation/light_pink/5.png",
+      "width": 244,
+      "height": 512,
+      "seed": 14030131470733223342,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open light pink carnation bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "carnation",
@@ -106,7 +153,8 @@
       "seed": 17345222996543288378,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single red carnation flower head seen from slightly above, fully open, no stem, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "carnation",
@@ -118,7 +166,47 @@
       "seed": 17345221897031660167,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single red carnation flower head seen from slightly above, fully open, no stem, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "carnation",
+      "color": "red",
+      "variant": 3,
+      "file": "flowers/carnation/red/3.png",
+      "width": 487,
+      "height": 512,
+      "seed": 17345220797520031956,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single red carnation flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "carnation",
+      "color": "red",
+      "variant": 4,
+      "file": "flowers/carnation/red/4.png",
+      "width": 450,
+      "height": 512,
+      "seed": 17345219698008403745,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single red carnation flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "carnation",
+      "color": "red",
+      "variant": 5,
+      "file": "flowers/carnation/red/5.png",
+      "width": 280,
+      "height": 512,
+      "seed": 17345218598496775534,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open red carnation bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "carnation",
@@ -130,7 +218,8 @@
       "seed": 13341982975830836288,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white carnation flower head seen from slightly above, fully open, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "carnation",
@@ -142,7 +231,47 @@
       "seed": 13341986274365720921,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white carnation flower head seen from slightly above, fully open, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "carnation",
+      "color": "white",
+      "variant": 3,
+      "file": "flowers/carnation/white/3.png",
+      "width": 494,
+      "height": 512,
+      "seed": 13341985174854092710,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white carnation flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "carnation",
+      "color": "white",
+      "variant": 4,
+      "file": "flowers/carnation/white/4.png",
+      "width": 472,
+      "height": 512,
+      "seed": 13341988473388977343,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white carnation flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "carnation",
+      "color": "white",
+      "variant": 5,
+      "file": "flowers/carnation/white/5.png",
+      "width": 273,
+      "height": 512,
+      "seed": 13341987373877349132,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open white carnation bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "carnation",
@@ -154,7 +283,8 @@
       "seed": 6383372790092097939,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow carnation flower head seen from slightly above, fully open, no stem, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "carnation",
@@ -166,7 +296,47 @@
       "seed": 6383373889603726150,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow carnation flower head seen from slightly above, fully open, no stem, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "carnation",
+      "color": "yellow",
+      "variant": 3,
+      "file": "flowers/carnation/yellow/3.png",
+      "width": 481,
+      "height": 512,
+      "seed": 6383374989115354361,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single yellow carnation flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "carnation",
+      "color": "yellow",
+      "variant": 4,
+      "file": "flowers/carnation/yellow/4.png",
+      "width": 509,
+      "height": 512,
+      "seed": 6383376088626982572,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single yellow carnation flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "carnation",
+      "color": "yellow",
+      "variant": 5,
+      "file": "flowers/carnation/yellow/5.png",
+      "width": 287,
+      "height": 512,
+      "seed": 6383377188138610783,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open yellow carnation bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "delphinium",
@@ -178,7 +348,8 @@
       "seed": 18313446321342783183,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single upright spike of blue delphinium, covered with open blossoms. The color is blue (#3F6FC4). The petals are a uniform blue color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "delphinium",
@@ -190,7 +361,8 @@
       "seed": 18313447420854411394,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single upright spike of blue delphinium, covered with open blossoms. The color is blue (#3F6FC4). The petals are a uniform blue color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "delphinium",
@@ -202,7 +374,8 @@
       "seed": 4386001836688038362,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single upright spike of light blue delphinium, covered with open blossoms. The color is light blue (#A9C8EC). The petals are a uniform light blue color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "delphinium",
@@ -214,7 +387,8 @@
       "seed": 4386000737176410151,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single upright spike of light blue delphinium, covered with open blossoms. The color is light blue (#A9C8EC). The petals are a uniform light blue color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "delphinium",
@@ -226,7 +400,8 @@
       "seed": 13572136273612844804,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single upright spike of white delphinium, covered with open blossoms. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "delphinium",
@@ -238,7 +413,8 @@
       "seed": 13572139572147729437,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single upright spike of white delphinium, covered with open blossoms. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "eucalyptus",
@@ -250,7 +426,8 @@
       "seed": 17258925178284856929,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single stem of eucalyptus with sage green leaves, the stem pointing straight up. The color is sage green (#9DB4A0). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "eucalyptus",
@@ -262,7 +439,8 @@
       "seed": 17258921879749972296,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single stem of eucalyptus with sage green leaves, the stem pointing straight up. The color is sage green (#9DB4A0). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "eucalyptus_parvifolia",
@@ -274,7 +452,8 @@
       "seed": 18045879972575998301,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single thin stem of small-leaf eucalyptus with many small round blue-green leaves, each leaf smaller than a fingernail, spaced along the stem, the stem pointing straight up. The color is blue-green (#8FAAA0). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "eucalyptus_parvifolia",
@@ -286,7 +465,8 @@
       "seed": 18045876674041113668,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single thin stem of small-leaf eucalyptus with many small round blue-green leaves, each leaf smaller than a fingernail, spaced along the stem, the stem pointing straight up. The color is blue-green (#8FAAA0). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "freesia",
@@ -298,7 +478,8 @@
       "seed": 2157043532038627996,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a short branch of lavender freesia with several funnel-shaped blossoms in a row. The color is lavender (#C9B6E4). The petals are a uniform lavender color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "freesia",
@@ -310,7 +491,8 @@
       "seed": 2157046830573512629,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a short branch of lavender freesia with several funnel-shaped blossoms in a row. The color is lavender (#C9B6E4). The petals are a uniform lavender color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "freesia",
@@ -322,7 +504,8 @@
       "seed": 7468172974128783136,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a short branch of white freesia with several funnel-shaped blossoms in a row. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "freesia",
@@ -334,7 +517,8 @@
       "seed": 7468176272663667769,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a short branch of white freesia with several funnel-shaped blossoms in a row. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "freesia",
@@ -346,7 +530,8 @@
       "seed": 4803441113367137011,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a short branch of yellow freesia with several funnel-shaped blossoms in a row. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "freesia",
@@ -358,7 +543,8 @@
       "seed": 4803442212878765222,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a short branch of yellow freesia with several funnel-shaped blossoms in a row. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "gerbera",
@@ -370,7 +556,8 @@
       "seed": 691660371568200023,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink gerbera daisy flower head seen from slightly above, fully open, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "gerbera",
@@ -382,7 +569,34 @@
       "seed": 691661471079828234,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink gerbera daisy flower head seen from slightly above, fully open, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "gerbera",
+      "color": "light_pink",
+      "variant": 3,
+      "file": "flowers/gerbera/light_pink/3.png",
+      "width": 455,
+      "height": 512,
+      "seed": 691662570591456445,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink gerbera daisy flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "gerbera",
+      "color": "light_pink",
+      "variant": 4,
+      "file": "flowers/gerbera/light_pink/4.png",
+      "width": 422,
+      "height": 512,
+      "seed": 691654874010058968,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink gerbera daisy flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
     },
     {
       "flower": "gerbera",
@@ -394,7 +608,8 @@
       "seed": 17756204250124086168,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single orange gerbera daisy flower head seen from slightly above, fully open, no stem, no leaves. The color is orange (#F28C28). The petals are a uniform orange color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "gerbera",
@@ -406,7 +621,34 @@
       "seed": 17756207548658970801,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single orange gerbera daisy flower head seen from slightly above, fully open, no stem, no leaves. The color is orange (#F28C28). The petals are a uniform orange color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "gerbera",
+      "color": "orange",
+      "variant": 3,
+      "file": "flowers/gerbera/orange/3.png",
+      "width": 435,
+      "height": 512,
+      "seed": 17756206449147342590,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single orange gerbera daisy flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is orange (#F28C28). The petals are a uniform orange color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "gerbera",
+      "color": "orange",
+      "variant": 4,
+      "file": "flowers/gerbera/orange/4.png",
+      "width": 451,
+      "height": 512,
+      "seed": 17756209747682227223,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single orange gerbera daisy flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is orange (#F28C28). The petals are a uniform orange color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
     },
     {
       "flower": "gerbera",
@@ -418,7 +660,8 @@
       "seed": 665332505174118609,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single red gerbera daisy flower head seen from slightly above, fully open, no stem, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "gerbera",
@@ -430,7 +673,34 @@
       "seed": 665329206639233976,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single red gerbera daisy flower head seen from slightly above, fully open, no stem, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "gerbera",
+      "color": "red",
+      "variant": 3,
+      "file": "flowers/gerbera/red/3.png",
+      "width": 504,
+      "height": 512,
+      "seed": 665330306150862187,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single red gerbera daisy flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "gerbera",
+      "color": "red",
+      "variant": 4,
+      "file": "flowers/gerbera/red/4.png",
+      "width": 510,
+      "height": 512,
+      "seed": 665335803709003242,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single red gerbera daisy flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
     },
     {
       "flower": "gerbera",
@@ -442,7 +712,8 @@
       "seed": 5422905859283088419,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white gerbera daisy flower head seen from slightly above, fully open, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "gerbera",
@@ -454,7 +725,34 @@
       "seed": 5422906958794716630,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white gerbera daisy flower head seen from slightly above, fully open, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "gerbera",
+      "color": "white",
+      "variant": 3,
+      "file": "flowers/gerbera/white/3.png",
+      "width": 432,
+      "height": 512,
+      "seed": 5422908058306344841,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white gerbera daisy flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "gerbera",
+      "color": "white",
+      "variant": 4,
+      "file": "flowers/gerbera/white/4.png",
+      "width": 422,
+      "height": 512,
+      "seed": 5422909157817973052,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white gerbera daisy flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
     },
     {
       "flower": "gerbera",
@@ -466,7 +764,8 @@
       "seed": 1288359736549194018,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow gerbera daisy flower head seen from slightly above, fully open, no stem, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "gerbera",
@@ -478,7 +777,34 @@
       "seed": 1288358637037565807,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow gerbera daisy flower head seen from slightly above, fully open, no stem, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "gerbera",
+      "color": "yellow",
+      "variant": 3,
+      "file": "flowers/gerbera/yellow/3.png",
+      "width": 487,
+      "height": 512,
+      "seed": 1288357537525937596,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single yellow gerbera daisy flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "gerbera",
+      "color": "yellow",
+      "variant": 4,
+      "file": "flowers/gerbera/yellow/4.png",
+      "width": 443,
+      "height": 512,
+      "seed": 1288356438014309385,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single yellow gerbera daisy flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
     },
     {
       "flower": "gypsophila",
@@ -490,7 +816,8 @@
       "seed": 17612935673059962693,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of white baby's breath: a cluster of small blossoms on thin branching stems. The color is white (#F7F4EE). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "gypsophila",
@@ -502,7 +829,8 @@
       "seed": 17612932374525078060,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of white baby's breath: a cluster of small blossoms on thin branching stems. The color is white (#F7F4EE). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "hydrangea",
@@ -514,7 +842,8 @@
       "seed": 8659784366544137215,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single round blue hydrangea flower cluster seen from slightly above, many small four-petal florets, no stem, no leaves. The color is blue (#7FA7D9). The petals are a uniform blue color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "hydrangea",
@@ -526,7 +855,34 @@
       "seed": 8659785466055765426,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single round blue hydrangea flower cluster seen from slightly above, many small four-petal florets, no stem, no leaves. The color is blue (#7FA7D9). The petals are a uniform blue color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "hydrangea",
+      "color": "blue",
+      "variant": 3,
+      "file": "flowers/hydrangea/blue/3.png",
+      "width": 512,
+      "height": 464,
+      "seed": 8659786565567393637,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single blue hydrangea flower head seen from the side at eye level, a wide low dome with a soft uneven top outline, wider than tall, florets in several soft shades from pale to deeper blue, a few florets sticking out at the edges, a very short piece of green stem at the bottom, no leaves. The color is blue (#7FA7D9). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "hydrangea",
+      "color": "blue",
+      "variant": 4,
+      "file": "flowers/hydrangea/blue/4.png",
+      "width": 512,
+      "height": 447,
+      "seed": 8659778868985996160,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single blue hydrangea flower head seen from the side at eye level, a wide low dome with a soft uneven top outline, wider than tall, florets in several soft shades from pale to deeper blue, a few florets sticking out at the edges, a very short piece of green stem at the bottom, no leaves. The color is blue (#7FA7D9). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
     },
     {
       "flower": "hydrangea",
@@ -538,7 +894,8 @@
       "seed": 9041772583217185056,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single round lavender hydrangea flower cluster seen from slightly above, many small four-petal florets, no stem, no leaves. The color is lavender (#C9B6E4). The petals are a uniform lavender color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "hydrangea",
@@ -550,7 +907,34 @@
       "seed": 9041775881752069689,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single round lavender hydrangea flower cluster seen from slightly above, many small four-petal florets, no stem, no leaves. The color is lavender (#C9B6E4). The petals are a uniform lavender color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "hydrangea",
+      "color": "lavender",
+      "variant": 3,
+      "file": "flowers/hydrangea/lavender/3.png",
+      "width": 512,
+      "height": 471,
+      "seed": 9041774782240441478,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single lavender hydrangea flower head seen from the side at eye level, a wide low dome with a soft uneven top outline, wider than tall, florets in several soft shades from pale to deeper lavender, a few florets sticking out at the edges, a very short piece of green stem at the bottom, no leaves. The color is lavender (#C9B6E4). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "hydrangea",
+      "color": "lavender",
+      "variant": 4,
+      "file": "flowers/hydrangea/lavender/4.png",
+      "width": 512,
+      "height": 503,
+      "seed": 9041778080775326111,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single lavender hydrangea flower head seen from the side at eye level, a wide low dome with a soft uneven top outline, wider than tall, florets in several soft shades from pale to deeper lavender, a few florets sticking out at the edges, a very short piece of green stem at the bottom, no leaves. The color is lavender (#C9B6E4). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
     },
     {
       "flower": "hydrangea",
@@ -562,7 +946,8 @@
       "seed": 11298871875510106438,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single round light pink hydrangea flower cluster seen from slightly above, many small four-petal florets, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "hydrangea",
@@ -574,7 +959,34 @@
       "seed": 11298870775998478227,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single round light pink hydrangea flower cluster seen from slightly above, many small four-petal florets, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "hydrangea",
+      "color": "light_pink",
+      "variant": 3,
+      "file": "flowers/hydrangea/light_pink/3.png",
+      "width": 512,
+      "height": 416,
+      "seed": 11298869676486850016,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink hydrangea flower head seen from the side at eye level, a wide low dome with a soft uneven top outline, wider than tall, florets in several soft shades from pale to deeper light pink, a few florets sticking out at the edges, a very short piece of green stem at the bottom, no leaves. The color is light pink (#F4C2CF). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "hydrangea",
+      "color": "light_pink",
+      "variant": 4,
+      "file": "flowers/hydrangea/light_pink/4.png",
+      "width": 512,
+      "height": 480,
+      "seed": 11298877373068247493,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink hydrangea flower head seen from the side at eye level, a wide low dome with a soft uneven top outline, wider than tall, florets in several soft shades from pale to deeper light pink, a few florets sticking out at the edges, a very short piece of green stem at the bottom, no leaves. The color is light pink (#F4C2CF). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
     },
     {
       "flower": "hydrangea",
@@ -586,7 +998,8 @@
       "seed": 11404306056927129524,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single round white hydrangea flower cluster seen from slightly above, many small four-petal florets, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "hydrangea",
@@ -598,7 +1011,34 @@
       "seed": 11404309355462014157,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single round white hydrangea flower cluster seen from slightly above, many small four-petal florets, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "hydrangea",
+      "color": "white",
+      "variant": 3,
+      "file": "flowers/hydrangea/white/3.png",
+      "width": 512,
+      "height": 480,
+      "seed": 11404308255950385946,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white hydrangea flower head seen from the side at eye level, a wide low dome with a soft uneven top outline, wider than tall, florets in several soft shades from pale to deeper white, a few florets sticking out at the edges, a very short piece of green stem at the bottom, no leaves. The color is white (#F7F4EE). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "hydrangea",
+      "color": "white",
+      "variant": 4,
+      "file": "flowers/hydrangea/white/4.png",
+      "width": 512,
+      "height": 464,
+      "seed": 11404302758392244891,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white hydrangea flower head seen from the side at eye level, a wide low dome with a soft uneven top outline, wider than tall, florets in several soft shades from pale to deeper white, a few florets sticking out at the edges, a very short piece of green stem at the bottom, no leaves. The color is white (#F7F4EE). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
     },
     {
       "flower": "lagurus",
@@ -610,7 +1050,8 @@
       "seed": 6685147029415391361,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single thin stem of bunny tail grass with one soft fluffy oval cream grass seed head on top like a small cotton tuft, no ears, no animal, no leaves, the stem pointing straight up. The color is cream (#EEE0C0). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "lagurus",
@@ -622,7 +1063,8 @@
       "seed": 6685143730880506728,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single thin stem of bunny tail grass with one soft fluffy oval cream seed head on top like a small bunny tail, no leaves, the stem pointing straight up. The color is cream (#EEE0C0). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "lily",
@@ -634,7 +1076,8 @@
       "seed": 7145024826002212083,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink lily flower seen from the front, open star shape, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "lily",
@@ -646,7 +1089,47 @@
       "seed": 7145025925513840294,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink lily flower seen from the front, open star shape, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "lily",
+      "color": "light_pink",
+      "variant": 3,
+      "file": "flowers/lily/light_pink/3.png",
+      "width": 438,
+      "height": 512,
+      "seed": 7145027025025468505,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink lily flower seen from the side at a 45-degree angle, trumpet shape with the petal tips curling back, stamens visible, the open face of the flower turned toward the top of the image, a very short piece of green stem at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "lily",
+      "color": "light_pink",
+      "variant": 4,
+      "file": "flowers/lily/light_pink/4.png",
+      "width": 506,
+      "height": 512,
+      "seed": 7145028124537096716,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink lily flower seen from the side at a 45-degree angle, trumpet shape with the petal tips curling back, stamens visible, the open face of the flower turned toward the top of the image, a very short piece of green stem at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "lily",
+      "color": "light_pink",
+      "variant": 5,
+      "file": "flowers/lily/light_pink/5.png",
+      "width": 239,
+      "height": 512,
+      "seed": 7145029224048724927,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open light pink lily bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "lily",
@@ -658,7 +1141,8 @@
       "seed": 8504687424378139399,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white lily flower seen from the front, open star shape, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "lily",
@@ -670,7 +1154,47 @@
       "seed": 8504688523889767610,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white lily flower seen from the front, open star shape, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "lily",
+      "color": "white",
+      "variant": 3,
+      "file": "flowers/lily/white/3.png",
+      "width": 512,
+      "height": 498,
+      "seed": 8504689623401395821,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white lily flower seen from the side at a 45-degree angle, trumpet shape with the petal tips curling back, stamens visible, the open face of the flower turned toward the top of the image, a very short piece of green stem at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "lily",
+      "color": "white",
+      "variant": 4,
+      "file": "flowers/lily/white/4.png",
+      "width": 512,
+      "height": 495,
+      "seed": 8504681926819998344,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white lily flower seen from the side at a 45-degree angle, trumpet shape with the petal tips curling back, stamens visible, the open face of the flower turned toward the top of the image, a very short piece of green stem at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "lily",
+      "color": "white",
+      "variant": 5,
+      "file": "flowers/lily/white/5.png",
+      "width": 231,
+      "height": 512,
+      "seed": 8504683026331626555,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open white lily bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "lisianthus",
@@ -682,7 +1206,8 @@
       "seed": 10913509932240857425,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single lavender lisianthus flower head seen from slightly above, fully open, no stem, no leaves. The color is lavender (#C9B6E4). The petals are a uniform lavender color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "lisianthus",
@@ -694,7 +1219,47 @@
       "seed": 10913506633705972792,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single lavender lisianthus flower head seen from slightly above, fully open, no stem, no leaves. The color is lavender (#C9B6E4). The petals are a uniform lavender color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "lisianthus",
+      "color": "lavender",
+      "variant": 3,
+      "file": "flowers/lisianthus/lavender/3.png",
+      "width": 423,
+      "height": 512,
+      "seed": 10913507733217601003,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single lavender lisianthus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is lavender (#C9B6E4). The petals are a uniform lavender color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "lisianthus",
+      "color": "lavender",
+      "variant": 4,
+      "file": "flowers/lisianthus/lavender/4.png",
+      "width": 379,
+      "height": 512,
+      "seed": 10913513230775742058,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single lavender lisianthus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is lavender (#C9B6E4). The petals are a uniform lavender color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "lisianthus",
+      "color": "lavender",
+      "variant": 5,
+      "file": "flowers/lisianthus/lavender/5.png",
+      "width": 266,
+      "height": 512,
+      "seed": 10913514330287370269,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open lavender lisianthus bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is lavender (#C9B6E4). The petals are a uniform lavender color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "lisianthus",
@@ -706,7 +1271,8 @@
       "seed": 4993684476187714414,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light green lisianthus flower head seen from slightly above, fully open, no stem, no leaves. The color is light green (#D9E8B5). The petals are a uniform light green color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "lisianthus",
@@ -718,7 +1284,47 @@
       "seed": 4993683376676086203,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light green lisianthus flower head seen from slightly above, fully open, no stem, no leaves. The color is light green (#D9E8B5). The petals are a uniform light green color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "lisianthus",
+      "color": "light_green",
+      "variant": 3,
+      "file": "flowers/lisianthus/light_green/3.png",
+      "width": 444,
+      "height": 512,
+      "seed": 4993682277164457992,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light green lisianthus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light green (#D9E8B5). The petals are a uniform light green color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "lisianthus",
+      "color": "light_green",
+      "variant": 4,
+      "file": "flowers/lisianthus/light_green/4.png",
+      "width": 407,
+      "height": 512,
+      "seed": 4993689973745855469,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light green lisianthus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light green (#D9E8B5). The petals are a uniform light green color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "lisianthus",
+      "color": "light_green",
+      "variant": 5,
+      "file": "flowers/lisianthus/light_green/5.png",
+      "width": 354,
+      "height": 512,
+      "seed": 4993688874234227258,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open light green lisianthus bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is light green (#D9E8B5). The petals are a uniform light green color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "lisianthus",
@@ -730,7 +1336,8 @@
       "seed": 12911197012312507387,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink lisianthus flower head seen from slightly above, fully open, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "lisianthus",
@@ -742,7 +1349,47 @@
       "seed": 12911198111824135598,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink lisianthus flower head seen from slightly above, fully open, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "lisianthus",
+      "color": "light_pink",
+      "variant": 3,
+      "file": "flowers/lisianthus/light_pink/3.png",
+      "width": 409,
+      "height": 512,
+      "seed": 12911199211335763809,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink lisianthus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "lisianthus",
+      "color": "light_pink",
+      "variant": 4,
+      "file": "flowers/lisianthus/light_pink/4.png",
+      "width": 451,
+      "height": 512,
+      "seed": 12911200310847392020,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink lisianthus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "lisianthus",
+      "color": "light_pink",
+      "variant": 5,
+      "file": "flowers/lisianthus/light_pink/5.png",
+      "width": 415,
+      "height": 512,
+      "seed": 12911201410359020231,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open light pink lisianthus bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "lisianthus",
@@ -754,7 +1401,8 @@
       "seed": 5655670527245954703,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white lisianthus flower head seen from slightly above, fully open, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "lisianthus",
@@ -766,7 +1414,47 @@
       "seed": 5655671626757582914,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white lisianthus flower head seen from slightly above, fully open, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "lisianthus",
+      "color": "white",
+      "variant": 3,
+      "file": "flowers/lisianthus/white/3.png",
+      "width": 417,
+      "height": 512,
+      "seed": 5655672726269211125,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white lisianthus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "lisianthus",
+      "color": "white",
+      "variant": 4,
+      "file": "flowers/lisianthus/white/4.png",
+      "width": 425,
+      "height": 512,
+      "seed": 5655665029687813648,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white lisianthus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "lisianthus",
+      "color": "white",
+      "variant": 5,
+      "file": "flowers/lisianthus/white/5.png",
+      "width": 409,
+      "height": 512,
+      "seed": 5655666129199441859,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open white lisianthus bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "matricaria",
@@ -778,7 +1466,8 @@
       "seed": 12010777659540875638,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of white feverfew: a cluster of small blossoms on thin branching stems. The color is white (#F7F4EE). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "matricaria",
@@ -790,7 +1479,8 @@
       "seed": 12010776560029247427,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of white feverfew: a cluster of small blossoms on thin branching stems. The color is white (#F7F4EE). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "pampas",
@@ -802,7 +1492,8 @@
       "seed": 1937447883893222600,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single stem of beige pampas grass with one soft feathery plume, no leaves, the stem pointing straight up. The color is beige (#D9C7A7). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "pampas",
@@ -814,7 +1505,8 @@
       "seed": 1937451182428107233,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single stem of beige pampas grass with one soft feathery plume, no leaves, the stem pointing straight up. The color is beige (#D9C7A7). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "peony",
@@ -826,7 +1518,8 @@
       "seed": 9769676905498557503,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single hot pink peony flower head seen from slightly above, fully open, no stem, no leaves. The color is hot pink (#E0457B). The petals are a uniform hot pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "peony",
@@ -838,7 +1531,47 @@
       "seed": 9769678005010185714,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single hot pink peony flower head seen from slightly above, fully open, no stem, no leaves. The color is hot pink (#E0457B). The petals are a uniform hot pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "peony",
+      "color": "hot_pink",
+      "variant": 3,
+      "file": "flowers/peony/hot_pink/3.png",
+      "width": 512,
+      "height": 509,
+      "seed": 9769679104521813925,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single hot pink peony flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is hot pink (#E0457B). The petals are a uniform hot pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "peony",
+      "color": "hot_pink",
+      "variant": 4,
+      "file": "flowers/peony/hot_pink/4.png",
+      "width": 512,
+      "height": 506,
+      "seed": 9769671407940416448,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single hot pink peony flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is hot pink (#E0457B). The petals are a uniform hot pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "peony",
+      "color": "hot_pink",
+      "variant": 5,
+      "file": "flowers/peony/hot_pink/5.png",
+      "width": 433,
+      "height": 512,
+      "seed": 9769672507452044659,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open hot pink peony bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is hot pink (#E0457B). The petals are a uniform hot pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "peony",
@@ -850,7 +1583,8 @@
       "seed": 12178522749381019022,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink peony flower head seen from slightly above, fully open, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "peony",
@@ -862,7 +1596,47 @@
       "seed": 12178521649869390811,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink peony flower head seen from slightly above, fully open, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "peony",
+      "color": "light_pink",
+      "variant": 3,
+      "file": "flowers/peony/light_pink/3.png",
+      "width": 496,
+      "height": 512,
+      "seed": 12178520550357762600,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink peony flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "peony",
+      "color": "light_pink",
+      "variant": 4,
+      "file": "flowers/peony/light_pink/4.png",
+      "width": 456,
+      "height": 512,
+      "seed": 12178528246939160077,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink peony flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "peony",
+      "color": "light_pink",
+      "variant": 5,
+      "file": "flowers/peony/light_pink/5.png",
+      "width": 391,
+      "height": 512,
+      "seed": 12178527147427531866,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open light pink peony bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "peony",
@@ -874,7 +1648,8 @@
       "seed": 10151502820286712572,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white peony flower head seen from slightly above, fully open, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "peony",
@@ -886,7 +1661,47 @@
       "seed": 10151506118821597205,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white peony flower head seen from slightly above, fully open, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "peony",
+      "color": "white",
+      "variant": 3,
+      "file": "flowers/peony/white/3.png",
+      "width": 512,
+      "height": 475,
+      "seed": 10151505019309968994,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white peony flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "peony",
+      "color": "white",
+      "variant": 4,
+      "file": "flowers/peony/white/4.png",
+      "width": 500,
+      "height": 512,
+      "seed": 10151499521751827939,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white peony flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "peony",
+      "color": "white",
+      "variant": 5,
+      "file": "flowers/peony/white/5.png",
+      "width": 370,
+      "height": 512,
+      "seed": 10151498422240199728,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open white peony bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "ranunculus",
@@ -898,7 +1713,8 @@
       "seed": 18229643257323093521,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single coral ranunculus flower head seen from slightly above, fully open, no stem, no leaves. The color is coral (#F27D6B). The petals are a uniform coral color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "ranunculus",
@@ -910,7 +1726,47 @@
       "seed": 18229639958788208888,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single coral ranunculus flower head seen from slightly above, fully open, no stem, no leaves. The color is coral (#F27D6B). The petals are a uniform coral color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "ranunculus",
+      "color": "coral",
+      "variant": 3,
+      "file": "flowers/ranunculus/coral/3.png",
+      "width": 512,
+      "height": 508,
+      "seed": 18229641058299837099,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single coral ranunculus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is coral (#F27D6B). The petals are a uniform coral color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "ranunculus",
+      "color": "coral",
+      "variant": 4,
+      "file": "flowers/ranunculus/coral/4.png",
+      "width": 482,
+      "height": 512,
+      "seed": 18229646555857978154,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single coral ranunculus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is coral (#F27D6B). The petals are a uniform coral color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "ranunculus",
+      "color": "coral",
+      "variant": 5,
+      "file": "flowers/ranunculus/coral/5.png",
+      "width": 437,
+      "height": 512,
+      "seed": 18229647655369606365,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open coral ranunculus bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is coral (#F27D6B). The petals are a uniform coral color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "ranunculus",
@@ -922,7 +1778,8 @@
       "seed": 6515121530827758621,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink ranunculus flower head seen from slightly above, fully open, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "ranunculus",
@@ -934,7 +1791,47 @@
       "seed": 6515118232292873988,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink ranunculus flower head seen from slightly above, fully open, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "ranunculus",
+      "color": "light_pink",
+      "variant": 3,
+      "file": "flowers/ranunculus/light_pink/3.png",
+      "width": 479,
+      "height": 512,
+      "seed": 6515119331804502199,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink ranunculus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "ranunculus",
+      "color": "light_pink",
+      "variant": 4,
+      "file": "flowers/ranunculus/light_pink/4.png",
+      "width": 444,
+      "height": 512,
+      "seed": 6515116033269617566,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink ranunculus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "ranunculus",
+      "color": "light_pink",
+      "variant": 5,
+      "file": "flowers/ranunculus/light_pink/5.png",
+      "width": 436,
+      "height": 512,
+      "seed": 6515117132781245777,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open light pink ranunculus bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "ranunculus",
@@ -946,7 +1843,8 @@
       "seed": 2113059407712686281,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white ranunculus flower head seen from slightly above, fully open, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "ranunculus",
@@ -958,7 +1856,47 @@
       "seed": 2113056109177801648,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white ranunculus flower head seen from slightly above, fully open, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "ranunculus",
+      "color": "white",
+      "variant": 3,
+      "file": "flowers/ranunculus/white/3.png",
+      "width": 485,
+      "height": 512,
+      "seed": 2113057208689429859,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white ranunculus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "ranunculus",
+      "color": "white",
+      "variant": 4,
+      "file": "flowers/ranunculus/white/4.png",
+      "width": 512,
+      "height": 497,
+      "seed": 2113062706247570914,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white ranunculus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "ranunculus",
+      "color": "white",
+      "variant": 5,
+      "file": "flowers/ranunculus/white/5.png",
+      "width": 433,
+      "height": 512,
+      "seed": 2113063805759199125,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open white ranunculus bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "ranunculus",
@@ -970,7 +1908,8 @@
       "seed": 14660290428328245736,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow ranunculus flower head seen from slightly above, fully open, no stem, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "ranunculus",
@@ -982,7 +1921,47 @@
       "seed": 14660293726863130369,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow ranunculus flower head seen from slightly above, fully open, no stem, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "ranunculus",
+      "color": "yellow",
+      "variant": 3,
+      "file": "flowers/ranunculus/yellow/3.png",
+      "width": 483,
+      "height": 512,
+      "seed": 14660292627351502158,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single yellow ranunculus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "ranunculus",
+      "color": "yellow",
+      "variant": 4,
+      "file": "flowers/ranunculus/yellow/4.png",
+      "width": 512,
+      "height": 496,
+      "seed": 14660295925886386791,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single yellow ranunculus flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "ranunculus",
+      "color": "yellow",
+      "variant": 5,
+      "file": "flowers/ranunculus/yellow/5.png",
+      "width": 411,
+      "height": 512,
+      "seed": 14660294826374758580,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open yellow ranunculus bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "rose",
@@ -994,7 +1973,8 @@
       "seed": 8646448644184488283,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single cream rose flower head seen from slightly above, fully open, no stem, no leaves. The color is cream (#F3E6C8). The petals are a uniform cream color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "rose",
@@ -1006,7 +1986,47 @@
       "seed": 8646449743696116494,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single cream rose flower head seen from slightly above, fully open, no stem, no leaves. The color is cream (#F3E6C8). The petals are a uniform cream color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "rose",
+      "color": "cream",
+      "variant": 3,
+      "file": "flowers/rose/cream/3.png",
+      "width": 482,
+      "height": 512,
+      "seed": 8646450843207744705,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single cream rose flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is cream (#F3E6C8). The petals are a uniform cream color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "rose",
+      "color": "cream",
+      "variant": 4,
+      "file": "flowers/rose/cream/4.png",
+      "width": 454,
+      "height": 512,
+      "seed": 8646451942719372916,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single cream rose flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is cream (#F3E6C8). The petals are a uniform cream color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "rose",
+      "color": "cream",
+      "variant": 5,
+      "file": "flowers/rose/cream/5.png",
+      "width": 415,
+      "height": 512,
+      "seed": 8646453042231001127,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open cream rose bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is cream (#F3E6C8). The petals are a uniform cream color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "rose",
@@ -1018,7 +2038,8 @@
       "seed": 13763624626966066931,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single hot pink rose flower head seen from slightly above, fully open, no stem, no leaves. The color is hot pink (#E0457B). The petals are a uniform hot pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "rose",
@@ -1030,7 +2051,47 @@
       "seed": 13763625726477695142,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single hot pink rose flower head seen from slightly above, fully open, no stem, no leaves. The color is hot pink (#E0457B). The petals are a uniform hot pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "rose",
+      "color": "hot_pink",
+      "variant": 3,
+      "file": "flowers/rose/hot_pink/3.png",
+      "width": 451,
+      "height": 512,
+      "seed": 13763626825989323353,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single hot pink rose flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is hot pink (#E0457B). The petals are a uniform hot pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "rose",
+      "color": "hot_pink",
+      "variant": 4,
+      "file": "flowers/rose/hot_pink/4.png",
+      "width": 455,
+      "height": 512,
+      "seed": 13763627925500951564,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single hot pink rose flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is hot pink (#E0457B). The petals are a uniform hot pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "rose",
+      "color": "hot_pink",
+      "variant": 5,
+      "file": "flowers/rose/hot_pink/5.png",
+      "width": 364,
+      "height": 512,
+      "seed": 13763629025012579775,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open hot pink rose bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is hot pink (#E0457B). The petals are a uniform hot pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "rose",
@@ -1042,7 +2103,8 @@
       "seed": 4816243634084293082,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink rose flower head seen from slightly above, fully open, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "rose",
@@ -1054,7 +2116,47 @@
       "seed": 4816242534572664871,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink rose flower head seen from slightly above, fully open, no stem, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "rose",
+      "color": "light_pink",
+      "variant": 3,
+      "file": "flowers/rose/light_pink/3.png",
+      "width": 459,
+      "height": 512,
+      "seed": 4816241435061036660,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink rose flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "rose",
+      "color": "light_pink",
+      "variant": 4,
+      "file": "flowers/rose/light_pink/4.png",
+      "width": 404,
+      "height": 512,
+      "seed": 4816240335549408449,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single light pink rose flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "rose",
+      "color": "light_pink",
+      "variant": 5,
+      "file": "flowers/rose/light_pink/5.png",
+      "width": 377,
+      "height": 512,
+      "seed": 4816239236037780238,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open light pink rose bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "rose",
@@ -1066,7 +2168,8 @@
       "seed": 17990420010751135706,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single red rose flower head seen from slightly above, fully open, no stem, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "rose",
@@ -1078,7 +2181,47 @@
       "seed": 17990418911239507495,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single red rose flower head seen from slightly above, fully open, no stem, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "rose",
+      "color": "red",
+      "variant": 3,
+      "file": "flowers/rose/red/3.png",
+      "width": 472,
+      "height": 512,
+      "seed": 17990417811727879284,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single red rose flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "rose",
+      "color": "red",
+      "variant": 4,
+      "file": "flowers/rose/red/4.png",
+      "width": 489,
+      "height": 512,
+      "seed": 17990416712216251073,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single red rose flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "rose",
+      "color": "red",
+      "variant": 5,
+      "file": "flowers/rose/red/5.png",
+      "width": 398,
+      "height": 512,
+      "seed": 17990415612704622862,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open red rose bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "rose",
@@ -1090,7 +2233,8 @@
       "seed": 7106022941014096096,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white rose flower head seen from slightly above, fully open, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "rose",
@@ -1102,7 +2246,47 @@
       "seed": 7106026239548980729,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white rose flower head seen from slightly above, fully open, no stem, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "rose",
+      "color": "white",
+      "variant": 3,
+      "file": "flowers/rose/white/3.png",
+      "width": 495,
+      "height": 512,
+      "seed": 7106025140037352518,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white rose flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "rose",
+      "color": "white",
+      "variant": 4,
+      "file": "flowers/rose/white/4.png",
+      "width": 480,
+      "height": 512,
+      "seed": 7106028438572237151,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single white rose flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "rose",
+      "color": "white",
+      "variant": 5,
+      "file": "flowers/rose/white/5.png",
+      "width": 411,
+      "height": 512,
+      "seed": 7106027339060608940,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open white rose bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "rose",
@@ -1114,7 +2298,8 @@
       "seed": 8537411500475058611,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow rose flower head seen from slightly above, fully open, no stem, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "rose",
@@ -1126,7 +2311,47 @@
       "seed": 8537412599986686822,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow rose flower head seen from slightly above, fully open, no stem, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "rose",
+      "color": "yellow",
+      "variant": 3,
+      "file": "flowers/rose/yellow/3.png",
+      "width": 499,
+      "height": 512,
+      "seed": 8537413699498315033,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single yellow rose flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "rose",
+      "color": "yellow",
+      "variant": 4,
+      "file": "flowers/rose/yellow/4.png",
+      "width": 436,
+      "height": 512,
+      "seed": 8537414799009943244,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single yellow rose flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "rose",
+      "color": "yellow",
+      "variant": 5,
+      "file": "flowers/rose/yellow/5.png",
+      "width": 394,
+      "height": 512,
+      "seed": 8537415898521571455,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single half-open yellow rose bud seen from the side, the petals still loosely closed, green sepals and a very short piece of green stem at the bottom, no leaves. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "bud"
     },
     {
       "flower": "ruscus",
@@ -1138,7 +2363,8 @@
       "seed": 16691088379881531753,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single stem of Italian ruscus with a few broad flat oval leaves in deep green, spaced far apart and alternating along the stem like bay leaves, not feathery, not fern-like, the stem pointing straight up. The color is deep green (#3E6B3A). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "ruscus",
@@ -1150,7 +2376,8 @@
       "seed": 16691085081346647120,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single stem of Italian ruscus with a few broad flat oval leaves in deep green, spaced far apart and alternating along the stem like bay leaves, not feathery, not fern-like, the stem pointing straight up. The color is deep green (#3E6B3A). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "statice",
@@ -1162,7 +2389,8 @@
       "seed": 8956130964098078173,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of purple statice: a cluster of small blossoms on thin branching stems. The color is purple (#6E4C9E). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "statice",
@@ -1174,7 +2402,8 @@
       "seed": 8956127665563193540,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of purple statice: a cluster of small blossoms on thin branching stems. The color is purple (#6E4C9E). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "statice",
@@ -1186,7 +2415,8 @@
       "seed": 14723486847068021420,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of white statice: a cluster of small blossoms on thin branching stems. The color is white (#F7F4EE). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "statice",
@@ -1198,7 +2428,8 @@
       "seed": 14723490145602906053,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of white statice: a cluster of small blossoms on thin branching stems. The color is white (#F7F4EE). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "statice",
@@ -1210,7 +2441,8 @@
       "seed": 6572420837983261799,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of yellow statice: a cluster of small blossoms on thin branching stems. The color is yellow (#F6D13A). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "statice",
@@ -1222,7 +2454,8 @@
       "seed": 6572421937494890010,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of yellow statice: a cluster of small blossoms on thin branching stems. The color is yellow (#F6D13A). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "stock",
@@ -1234,7 +2467,8 @@
       "seed": 9335943496387515977,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single upright spike of lavender stock flower, densely covered with ruffled blossoms. The color is lavender (#C9B6E4). The petals are a uniform lavender color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "stock",
@@ -1246,7 +2480,8 @@
       "seed": 9335940197852631344,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single upright spike of lavender stock flower, densely covered with ruffled blossoms. The color is lavender (#C9B6E4). The petals are a uniform lavender color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "stock",
@@ -1258,7 +2493,8 @@
       "seed": 8258192528359370243,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single upright spike of light pink stock flower, densely covered with ruffled blossoms. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "stock",
@@ -1270,7 +2506,8 @@
       "seed": 8258193627870998454,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single upright spike of light pink stock flower, densely covered with ruffled blossoms. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "stock",
@@ -1282,7 +2519,8 @@
       "seed": 1676828259892377111,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single upright spike of white stock flower, densely covered with ruffled blossoms. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "stock",
@@ -1294,7 +2532,8 @@
       "seed": 1676829359404005322,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single upright spike of white stock flower, densely covered with ruffled blossoms. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "sunflower",
@@ -1306,7 +2545,8 @@
       "seed": 14226883482674012775,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow sunflower flower head seen from slightly above, fully open, no stem, no leaves. The color is yellow (#F6C21A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "sunflower",
@@ -1318,7 +2558,34 @@
       "seed": 14226884582185640986,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow sunflower flower head seen from slightly above, fully open, no stem, no leaves. The color is yellow (#F6C21A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
+    },
+    {
+      "flower": "sunflower",
+      "color": "yellow",
+      "variant": 3,
+      "file": "flowers/sunflower/yellow/3.png",
+      "width": 433,
+      "height": 512,
+      "seed": 14226885681697269197,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single yellow sunflower flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is yellow (#F6C21A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
+    },
+    {
+      "flower": "sunflower",
+      "color": "yellow",
+      "variant": 4,
+      "file": "flowers/sunflower/yellow/4.png",
+      "width": 416,
+      "height": 512,
+      "seed": 14226877985115871720,
+      "attempts": 1,
+      "prompt": "Replace the white canvas with a photo of a single yellow sunflower flower head seen from the side at a 45-degree angle, the open face of the flower tilted toward the top of the image, the green sepals and a very short piece of stem visible at the bottom, no leaves. The color is yellow (#F6C21A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "angled"
     },
     {
       "flower": "thlaspi",
@@ -1330,7 +2597,8 @@
       "seed": 17467697817104818215,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single thin branching stem of light green thlaspi with many small round flat seed pods like tiny coins, airy and light, no large leaves, the stem pointing straight up. The color is light green (#A7BF7A). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "thlaspi",
@@ -1342,7 +2610,8 @@
       "seed": 17467698916616446426,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single thin branching stem of light green thlaspi with many small round flat seed pods like tiny coins, airy and light, no large leaves, the stem pointing straight up. The color is light green (#A7BF7A). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "tulip",
@@ -1354,7 +2623,8 @@
       "seed": 13335577380813633933,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink tulip flower seen from the front, cup shape, with a short piece of green stem. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "tulip",
@@ -1366,7 +2636,8 @@
       "seed": 13335574082278749300,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single light pink tulip flower seen from the front, cup shape, with a short piece of green stem. The color is light pink (#F4C2CF). The petals are a uniform light pink color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "tulip",
@@ -1378,7 +2649,8 @@
       "seed": 4775783223546528086,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single purple tulip flower seen from the front, cup shape, with a short piece of green stem. The color is purple (#7B4FA0). The petals are a uniform purple color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "tulip",
@@ -1390,7 +2662,8 @@
       "seed": 4775782124034899875,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single purple tulip flower seen from the front, cup shape, with a short piece of green stem. The color is purple (#7B4FA0). The petals are a uniform purple color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "tulip",
@@ -1402,7 +2675,8 @@
       "seed": 4907144088327780359,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single red tulip flower seen from the front, cup shape, with a short piece of green stem. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "tulip",
@@ -1414,7 +2688,8 @@
       "seed": 4907145187839408570,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single red tulip flower seen from the front, cup shape, with a short piece of green stem. The color is red (#C8102E). The petals are a uniform red color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "tulip",
@@ -1426,7 +2701,8 @@
       "seed": 13787382681485623161,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white tulip flower seen from the front, cup shape, with a short piece of green stem. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "tulip",
@@ -1438,7 +2714,8 @@
       "seed": 13787379382950738528,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single white tulip flower seen from the front, cup shape, with a short piece of green stem. The color is white (#F7F4EE). The petals are a uniform white color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "tulip",
@@ -1450,7 +2727,8 @@
       "seed": 2436045671772390840,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow tulip flower seen from the front, cup shape, with a short piece of green stem. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "tulip",
@@ -1462,7 +2740,8 @@
       "seed": 2436048970307275473,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of a single yellow tulip flower seen from the front, cup shape, with a short piece of green stem. The color is yellow (#F6D13A). The petals are a uniform yellow color all over, including the center. The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "waxflower",
@@ -1474,7 +2753,8 @@
       "seed": 7947858233814337584,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of light pink waxflower: a cluster of small blossoms on thin branching stems. The color is light pink (#F4C2CF). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "waxflower",
@@ -1486,7 +2766,8 @@
       "seed": 7947861532349222217,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of light pink waxflower: a cluster of small blossoms on thin branching stems. The color is light pink (#F4C2CF). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "waxflower",
@@ -1498,7 +2779,8 @@
       "seed": 9958192058375466006,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of white waxflower: a cluster of small blossoms on thin branching stems. The color is white (#F7F4EE). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     },
     {
       "flower": "waxflower",
@@ -1510,7 +2792,8 @@
       "seed": 9958190958863837795,
       "attempts": 1,
       "prompt": "Replace the white canvas with a photo of one small sprig of white waxflower: a cluster of small blossoms on thin branching stems. The color is white (#F7F4EE). The subject is centered, fully visible and not cropped, filling about 70% of the image, isolated on a pure plain white background with nothing else. Realistic botanical product photo, soft even studio light, sharp focus, no shadow.",
-      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1"
+      "workflow": "qwen-image-edit-2511-q4km-lightning4+birefnet-matting/1",
+      "view": "front"
     }
   ]
 }
