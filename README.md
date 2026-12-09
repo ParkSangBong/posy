@@ -4,7 +4,7 @@
 
 **써 보기: [posy.quitelog.com](https://posy.quitelog.com)** (휴대폰에서 보기 좋게 만들었어요)
 
-> Phase 14(꽃 재료 자연스럽게)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 1~2분 걸리고, 1분 반쯤 뒤 왼쪽·오른쪽에서 본 사진도 붙어요. 데스크톱이 꺼져 있거나 게임 중이면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md), 새 작업 알림은 [ADR-0008](docs/adr/0008-instant-wake-pubsub.md), 각도 사진은 [ADR-0009](docs/adr/0009-angle-photos.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
+> Phase 15(보안 헤더)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 1~2분 걸리고, 1분 반쯤 뒤 왼쪽·오른쪽에서 본 사진도 붙어요. 데스크톱이 꺼져 있거나 게임 중이면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md), 새 작업 알림은 [ADR-0008](docs/adr/0008-instant-wake-pubsub.md), 각도 사진은 [ADR-0009](docs/adr/0009-angle-photos.md), 보안 헤더는 [ADR-0010](docs/adr/0010-security-headers.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
 
 ## 어떤 서비스인가요?
 
@@ -92,6 +92,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 12 | 큰 꽃 크기 맞추기: 수국·백합 같은 큰 꽃을 그릴 때만 작게 그려 다른 꽃을 덮지 않게 ✅ ([devlog](docs/devlog/phase-12.md)) |
 | 13 | 기다리는 화면 다시 설계: 밑그림을 흐리게 깔고 단계와 지난 시간 표시, 배치 보기, 사진 전 저장 막기 ✅ ([devlog](docs/devlog/phase-13.md)) |
 | 14 | 꽃 재료 자연스럽게: 가장자리 꽃은 비스듬히 본 재료를 바깥쪽으로 기울이고, 세 송이마다 봉오리를 섞기 ✅ ([devlog](docs/devlog/phase-14.md)) |
+| 15 | 보안 헤더: 페이지에 CSP·끼워 넣기 금지·nosniff 등을 걸고 X-Powered-By 숨기기 ✅ ([ADR-0010](docs/adr/0010-security-headers.md)) |
 | 다음 | [backlog](docs/backlog.md): 꽃 재료 자연스럽게, 가격 범위 |
 
 ## 기술 스택
