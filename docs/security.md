@@ -22,12 +22,12 @@
 | 남용(비용) | 막힘 | 새 미리보기 하루 200개, Cloud Run 최대 2대, 예산 5,000원에서 자동 차단 |
 | 남용(한 사람이 독차지) | **안 막힘** | IP당 제한이 없다. 한 사람이 200개를 다 쓰면 그날은 아무도 못 만든다 |
 | Cloud Run 주소 | **열려 있음** | 웹을 거치지 않고 API를 바로 부를 수 있다. 나중에 웹 쪽에 거는 방어를 우회하는 길이 된다 |
-| 보안 헤더 | 페이지는 됨 (Phase 15) | 페이지 응답에 CSP(`unsafe-inline`), `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy를 걸고 `x-powered-by`를 없앴다([ADR-0010](adr/0010-security-headers.md)). `/api` 응답(JSON, 이미지)에는 아직 붙지 않는다 |
+| 보안 헤더 | 됨 (Phase 15) | 페이지 응답에 CSP(`unsafe-inline`), `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy를 걸고 `x-powered-by`를 없앴다([ADR-0010](adr/0010-security-headers.md)). 운영에서는 웹을 거친 `/api` 응답에도 붙는다. Cloud Run 주소로 직접 부르면 붙지 않는다 |
 | 봇·나라 차단 | 없음 | 누구나 몇 번이든 부를 수 있다 |
 
 ## 3. 할 일 (효과가 큰 순서)
 
-### 3-1. 보안 헤더 넣기 (사용자 보호, 작은 작업) ✅ Phase 15, 페이지만
+### 3-1. 보안 헤더 넣기 (사용자 보호, 작은 작업) ✅ Phase 15
 
 `next.config.ts`의 `headers()`에 넣는다. 코드 몇 줄이고 비용이 없다.
 
@@ -95,7 +95,7 @@ CSP는 Next.js가 넣는 인라인 스크립트 때문에 잘못 걸면 사이�
 
 ## 5. 추천 순서
 
-1. ~~보안 헤더 (3-1)~~ ✅ Phase 15. `/api` 응답은 3-2와 함께 본다
+1. ~~보안 헤더 (3-1)~~ ✅ Phase 15
 2. 로그 1~2주 보기
 3. Cloud Run 직접 호출 막기 + IP당 제한 (3-2)
 4. Dependabot 또는 audit (3-5)
