@@ -52,6 +52,57 @@ pub fn asset_seed(flower: &str, color: &str, variant: u32) -> u64 {
     hash
 }
 
+/// 재료가 꽃을 어느 방향에서 본 모습인가
+// derive(Copy): 작은 값이라 넘길 때 소유권을 옮기지 않고 복사한다(숫자처럼).
+// 목록 파일에는 소문자("front", "angled", "bud")로 쓴다
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AssetView {
+    /// 조금 위에서 본 활짝 핀 꽃 (지금까지의 재료). 목록 파일에 view가 없는 예전 재료도 이것이다
+    #[default]
+    Front,
+    /// 45도 옆에서 본 꽃. 꽃다발 가장자리에 바깥을 보게 놓는다
+    Angled,
+    /// 덜 핀 봉오리
+    Bud,
+}
+
+/// 비스듬한 재료(3·4번)를 갖는 꽃. 위에서 본 둥근 꽃만 넣는다.
+/// 튤립·카라는 이미 옆모습이고, 꽃대가 긴 꽃·필러·소재는 기울여도 달라 보이지 않는다
+pub const ANGLED_FLOWERS: &[&str] = &[
+    "rose",
+    "ranunculus",
+    "lisianthus",
+    "peony",
+    "carnation",
+    "lily",
+    "hydrangea",
+    "gerbera",
+    "sunflower",
+];
+/// 그중 봉오리 재료(5번)도 갖는 꽃. 수국·거베라·해바라기는 봉오리를 꽃다발에 넣지 않아서 뺐다
+pub const BUD_FLOWERS: &[&str] = &[
+    "rose",
+    "ranunculus",
+    "lisianthus",
+    "peony",
+    "carnation",
+    "lily",
+];
+
+/// 꽃 하나의 재료 번호(1부터)별 보는 방향. 번호는 정면 1·2, 비스듬 3·4, 봉오리 5 순서로 고정이라
+/// 재료를 더 만들어도 이미 만든 재료의 번호와 seed가 바뀌지 않는다
+pub fn views_for(flower: &str) -> Vec<AssetView> {
+    let mut views = vec![AssetView::Front, AssetView::Front];
+    if ANGLED_FLOWERS.contains(&flower) {
+        views.extend([AssetView::Angled, AssetView::Angled]);
+    }
+    if BUD_FLOWERS.contains(&flower) {
+        views.push(AssetView::Bud);
+    }
+    views
+}
+
 /// `--only` 옵션으로 일부 재료만 고른다. "tulip"이면 튤립의 모든 색, "tulip/yellow"면 노란 튤립만.
 /// None이면 전부
 pub fn select_specs(specs: Vec<AssetSpec>, only: Option<&str>) -> Vec<AssetSpec> {
@@ -74,6 +125,8 @@ pub fn select_specs(specs: Vec<AssetSpec>, only: Option<&str>) -> Vec<AssetSpec>
 pub struct Job {
     pub spec: AssetSpec,
     pub variant: u32,
+    /// 이 번호의 재료가 꽃을 보는 방향 (views_for)
+    pub view: AssetView,
     /// 첫 시도 seed (asset_seed)
     pub seed: u64,
     /// assets 폴더 기준 저장 경로
@@ -85,7 +138,7 @@ pub fn asset_file(flower: &str, color: &str, variant: u32) -> String {
     format!("flowers/{flower}/{color}/{variant}.png")
 }
 
-/// 꽃·색마다 `variants`장씩, 아직 없는 재료만 순서대로 고른다.
+/// 꽃·색마다 재료 번호 `variants`번까지(꽃에 그만큼 방향이 있으면), 아직 없는 재료만 순서대로 고른다.
 /// 목록 파일에 있고 이미지 파일도 실제로 있어야 "이미 만든 것"이다(둘 중 하나만 있으면 다시 만든다).
 pub fn plan_jobs(
     specs: &[AssetSpec],
@@ -95,7 +148,9 @@ pub fn plan_jobs(
 ) -> Vec<Job> {
     let mut jobs = Vec::new();
     for spec in specs {
-        for variant in 1..=variants {
+        // zip(1..): 방향 목록에 1부터 번호를 붙인다. take로 `variants`번까지만
+        let numbered = views_for(&spec.flower_slug).into_iter().zip(1..);
+        for (view, variant) in numbered.take(variants as usize) {
             let file = asset_file(&spec.flower_slug, &spec.color_slug, variant);
             let done = manifest.contains(&spec.flower_slug, &spec.color_slug, variant)
                 && assets_dir.join(&file).exists();
@@ -103,6 +158,7 @@ pub fn plan_jobs(
                 jobs.push(Job {
                     spec: spec.clone(),
                     variant,
+                    view,
                     seed: asset_seed(&spec.flower_slug, &spec.color_slug, variant),
                     file,
                 });
@@ -145,7 +201,7 @@ pub async fn run_batch(
             job.file,
             job.seed
         ));
-        match generate_asset(client, &job.spec, job.seed, options).await {
+        match generate_asset(client, &job.spec, job.view, job.seed, options).await {
             Ok(asset) => {
                 if let Err(e) = save_png(&asset.image, &assets_dir.join(&job.file)) {
                     log(&format!("  저장 실패: {e}"));
@@ -165,6 +221,7 @@ pub async fn run_batch(
                     attempts: asset.attempts,
                     prompt: asset.prompt,
                     workflow: WORKFLOW_VERSION.to_string(),
+                    view: job.view,
                 });
                 // 한 장마다 저장해서 언제 끊겨도 여기까지는 남는다
                 manifest.save(&manifest_path)?;
@@ -302,6 +359,64 @@ mod tests {
         assert!(load_specs(&db_dir("tests/fixtures/no_such_dir")).is_err());
     }
 
+    // ---- views_for ----
+
+    #[test]
+    fn round_flowers_get_two_front_two_angled_and_a_bud() {
+        use AssetView::*;
+        for flower in [
+            "rose",
+            "ranunculus",
+            "lisianthus",
+            "peony",
+            "carnation",
+            "lily",
+        ] {
+            assert_eq!(
+                views_for(flower),
+                vec![Front, Front, Angled, Angled, Bud],
+                "{flower}"
+            );
+        }
+    }
+
+    #[test]
+    fn flowers_whose_bud_looks_odd_get_angled_only() {
+        use AssetView::*;
+        for flower in ["hydrangea", "gerbera", "sunflower"] {
+            assert_eq!(
+                views_for(flower),
+                vec![Front, Front, Angled, Angled],
+                "{flower}"
+            );
+        }
+    }
+
+    #[test]
+    fn side_view_spikes_fillers_and_greenery_stay_front_only() {
+        use AssetView::*;
+        for flower in [
+            "tulip",
+            "calla",
+            "stock",
+            "delphinium",
+            "freesia",
+            "gypsophila",
+            "pampas",
+        ] {
+            assert_eq!(views_for(flower), vec![Front, Front], "{flower}");
+        }
+    }
+
+    #[test]
+    fn every_flower_with_extra_views_is_in_the_seed() {
+        // 표에 오타가 있으면 그 꽃은 조용히 정면만 갖게 되므로 시드에 있는 꽃인지 확인한다
+        let specs = load_specs(&db_dir("seed")).unwrap();
+        for flower in ANGLED_FLOWERS.iter().chain(BUD_FLOWERS) {
+            assert!(specs.iter().any(|s| s.flower_slug == *flower), "{flower}");
+        }
+    }
+
     // ---- asset_seed ----
 
     #[test]
@@ -352,6 +467,7 @@ mod tests {
             attempts: 1,
             prompt: String::new(),
             workflow: String::new(),
+            view: AssetView::Front,
         }
     }
 
@@ -395,6 +511,31 @@ mod tests {
         );
         assert_eq!(jobs[1].seed, asset_seed("rose", "red", 2));
         assert_eq!(jobs[1].file, "flowers/rose/red/2.png");
+    }
+
+    #[test]
+    fn plans_angled_and_bud_numbers_after_front_up_to_the_limit() {
+        use AssetView::*;
+        let specs = [spec("rose", "red"), spec("tulip", "yellow")];
+        let jobs = plan_jobs(&specs, 5, &Manifest::default(), &assets_with("views", &[]));
+        assert_eq!(
+            keys(&jobs),
+            vec![
+                ("rose".into(), "red".into(), 1),
+                ("rose".into(), "red".into(), 2),
+                ("rose".into(), "red".into(), 3),
+                ("rose".into(), "red".into(), 4),
+                ("rose".into(), "red".into(), 5),
+                // 튤립은 정면 재료만 있어서 5까지 불러도 2번에서 끝난다
+                ("tulip".into(), "yellow".into(), 1),
+                ("tulip".into(), "yellow".into(), 2),
+            ]
+        );
+        let views: Vec<AssetView> = jobs.iter().map(|j| j.view).collect();
+        assert_eq!(views, vec![Front, Front, Angled, Angled, Bud, Front, Front]);
+        // 번호와 seed 규칙은 그대로라 실험에서 만든 3·4·5번 재료를 다시 쓸 수 있다
+        assert_eq!(jobs[2].seed, asset_seed("rose", "red", 3));
+        assert_eq!(jobs[2].file, "flowers/rose/red/3.png");
     }
 
     #[test]
@@ -445,6 +586,7 @@ mod tests {
         Job {
             spec: yellow(flower),
             variant,
+            view: AssetView::Front,
             seed: asset_seed(flower, "yellow", variant),
             file: asset_file(flower, "yellow", variant),
         }
@@ -485,6 +627,30 @@ mod tests {
         );
         // 진행 상황이 한 장마다 한 줄 이상 나온다
         assert!(lines.len() >= 2, "{lines:?}");
+    }
+
+    #[tokio::test]
+    async fn records_the_view_of_each_job_and_uses_its_prompt() {
+        let server = fake_comfyui().await;
+        Mock::given(method("GET"))
+            .and(path("/view"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(png(YELLOW)))
+            .mount(&server)
+            .await;
+        let dir = assets_with("batch-view", &[]);
+        let jobs = [Job {
+            view: AssetView::Bud,
+            ..job("tulip", 5)
+        }];
+
+        run_batch(&Client::new(server.uri()), &jobs, &dir, &fast(), |_| {})
+            .await
+            .unwrap();
+
+        let manifest = Manifest::load(&dir.join("manifest.json")).unwrap();
+        let bud = &manifest.entries[0];
+        assert_eq!(bud.view, AssetView::Bud);
+        assert!(bud.prompt.contains("half-open"), "{}", bud.prompt);
     }
 
     #[tokio::test]

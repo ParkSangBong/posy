@@ -33,12 +33,23 @@ pub enum RenderError {
     Svg { reason: String },
 }
 
-/// 꽃·색별 재료 이미지들 (번호 순)
+/// 재료가 꽃을 어느 방향에서 본 모습인가 (assets 크레이트의 AssetView와 같은 값).
+/// 목록 파일에 view 칸이 없는 예전 재료는 정면이다
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum View {
+    #[default]
+    Front,
+    Angled,
+    Bud,
+}
+
+/// 꽃·색·방향별 재료 이미지들 (번호 순)
 // BTreeMap: 키 순서대로 정렬된 Map(JS Map은 넣은 순서). 반복 순서가 항상 같아서
 // "같은 입력 → 같은 결과"를 지켜야 하는 render에 맞는다
 #[derive(Debug, Clone, Default)]
 pub struct AssetLibrary {
-    by_kind: BTreeMap<(String, String), Vec<AssetImage>>,
+    by_kind: BTreeMap<(String, String, View), Vec<AssetImage>>,
 }
 
 // 목록 파일에서 render에 필요한 필드만 읽는다. seed·prompt 같은 나머지 필드는 serde가 무시한다.
@@ -56,6 +67,8 @@ struct Entry {
     file: String,
     width: u32,
     height: u32,
+    #[serde(default)]
+    view: View,
 }
 
 impl AssetLibrary {
@@ -69,8 +82,9 @@ impl AssetLibrary {
                 source,
             })?;
 
-        // 꽃·색별로 (번호, 이미지)를 모은 뒤 번호 순으로 정렬한다
-        let mut numbered: BTreeMap<(String, String), Vec<(u32, AssetImage)>> = BTreeMap::new();
+        // 꽃·색·방향별로 (번호, 이미지)를 모은 뒤 번호 순으로 정렬한다
+        let mut numbered: BTreeMap<(String, String, View), Vec<(u32, AssetImage)>> =
+            BTreeMap::new();
         for e in manifest.entries {
             let path = assets_dir.join(&e.file);
             let png = std::fs::read(&path).map_err(io_error(&path))?;
@@ -81,7 +95,7 @@ impl AssetLibrary {
             };
             // entry(키).or_default(): 키가 없으면 빈 Vec을 넣고, 그 Vec을 빌려 준다
             numbered
-                .entry((e.flower, e.color))
+                .entry((e.flower, e.color, e.view))
                 .or_default()
                 .push((e.variant, image));
         }
@@ -95,7 +109,7 @@ impl AssetLibrary {
         Ok(AssetLibrary { by_kind })
     }
 
-    /// 같은 꽃·색의 `occurrence`번째 송이(0부터)에 쓸 이미지. 재료를 번호 순으로 번갈아 쓴다
+    /// 같은 꽃·색의 `occurrence`번째 송이(0부터)에 쓸 정면 이미지. 재료를 번호 순으로 번갈아 쓴다
     /// (재료가 2장이면 0 → 1번, 1 → 2번, 2 → 1번 …). 같은 그림이 나란히 반복되지 않게 하려는 것
     pub fn pick(
         &self,
@@ -103,15 +117,27 @@ impl AssetLibrary {
         color: &str,
         occurrence: usize,
     ) -> Result<&AssetImage, RenderError> {
-        let images = self
-            .by_kind
-            .get(&(flower.to_string(), color.to_string()))
-            .filter(|images| !images.is_empty())
+        self.pick_view(flower, color, View::Front, occurrence)
             .ok_or_else(|| RenderError::MissingAsset {
                 flower: flower.to_string(),
                 color: color.to_string(),
-            })?;
-        Ok(&images[occurrence % images.len()])
+            })
+    }
+
+    /// `pick`과 같지만 방향을 고른다. 그 꽃·색에 이 방향의 재료가 없으면 None
+    /// (비스듬한 재료가 없는 꽃은 그리는 쪽이 정면으로 그린다)
+    pub fn pick_view(
+        &self,
+        flower: &str,
+        color: &str,
+        view: View,
+        occurrence: usize,
+    ) -> Option<&AssetImage> {
+        let images = self
+            .by_kind
+            .get(&(flower.to_string(), color.to_string(), view))
+            .filter(|images| !images.is_empty())?;
+        Some(&images[occurrence % images.len()])
     }
 }
 
@@ -120,9 +146,21 @@ impl AssetLibrary {
     /// 파일 없이 메모리의 이미지로 만든다. 재료 PNG가 없는 곳(CI의 API 테스트 등)에서 쓴다.
     /// 이미지는 꽃·색마다 번호 순으로 넣는다
     pub fn from_images(kinds: Vec<(&str, &str, Vec<AssetImage>)>) -> AssetLibrary {
+        AssetLibrary::from_views(
+            kinds
+                .into_iter()
+                .map(|(flower, color, images)| (flower, color, View::Front, images))
+                .collect(),
+        )
+    }
+
+    /// `from_images`와 같지만 방향도 정한다 (비스듬·봉오리 재료가 있는 테스트용)
+    pub fn from_views(kinds: Vec<(&str, &str, View, Vec<AssetImage>)>) -> AssetLibrary {
         let by_kind = kinds
             .into_iter()
-            .map(|(flower, color, images)| ((flower.to_string(), color.to_string()), images))
+            .map(|(flower, color, view, images)| {
+                ((flower.to_string(), color.to_string(), view), images)
+            })
             .collect();
         AssetLibrary { by_kind }
     }
@@ -182,6 +220,120 @@ mod tests {
                 std::fs::write(file, png(w, h)).unwrap();
             }
         }
+    }
+
+    // 장미 빨강의 목록 파일과 PNG: (번호, view 칸, 너비). view가 None이면 그 칸을 쓰지 않는다(예전 재료)
+    fn write_rose_views(dir: &Path, entries: &[(u32, Option<&str>, u32)]) {
+        let json: Vec<String> = entries
+            .iter()
+            .map(|&(v, view, w)| {
+                let base = entry("rose", "red", v, w, 10);
+                match view {
+                    // 마지막 }를 떼고 view 칸을 붙인다
+                    Some(view) => format!(r#"{},"view":"{view}"}}"#, &base[..base.len() - 1]),
+                    None => base,
+                }
+            })
+            .collect();
+        std::fs::write(
+            dir.join("manifest.json"),
+            format!(r#"{{"entries":[{}]}}"#, json.join(",")),
+        )
+        .unwrap();
+        for &(v, _, w) in entries {
+            let file = dir.join(format!("flowers/rose/red/{v}.png"));
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, png(w, 10)).unwrap();
+        }
+    }
+
+    #[test]
+    fn front_turns_skip_angled_and_bud_assets() {
+        let dir = temp_dir("front-only");
+        write_rose_views(
+            &dir,
+            &[
+                (1, None, 10),
+                (2, Some("front"), 20),
+                (3, Some("angled"), 30),
+                (5, Some("bud"), 50),
+            ],
+        );
+        let library = AssetLibrary::load(&dir).unwrap();
+        let widths: Vec<u32> = (0..3)
+            .map(|k| library.pick("rose", "red", k).unwrap().width)
+            .collect();
+        // 비스듬·봉오리 재료가 생겨도 지금 밑그림(정면 번갈아 쓰기)은 그대로다
+        assert_eq!(widths, vec![10, 20, 10]);
+    }
+
+    #[test]
+    fn picks_angled_and_bud_assets_by_view_in_turn() {
+        let dir = temp_dir("views");
+        write_rose_views(
+            &dir,
+            &[
+                (1, None, 10),
+                (3, Some("angled"), 30),
+                (4, Some("angled"), 40),
+                (5, Some("bud"), 50),
+            ],
+        );
+        let library = AssetLibrary::load(&dir).unwrap();
+        let angled: Vec<u32> = (0..3)
+            .map(|k| {
+                library
+                    .pick_view("rose", "red", View::Angled, k)
+                    .unwrap()
+                    .width
+            })
+            .collect();
+        assert_eq!(angled, vec![30, 40, 30]);
+        assert_eq!(
+            library
+                .pick_view("rose", "red", View::Bud, 0)
+                .unwrap()
+                .width,
+            50
+        );
+    }
+
+    #[test]
+    fn a_view_the_flower_does_not_have_is_none() {
+        let dir = temp_dir("no-view");
+        write_assets(&dir, &[("tulip", "yellow", 1, 8, 16)], true);
+        let library = AssetLibrary::load(&dir).unwrap();
+        assert!(
+            library
+                .pick_view("tulip", "yellow", View::Angled, 0)
+                .is_none()
+        );
+        assert!(
+            library
+                .pick_view("tulip", "white", View::Front, 0)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn from_views_builds_the_library_in_memory() {
+        let img = |w| AssetImage {
+            png: vec![],
+            width: w,
+            height: 10,
+        };
+        let library = AssetLibrary::from_views(vec![
+            ("rose", "red", View::Front, vec![img(10)]),
+            ("rose", "red", View::Angled, vec![img(30)]),
+        ]);
+        assert_eq!(library.pick("rose", "red", 0).unwrap().width, 10);
+        assert_eq!(
+            library
+                .pick_view("rose", "red", View::Angled, 0)
+                .unwrap()
+                .width,
+            30
+        );
     }
 
     #[test]
