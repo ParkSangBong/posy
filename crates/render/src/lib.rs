@@ -4,6 +4,7 @@
 
 pub mod assets;
 pub mod frame;
+pub mod label;
 pub mod png;
 pub mod svg;
 pub mod wrap;
