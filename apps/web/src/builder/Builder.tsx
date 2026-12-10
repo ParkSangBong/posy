@@ -100,6 +100,10 @@ export function Builder({
           <p className="text-sm leading-relaxed text-muted">
             꽃과 송이 수를 고르면 사진 같은 미리보기를 만들어 드려요.
           </p>
+          {/* AI 기본법의 사전 고지: 만들기 전에 AI가 만든다는 것을 알린다 */}
+          <p className="text-[13px] leading-relaxed text-muted">
+            사진은 AI가 만들어요. 실제 꽃다발과 다를 수 있어요.
+          </p>
         </div>
       </header>
       <main className="flex flex-col gap-3 px-4 pt-4 pb-4">

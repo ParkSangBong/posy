@@ -389,3 +389,13 @@ describe("Builder: 아래 바와 미리보기 만들기", () => {
     expect(alert.textContent).toContain("미리보기를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.");
   });
 });
+
+describe("Builder: AI 사전 안내", () => {
+  test("만들기 전에 사진은 AI가 만들고 실제와 다를 수 있다고 알린다", () => {
+    render(<Builder catalog={catalog} />);
+
+    expect(
+      screen.getByText("사진은 AI가 만들어요. 실제 꽃다발과 다를 수 있어요."),
+    ).toBeDefined();
+  });
+});
