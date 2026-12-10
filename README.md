@@ -147,7 +147,9 @@ just web                  # 웹 개발 서버 (http://localhost:3000). /api/*는
 | AI 워커 | 개인 데스크톱 | 직접 실행 |
 
 - 매일 오전 9시(KST) [Daily check](.github/workflows/daily-check.yml)가 공개 주소로 `just smoke`를 돌린다. 실패하면 GitHub 메일이 온다.
-- 비밀 값(`DATABASE_URL`, `WORKER_TOKEN`)은 Secret Manager `posy-database-url`, `posy-worker-token`에 있다. 레포·Vercel에는 없다.
+- 비밀 값(`DATABASE_URL`, `WORKER_TOKEN`, `PROXY_SECRET`)은 Secret Manager `posy-database-url`, `posy-worker-token`, `posy-proxy-secret`에 있다. 레포에는 없다.
+- API는 웹 서버가 붙인 비밀 헤더가 있는 요청만 받는다([ADR-0011](docs/adr/0011-proxy-guard.md)). 그래서 `posy-proxy-secret`과 같은 값을 Vercel 환경 변수 `POSY_PROXY_SECRET`(Production)에도 넣는다.
+  Cloud Run 주소로 smoke를 돌릴 때는 `PROXY_SECRET="$(gcloud secrets versions access latest --secret=posy-proxy-secret)" scripts/smoke.sh <주소>`처럼 값을 넘긴다.
 
 ### 공지 배너 켜고 끄기
 
@@ -171,6 +173,7 @@ gh run rerun <main의 최신 Deploy API 실행 번호>   # gh run list --workflo
   다시 켜려면 Google Cloud 콘솔 → 결제 → 내 프로젝트에서 `posy-prod-516520`에 결제 계정을 다시 연결하고, 원인을 확인한 뒤 Deploy API를 다시 실행한다.
 - **Cloud Run**: 최대 2대, 쓰지 않으면 0대, 요청을 처리하는 동안에만 CPU 요금. 배포할 때마다 다시 적용된다.
 - **새 미리보기 하루 200개**: 넘으면 429 `daily_limit`. 같은 꽃다발·seed를 다시 쓰는 것은 세지 않는다.
+- **IP당 최근 24시간 50개**: 넘으면 429 `ip_limit`. IP는 24시간 뒤 지운다.
 - **사진**은 집 데스크톱 GPU로 만들어 클라우드 비용이 없다.
 
 ### 워커 토큰 바꾸기
@@ -180,6 +183,14 @@ openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add posy-worker-toke
 ```
 
 그다음 Deploy API를 다시 실행해 API가 새 값을 읽게 하고, 워커도 새 값으로 다시 켠다.
+
+### 웹 비밀값(PROXY_SECRET) 바꾸기
+
+```bash
+openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add posy-proxy-secret --data-file=-
+```
+
+같은 값을 Vercel `POSY_PROXY_SECRET`에 넣고 웹을 **Redeploy**한 뒤 Deploy API를 다시 실행한다. 둘이 다른 사이에는 사이트가 403을 받는다.
 
 ### API와 워커를 함께 바꿀 때
 
