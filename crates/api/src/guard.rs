@@ -13,6 +13,9 @@ use crate::routes::AppState;
 /// 웹 서버가 비밀값을 넣는 헤더
 pub const PROXY_SECRET_HEADER: &str = "x-posy-proxy-secret";
 
+/// 웹 서버가 사용자의 IP를 넣는 헤더. 운영에서는 비밀 헤더를 통과한 요청만 오므로 브라우저가 지어낼 수 없다
+pub const CLIENT_IP_HEADER: &str = "x-posy-client-ip";
+
 /// 비밀값이 맞을 때만 통과시킨다. 비밀값 설정이 없으면(로컬 개발) 검사하지 않는다
 pub async fn require_proxy(
     State(state): State<AppState>,

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -21,8 +21,8 @@ use ts_rs::TS;
 
 use crate::catalog::CatalogView;
 use crate::error::ApiError;
-use crate::guard::require_proxy;
-use crate::preview::create_preview;
+use crate::guard::{CLIENT_IP_HEADER, require_proxy};
+use crate::preview::create_preview_for;
 use crate::wake::{SubscriberTokens, Waker};
 use crate::worker::{ViewQuery, photo_type, view_of, worker_router};
 
@@ -139,12 +139,17 @@ async fn get_catalog(State(state): State<AppState>) -> Json<Arc<CatalogView>> {
 // 본문은 Result로 받아 JSON 모양이 틀린 경우도 우리 에러 형식(400)으로 답한다
 async fn post_preview(
     State(state): State<AppState>,
+    headers: HeaderMap,
     body: Result<Json<CreatePreviewRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PreviewCreated>), ApiError> {
     let Json(request) = body.map_err(|rejection| ApiError::BadRequest(rejection.body_text()))?;
     let seed = request.seed.unwrap_or_else(rand::random);
     let month = month_in_korea(OffsetDateTime::now_utc());
-    let created = create_preview(&state, request.input, seed, month).await?;
+    let ip = headers
+        .get(CLIENT_IP_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .filter(|ip| !ip.is_empty());
+    let created = create_preview_for(&state, request.input, seed, month, ip).await?;
     // 새 사진화 작업이 생겼으니 워커를 깨운다. 실패해도 미리보기는 이미 저장됐고,
     // 워커가 묻는 간격대로 결국 찾아가므로 로그만 남긴다
     if !created.reused
@@ -274,7 +279,7 @@ fn month_in_korea(now: OffsetDateTime) -> u8 {
 mod tests {
     use super::*;
     use crate::jobs::{claim_job, complete_job, complete_left_job, fail_job};
-    use crate::preview::DAILY_PREVIEW_LIMIT;
+    use crate::preview::{DAILY_PREVIEW_LIMIT, IP_PREVIEW_LIMIT};
     use crate::test_support::{job_count, preview_count, test_state};
     use axum::body::{Body, to_bytes};
     use axum::http::Request;
@@ -792,6 +797,126 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::CREATED);
+    }
+
+    // ---- IP당 한도 ----
+
+    const IP_A: &str = "203.0.113.7";
+    const IP_B: &str = "198.51.100.9";
+
+    // ip의 요청 기록 n줄을 hours_ago시간 전으로 넣는다
+    async fn insert_requests(pool: &PgPool, ip: &str, n: i64, hours_ago: i32) {
+        sqlx::query(
+            "INSERT INTO preview_requests (ip, created_at)
+             SELECT $1, now() - make_interval(hours => $3) FROM generate_series(1, $2)",
+        )
+        .bind(ip)
+        .bind(n)
+        .bind(hours_ago)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    // ip의 요청 기록 수(전체 기간)
+    async fn request_count(pool: &PgPool, ip: &str) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM preview_requests WHERE ip = $1")
+            .bind(ip)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    // post와 같고, ip가 있으면 x-posy-client-ip 헤더를 붙인다
+    async fn post_from(state: &AppState, body: String, ip: Option<&str>) -> (StatusCode, Value) {
+        let mut request = Request::post("/api/previews").header("content-type", "application/json");
+        if let Some(ip) = ip {
+            request = request.header(CLIENT_IP_HEADER, ip);
+        }
+        let response = router(state.clone())
+            .oneshot(request.body(Body::from(body)).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    fn roses_request() -> String {
+        json!({ "input": ten_roses(), "seed": 7 }).to_string()
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_new_preview_records_its_ip(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let (status, _) = post_from(&state, roses_request(), Some(IP_A)).await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(request_count(&pool, IP_A).await, 1);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_new_preview_is_made_just_under_the_ip_limit(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        insert_requests(&pool, IP_A, IP_PREVIEW_LIMIT - 1, 1).await;
+        let (status, _) = post_from(&state, roses_request(), Some(IP_A)).await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_new_preview_over_the_ip_limit_is_429(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        insert_requests(&pool, IP_A, IP_PREVIEW_LIMIT, 1).await;
+        let (status, body) = post_from(&state, roses_request(), Some(IP_A)).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(body["error"], "ip_limit");
+        // 그리지도, 작업을 만들지도, 기록을 늘리지도 않았다
+        assert_eq!(job_count(&pool).await, 0);
+        assert_eq!(request_count(&pool, IP_A).await, IP_PREVIEW_LIMIT);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn another_ip_is_not_limited(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        insert_requests(&pool, IP_A, IP_PREVIEW_LIMIT, 1).await;
+        let (status, _) = post_from(&state, roses_request(), Some(IP_B)).await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn requests_older_than_a_day_do_not_count_and_are_deleted(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        insert_requests(&pool, IP_A, IP_PREVIEW_LIMIT, 25).await;
+        let (status, _) = post_from(&state, roses_request(), Some(IP_A)).await;
+        assert_eq!(status, StatusCode::CREATED);
+        // 24시간 지난 IP는 남기지 않는다. 방금 것 하나만 남는다
+        assert_eq!(request_count(&pool, IP_A).await, 1);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn reusing_a_bouquet_is_allowed_over_the_ip_limit(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let (_, first) = post_from(&state, roses_request(), Some(IP_A)).await;
+        insert_requests(&pool, IP_A, IP_PREVIEW_LIMIT, 1).await;
+        let (status, second) = post_from(&state, roses_request(), Some(IP_A)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(second["id"], first["id"]);
+        // 다시 쓴 것은 세지 않는다
+        assert_eq!(request_count(&pool, IP_A).await, IP_PREVIEW_LIMIT + 1);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn without_an_ip_header_there_is_no_ip_limit(pool: PgPool) {
+        // 로컬 개발: 웹 proxy가 없으니 IP 헤더도 없다
+        let state = test_state(pool.clone()).await;
+        insert_requests(&pool, IP_A, IP_PREVIEW_LIMIT, 1).await;
+        let (status, _) = post_from(&state, roses_request(), None).await;
+        assert_eq!(status, StatusCode::CREATED);
+        let total: i64 = sqlx::query_scalar("SELECT count(*) FROM preview_requests")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        // 새로 기록하지 않았다
+        assert_eq!(total, IP_PREVIEW_LIMIT);
     }
 
     #[sqlx::test(migrations = "../db/migrations")]

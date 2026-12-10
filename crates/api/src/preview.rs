@@ -49,6 +49,9 @@ pub const ENGINE_VERSION: &str = "4";
 /// 하루 사진화 수 한도도 된다. 같은 꽃다발을 다시 쓰는 요청은 세지 않는다
 pub const DAILY_PREVIEW_LIMIT: i64 = 200;
 
+/// 한 IP가 최근 24시간 동안 새로 만들 수 있는 미리보기 수. 한 사람이 전체 한도를 다 쓰지 못하게 한다(ADR-0011)
+pub const IP_PREVIEW_LIMIT: i64 = 50;
+
 /// 만든(또는 다시 쓴) 미리보기
 #[derive(Debug, Clone, PartialEq)]
 pub struct Created {
@@ -73,6 +76,8 @@ pub enum PreviewError {
     IdsExhausted,
     #[error("최근 24시간 새 미리보기 한도({DAILY_PREVIEW_LIMIT}개)를 넘었다")]
     DailyLimit,
+    #[error("이 IP의 최근 24시간 새 미리보기 한도({IP_PREVIEW_LIMIT}개)를 넘었다")]
+    IpLimit,
 }
 
 /// 미리보기를 만든다. `month`는 제철 검사에 쓰는 이번 달(1~12)
@@ -82,7 +87,18 @@ pub async fn create_preview(
     seed: u32,
     month: u8,
 ) -> Result<Created, PreviewError> {
-    create_preview_with(state, input, seed, month, new_preview_id).await
+    create_preview_with(state, input, seed, month, None, new_preview_id).await
+}
+
+/// `create_preview`와 같고, 요청한 사용자의 IP로 IP당 한도를 센다. IP가 없으면(로컬 개발) 세지 않는다
+pub async fn create_preview_for(
+    state: &AppState,
+    input: BouquetInput,
+    seed: u32,
+    month: u8,
+    ip: Option<&str>,
+) -> Result<Created, PreviewError> {
+    create_preview_with(state, input, seed, month, ip, new_preview_id).await
 }
 
 // id를 뽑는 함수를 받는다. 테스트에서 이미 있는 id를 먼저 내놓아 "id가 겹치면 다시 뽑기"를 확인한다
@@ -91,6 +107,7 @@ async fn create_preview_with(
     input: BouquetInput,
     seed: u32,
     month: u8,
+    ip: Option<&str>,
     mut new_id: impl FnMut() -> String,
 ) -> Result<Created, PreviewError> {
     let input = normalize(input);
@@ -118,6 +135,19 @@ async fn create_preview_with(
     .await?;
     if recent >= DAILY_PREVIEW_LIMIT {
         return Err(PreviewError::DailyLimit);
+    }
+    // 한 IP의 최근 24시간 수. 전체 한도와 같이 그리기 전에 센다
+    if let Some(ip) = ip {
+        let from_ip: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM preview_requests
+             WHERE ip = $1 AND created_at > now() - interval '24 hours'",
+        )
+        .bind(ip)
+        .fetch_one(&state.pool)
+        .await?;
+        if from_ip >= IP_PREVIEW_LIMIT {
+            return Err(PreviewError::IpLimit);
+        }
     }
 
     let scene = layout(&input, &state.catalog, u64::from(seed));
@@ -166,6 +196,18 @@ async fn create_preview_with(
                     .bind(&id)
                     .execute(&mut *tx)
                     .await?;
+                // 같은 트랜잭션에 IP를 기록하고, 24시간 지난 IP는 지운다(오래 남기지 않는다)
+                if let Some(ip) = ip {
+                    sqlx::query("INSERT INTO preview_requests (ip) VALUES ($1)")
+                        .bind(ip)
+                        .execute(&mut *tx)
+                        .await?;
+                    sqlx::query(
+                        "DELETE FROM preview_requests WHERE created_at <= now() - interval '24 hours'",
+                    )
+                    .execute(&mut *tx)
+                    .await?;
+                }
                 tx.commit().await?;
                 return Ok(Created {
                     id,
@@ -458,9 +500,10 @@ mod tests {
             .id;
         // 다른 꽃다발인데 처음 뽑은 id가 이미 쓰였다 → 다음 id로
         let mut ids = vec!["Fresh12345".to_string(), taken].into_iter().rev();
-        let created = create_preview_with(&state, ten_roses(), 8, MAY, || ids.next().unwrap())
-            .await
-            .unwrap();
+        let created =
+            create_preview_with(&state, ten_roses(), 8, MAY, None, || ids.next().unwrap())
+                .await
+                .unwrap();
         assert_eq!(created.id, "Fresh12345");
         assert_eq!(preview_count(&pool).await, 2);
         // 실패한 첫 시도는 작업을 남기지 않는다
