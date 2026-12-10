@@ -54,10 +54,11 @@ jobs:
       - run: docker push "$IMAGE"
       # 안전 설정을 배포마다 다시 적용한다(콘솔에서 바뀌어도 되돌아간다):
       # 최대 2대·최소 0대(쓰지 않으면 0원), 512MB, 요청을 처리하는 동안에만 CPU 요금(cpu-throttling).
-      # 실행 계정은 posy-api(기본 계정은 프로젝트 편집 권한까지 있다). 할 수 있는 일은 비밀 값 두 개 읽기,
+      # 실행 계정은 posy-api(기본 계정은 프로젝트 편집 권한까지 있다). 할 수 있는 일은 비밀 값 세 개 읽기,
       # posy-jobs 토픽에 새 작업 알리기, 워커용 구독 계정(posy-worker-sub)의 짧은 토큰 만들기뿐이다.
       # 비밀 값은 Secret Manager에서 읽는다. 누구나 호출 가능(공개)은 처음 설정할 때 한 번만 켠다.
-      # Pub/Sub 세 값은 비밀이 아니라 일반 환경 변수로 넣는다(Phase 9)
+      # Pub/Sub 세 값은 비밀이 아니라 일반 환경 변수로 넣는다(Phase 9).
+      # PROXY_SECRET: Vercel(웹 서버)만 아는 값. 이것이 없는 요청은 403이다(Phase 17, ADR-0011)
       - name: Cloud Run 배포
         run: |
           gcloud run deploy "$SERVICE" \
@@ -69,10 +70,11 @@ jobs:
             --cpu 1 \
             --cpu-throttling \
             --service-account "posy-api@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
-            --set-secrets DATABASE_URL=posy-database-url:latest,WORKER_TOKEN=posy-worker-token:latest \
+            --set-secrets DATABASE_URL=posy-database-url:latest,WORKER_TOKEN=posy-worker-token:latest,PROXY_SECRET=posy-proxy-secret:latest \
             --set-env-vars "PUBSUB_TOPIC=projects/${{ vars.GCP_PROJECT_ID }}/topics/posy-jobs,WORKER_SUBSCRIPTION=projects/${{ vars.GCP_PROJECT_ID }}/subscriptions/posy-worker,WORKER_PUBSUB_SA=posy-worker-sub@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
             --quiet
+      # Cloud Run 주소로 바로 부르므로 Vercel처럼 비밀 값을 붙인다(배포 계정에 posy-proxy-secret 읽기 권한이 있어야 한다)
       - name: smoke
         run: |
           url=$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')
-          scripts/smoke.sh "$url"
+          PROXY_SECRET=$(gcloud secrets versions access latest --secret=posy-proxy-secret) scripts/smoke.sh "$url"
