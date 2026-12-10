@@ -224,11 +224,18 @@ async fn get_preview(
     }))
 }
 
+// ?download=1이면 저장용: 오른쪽 아래 "posy · AI 생성" 글자와 AI 메타데이터를 얹은 PNG (AI 기본법의 결과물 표시)
+#[derive(Deserialize)]
+struct DownloadQuery {
+    download: Option<String>,
+}
+
 // ?view=left처럼 각도를 고른다. 없으면 정면
 async fn get_photo(
     State(state): State<AppState>,
     Path(id): Path<String>,
     view: Result<Query<ViewQuery>, QueryRejection>,
+    Query(download): Query<DownloadQuery>,
 ) -> Result<Response, ApiError> {
     let view = view_of(view)?;
     // done이 아니면 사진이 없다(CHECK) → 404. 웹은 상태가 done일 때만 이 주소를 쓴다
@@ -243,7 +250,18 @@ async fn get_photo(
     // 올릴 때 PNG·JPEG인지 확인했으니 None은 DB를 손으로 고친 경우뿐이다
     let content_type = photo_type(&photo)
         .ok_or_else(|| ApiError::Internal(format!("미리보기 {id}의 사진 형식을 모른다")))?;
-    Ok(immutable_image(content_type, photo))
+    let for_download = download.download.as_deref() == Some("1");
+    if !for_download {
+        return Ok(immutable_image(content_type, photo));
+    }
+    // 그림 합성은 CPU를 쓰는 일이라 밑그림처럼 별도 스레드에서 한다. 같은 사진이면 결과도 같아서 캐시해도 된다
+    let labeled = tokio::task::spawn_blocking(move || {
+        render::label::label_photo(&photo, render::label::AI_LABEL_PNG)
+    })
+    .await
+    .map_err(|e| ApiError::Internal(e.to_string()))?
+    .map_err(|e| ApiError::Internal(format!("미리보기 {id}의 저장용 사진: {e}")))?;
+    Ok(immutable_image("image/png", labeled))
 }
 
 // 한 번 만든 밑그림·사진은 바뀌지 않는다 → 1년 동안 다시 묻지 않아도 된다(immutable)
@@ -711,6 +729,72 @@ mod tests {
         assert_eq!(response.headers()["content-type"], "image/jpeg");
         let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         assert_eq!(bytes.as_ref(), JPEG);
+    }
+
+    // ---- 저장용 사진 (?download=1, Phase 19) ----
+
+    // 실제로 읽을 수 있는 40×30 JPEG (render 테스트와 같은 파일)
+    const REAL_JPEG: &[u8] = include_bytes!("../../render/tests/fixtures/photo-40x30.jpg");
+
+    async fn preview_with_front_photo(state: &AppState, pool: &PgPool, photo: &[u8]) -> String {
+        let (_, created) = post(
+            state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        let id = created["id"].as_str().unwrap().to_string();
+        claim_job(pool, false).await.unwrap().unwrap();
+        complete_job(pool, &id, "front", photo, "qwen/1", 77)
+            .await
+            .unwrap();
+        id
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn the_download_photo_is_a_labeled_png_that_says_ai(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let id = preview_with_front_photo(&state, &pool, REAL_JPEG).await;
+
+        let response = get(&state, &format!("/api/previews/{id}/photo?download=1")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "image/png");
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        // 크기는 원래 사진 그대로, 안에 "AI로 만든 이미지" 표시가 있다
+        assert_eq!(render::label::image_size(&bytes), Some((40, 30)));
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("trainedAlgorithmicMedia"));
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn without_download_the_original_photo_is_served(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let id = preview_with_front_photo(&state, &pool, REAL_JPEG).await;
+
+        let response = get(&state, &format!("/api/previews/{id}/photo")).await;
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(bytes.as_ref(), REAL_JPEG);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn an_angle_photo_can_be_downloaded_too(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let id = preview_with_front_photo(&state, &pool, REAL_JPEG).await;
+        finish_angle(&pool, &id, REAL_JPEG).await;
+
+        let response = get(
+            &state,
+            &format!("/api/previews/{id}/photo?view=left&download=1"),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["content-type"], "image/png");
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn downloading_a_photo_that_is_not_there_is_404(pool: PgPool) {
+        let state = test_state(pool).await;
+        let response = get(&state, "/api/previews/NoSuchId00/photo?download=1").await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
     // ---- GET /api/health ----
