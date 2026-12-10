@@ -393,6 +393,21 @@ describe("ResultView: 저장·공유·다른 배치", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  test("다른 배치가 IP당 한도에 걸리면 이 연결에서는 내일 다시 와 달라고 안내한다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "ip_limit" }, { status: 429 })),
+    );
+    render(<ResultView preview={preview(done)} catalog={catalog} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "다른 배치 보기" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "이 인터넷 연결에서 오늘 만들 수 있는 꽃다발이 다 찼어요. 내일 다시 와 주세요.",
+    );
+    expect(push).not.toHaveBeenCalled();
+  });
+
   test("다른 배치를 만들지 못하면 알려 준다", async () => {
     vi.stubGlobal(
       "fetch",

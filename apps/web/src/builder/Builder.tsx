@@ -5,7 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createPreview } from "@/api/client";
-import { DAILY_LIMIT_MESSAGE, errorMessage } from "@/api/messages";
+import { DAILY_LIMIT_MESSAGE, IP_LIMIT_MESSAGE, errorMessage } from "@/api/messages";
 import type { CatalogView } from "@/api/types/CatalogView";
 import { BottomBar } from "./BottomBar";
 import { FlowerList } from "./FlowerList";
@@ -85,7 +85,9 @@ export function Builder({
         ? result.error.report.errors.map((e) => errorMessage(e, catalog))
         : result.error.kind === "daily_limit"
           ? [DAILY_LIMIT_MESSAGE]
-          : ["미리보기를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요."],
+          : result.error.kind === "ip_limit"
+            ? [IP_LIMIT_MESSAGE]
+            : ["미리보기를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요."],
     );
   }
 

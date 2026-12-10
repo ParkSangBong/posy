@@ -115,6 +115,15 @@ describe("createPreview", () => {
     });
   });
 
+  test("429 ip_limit이면 IP당 한도에 걸렸다(ip_limit)", async () => {
+    stubFetch(429, { error: "ip_limit" });
+
+    await expect(createPreview({ input })).resolves.toEqual({
+      ok: false,
+      error: { kind: "ip_limit" },
+    });
+  });
+
   test("400(요청 모양이 틀림)은 예상 밖 응답이다", async () => {
     stubFetch(400, { error: "bad_request", message: "unknown field" });
 
@@ -122,6 +131,44 @@ describe("createPreview", () => {
       ok: false,
       error: { kind: "unexpected", status: 400 },
     });
+  });
+});
+
+describe("비밀 헤더 (서버 컴포넌트)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test("서버 주소로 부르면 비밀 헤더를 붙인다", async () => {
+    vi.stubEnv("POSY_PROXY_SECRET", "s3cret");
+    const fetchMock = stubFetch(200, { flowers: [], sizes: [], wrappings: [] });
+
+    await fetchCatalog("http://127.0.0.1:8080");
+    expect(fetchMock).toHaveBeenCalledWith("http://127.0.0.1:8080/api/catalog", {
+      headers: { "x-posy-proxy-secret": "s3cret" },
+    });
+  });
+
+  test("브라우저 호출(같은 주소)에는 붙이지 않는다 (proxy가 붙인다)", async () => {
+    vi.stubEnv("POSY_PROXY_SECRET", "s3cret");
+    const fetchMock = stubFetch(200, { flowers: [], sizes: [], wrappings: [] });
+
+    await fetchCatalog();
+    expect(fetchMock).toHaveBeenCalledWith("/api/catalog", undefined);
+  });
+
+  test("서버 호출에서 원래 헤더(Content-Type 등)는 그대로 두고 더한다", async () => {
+    vi.stubEnv("POSY_PROXY_SECRET", "s3cret");
+    const fetchMock = stubFetch(201, created);
+
+    await createPreview({ input }, "http://127.0.0.1:8080");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:8080/api/previews",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-posy-proxy-secret": "s3cret" },
+      }),
+    );
   });
 });
 
