@@ -56,6 +56,8 @@ export function ResultView({
   const showingPhoto = photoUrl !== null && !showGuide;
   const showingAngle = showingPhoto && angleUrl !== null;
   const imageUrl = showingPhoto ? photoUrl : preview.guide_url;
+  // AI 사진은 저장할 때 "posy · AI 생성" 글자와 AI 메타데이터가 붙은 저장용 주소로 받는다(밑그림은 그대로)
+  const saveUrl = showingPhoto && photoUrl ? `${photoUrl}${photoUrl.includes("?") ? "&" : "?"}download=1` : imageUrl;
   // 기다리는 동안의 안내. 지난 시간은 상태를 새로 받을 때마다 다시 잰다
   const elapsedSec = (checkedAt - Date.parse(preview.created_at)) / 1000;
   const wait =
@@ -335,7 +337,7 @@ export function ResultView({
           ) : (
             // download: 같은 주소(/api, rewrites)의 파일이라 브라우저가 이 이름으로 내려받는다
             <a
-              href={imageUrl}
+              href={saveUrl}
               download={`posy-${preview.id}${showingAngle ? `-${angle}` : ""}.png`}
               className="flex h-13 items-center justify-center gap-2 rounded-[14px] bg-accent text-base font-bold text-white"
             >
