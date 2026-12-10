@@ -34,6 +34,7 @@ export function BottomBar({
   return (
     <section
       aria-label="송이 수와 미리보기 만들기"
+      data-bottom-bar
       className="fixed inset-x-0 bottom-0 mx-auto flex max-w-md flex-col gap-2 border-t border-line bg-white px-4 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]"
     >
       {errors.length > 0 && (

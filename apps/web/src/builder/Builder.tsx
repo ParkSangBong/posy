@@ -102,7 +102,7 @@ export function Builder({
           </p>
         </div>
       </header>
-      <main className="flex flex-col gap-3 px-4 pt-4 pb-32">
+      <main className="flex flex-col gap-3 px-4 pt-4 pb-4">
         <ShapePicker value={selection.shape} onChange={(shape) => update({ shape })} />
         {/* 한 송이 모양은 크기를 고르지 않는다. 고른 크기는 selection에 남아 있다 */}
         {selection.shape !== "single" && (
