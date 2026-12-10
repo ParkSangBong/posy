@@ -1,0 +1,60 @@
+import { expect, test } from "vitest";
+import { render, screen } from "@testing-library/react";
+import PrivacyPage, { metadata } from "./page";
+
+test("제목은 개인정보처리방침이다", () => {
+  render(<PrivacyPage />);
+
+  expect(screen.getByRole("heading", { level: 1, name: "개인정보처리방침" })).toBeDefined();
+  expect(metadata.title).toBe("개인정보처리방침");
+});
+
+test("법에서 정한 항목을 모두 소제목으로 둔다", () => {
+  render(<PrivacyPage />);
+
+  const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+  expect(headings).toEqual([
+    "1. 처리하는 정보와 목적",
+    "2. 보유 기간과 파기",
+    "3. 제3자 제공",
+    "4. 처리 위탁과 국외 이전",
+    "5. 쿠키",
+    "6. AI 사진 만들기",
+    "7. 이용자의 권리",
+    "8. 안전성 확보 조치",
+    "9. 개인정보 보호책임자",
+    "10. 시행일과 변경",
+  ]);
+});
+
+test("IP는 24시간, 접속 기록은 Vercel 1시간·Google Cloud 30일 보관한다고 적는다", () => {
+  render(<PrivacyPage />);
+  const text = document.body.textContent ?? "";
+
+  expect(text).toContain("24시간");
+  expect(text).toContain("1시간");
+  expect(text).toContain("30일");
+});
+
+test("위탁·국외 이전 표에 Vercel, Google, Neon과 나라가 있다", () => {
+  render(<PrivacyPage />);
+
+  const rows = screen.getAllByRole("row").map((r) => r.textContent ?? "");
+  expect(rows.some((r) => r.includes("Vercel") && r.includes("미국"))).toBe(true);
+  expect(rows.some((r) => r.includes("Google") && r.includes("서울"))).toBe(true);
+  expect(rows.some((r) => r.includes("Neon") && r.includes("싱가포르"))).toBe(true);
+});
+
+test("쿠키를 쓰지 않는다고 적는다", () => {
+  render(<PrivacyPage />);
+
+  expect(document.body.textContent).toContain("쿠키를 쓰지 않습니다");
+});
+
+test("보호책임자는 posy 운영자이고 메일 링크로 연락할 수 있다", () => {
+  render(<PrivacyPage />);
+
+  expect(document.body.textContent).toContain("posy 운영자");
+  const mail = screen.getByRole("link", { name: /@/ });
+  expect(mail.getAttribute("href")).toMatch(/^mailto:.+@.+/);
+});
