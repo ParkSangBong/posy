@@ -20,8 +20,8 @@
 | 오류 메시지 | 짧음 | 없는 주소는 `{"error":"not_found"}`만 준다. 내부 정보를 보여 주지 않는다 |
 | 사진 바꿔치기 | 토큰으로 막음 | 사진은 `WORKER_TOKEN`이 있어야 올릴 수 있다. PNG·JPEG가 아니면 거절한다 |
 | 남용(비용) | 막힘 | 새 미리보기 하루 200개, Cloud Run 최대 2대, 예산 5,000원에서 자동 차단 |
-| 남용(한 사람이 독차지) | **안 막힘** | IP당 제한이 없다. 한 사람이 200개를 다 쓰면 그날은 아무도 못 만든다 |
-| Cloud Run 주소 | **열려 있음** | 웹을 거치지 않고 API를 바로 부를 수 있다. 나중에 웹 쪽에 거는 방어를 우회하는 길이 된다 |
+| 남용(한 사람이 독차지) | 막힘 (Phase 17) | 새 미리보기를 IP당 최근 24시간 50개로 제한한다. 넘으면 429 `ip_limit`. 원래 IP를 24시간만 DB에 두고 지운다([ADR-0011](adr/0011-proxy-guard.md)) |
+| Cloud Run 주소 | 거절함 (Phase 17) | 웹 서버가 붙인 비밀 헤더가 없으면 API가 403으로 거절한다. 주소 자체는 열려 있다. `/api/health`와 워커 경로는 따로 둔다 |
 | 보안 헤더 | 됨 (Phase 15) | 페이지 응답에 CSP(`unsafe-inline`), `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy를 걸고 `x-powered-by`를 없앴다([ADR-0010](adr/0010-security-headers.md)). 운영에서는 웹을 거친 `/api` 응답에도 붙는다. Cloud Run 주소로 직접 부르면 붙지 않는다 |
 | 봇·나라 차단 | 없음 | 누구나 몇 번이든 부를 수 있다 |
 
@@ -42,7 +42,9 @@
 
 CSP는 Next.js가 넣는 인라인 스크립트 때문에 잘못 걸면 사이트가 깨진다. 처음에는 `Content-Security-Policy-Report-Only`로 걸어 무엇이 막히는지 본 뒤 바꾼다.
 
-### 3-2. Cloud Run 직접 호출 막기 + IP당 제한 (서비스 보호, [backlog](backlog.md) 6번)
+### 3-2. Cloud Run 직접 호출 막기 + IP당 제한 (서비스 보호, [backlog](backlog.md) 6번) ✅ Phase 17
+
+추천안(비밀 헤더)으로 했다. 결정과 대안은 [ADR-0011](adr/0011-proxy-guard.md).
 
 | 방법 | 장점 | 단점 |
 |---|---|---|
@@ -97,6 +99,6 @@ CSP는 Next.js가 넣는 인라인 스크립트 때문에 잘못 걸면 사이�
 
 1. ~~보안 헤더 (3-1)~~ ✅ Phase 15
 2. 로그 1~2주 보기
-3. Cloud Run 직접 호출 막기 + IP당 제한 (3-2)
+3. ~~Cloud Run 직접 호출 막기 + IP당 제한 (3-2)~~ ✅ Phase 17
 4. Dependabot 또는 audit (3-5)
 5. Vercel Firewall 봇·나라 규칙 (3-3)

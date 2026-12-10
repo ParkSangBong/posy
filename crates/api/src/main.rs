@@ -3,7 +3,8 @@
 //! 환경 변수: DATABASE_URL(필수, justfile이 넣어 준다), API_ADDR(기본 127.0.0.1:8080),
 //! ASSETS_DIR(꽃 재료 폴더, 기본 레포의 assets/), WORKER_TOKEN(워커 API 토큰, 없으면 워커 API를 끈다),
 //! PUBSUB_TOPIC(새 작업을 알릴 토픽 projects/…/topics/…, 없으면 알리지 않는다. Cloud Run에서만 쓴다),
-//! WORKER_SUBSCRIPTION·WORKER_PUBSUB_SA(워커가 신호를 받을 구독과 구독 전용 서비스 계정. 둘 다 있어야 토큰을 대신 받아 준다)
+//! WORKER_SUBSCRIPTION·WORKER_PUBSUB_SA(워커가 신호를 받을 구독과 구독 전용 서비스 계정. 둘 다 있어야 토큰을 대신 받아 준다),
+//! PROXY_SECRET(웹 서버만 아는 비밀값. 있으면 Vercel을 거친 요청만 받는다. 없으면 검사하지 않는다, ADR-0011)
 
 use std::error::Error;
 use std::path::PathBuf;
@@ -40,6 +41,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if worker_token.is_none() {
         tracing::warn!("WORKER_TOKEN이 없어서 워커 API를 모두 거절한다");
     }
+    let proxy_secret = std::env::var("PROXY_SECRET").ok().filter(|t| !t.is_empty());
+    if proxy_secret.is_none() {
+        tracing::warn!("PROXY_SECRET이 없어서 Vercel을 거치지 않은 요청도 받는다(로컬 개발용)");
+    }
     let topic = std::env::var("PUBSUB_TOPIC").ok().filter(|t| !t.is_empty());
     if topic.is_none() {
         tracing::info!("PUBSUB_TOPIC이 없어서 새 작업을 워커에게 알리지 않는다");
@@ -60,6 +65,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         catalog_view: Arc::new(catalog_view),
         library: Arc::new(library),
         worker_token: worker_token.map(Arc::from),
+        proxy_secret: proxy_secret.map(Arc::from),
         waker: topic.map(|t| Arc::new(Waker::on_cloud_run(t))),
         subscriber,
     });

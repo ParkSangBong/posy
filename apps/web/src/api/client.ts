@@ -5,6 +5,7 @@ import type { CreatePreviewRequest } from "./types/CreatePreviewRequest";
 import type { PreviewCreated } from "./types/PreviewCreated";
 import type { PreviewView } from "./types/PreviewView";
 import type { Report } from "./types/Report";
+import { PROXY_SECRET_HEADER } from "./proxyHeaders";
 
 export type ApiFailure =
   /** 422: 꽃다발을 만들 수 없다(사용자가 고칠 일). 에러와 경고를 함께 담는다 */
@@ -12,6 +13,8 @@ export type ApiFailure =
   | { kind: "not_found" }
   /** 429: 최근 24시간 새 미리보기 한도를 넘었다 */
   | { kind: "daily_limit" }
+  /** 429: 이 IP(인터넷 연결)의 최근 24시간 새 미리보기 한도를 넘었다 */
+  | { kind: "ip_limit" }
   /** 서버에 닿지 않았다(API 꺼짐, 인터넷 끊김) */
   | { kind: "network" }
   /** 그 밖의 상태 코드(400, 500 등). 웹이나 서버의 버그다 */
@@ -26,6 +29,12 @@ async function request<T>(
   path: string,
   init?: RequestInit,
 ): Promise<ApiResult<T>> {
+  // 서버 컴포넌트는 proxy.ts를 거치지 않고 API를 바로 부르므로 비밀 헤더를 여기서 붙인다(ADR-0011).
+  // POSY_PROXY_SECRET은 NEXT_PUBLIC_이 아니라 브라우저 번들에는 값이 들어가지 않는다
+  const secret = process.env.POSY_PROXY_SECRET;
+  if (base && secret) {
+    init = { ...init, headers: { ...init?.headers, [PROXY_SECRET_HEADER]: secret } };
+  }
   let response: Response;
   try {
     response = await fetch(`${base}${path}`, init);
@@ -42,7 +51,11 @@ async function request<T>(
     };
   }
   if (response.status === 429) {
-    return { ok: false, error: { kind: "daily_limit" } };
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    return {
+      ok: false,
+      error: { kind: body?.error === "ip_limit" ? "ip_limit" : "daily_limit" },
+    };
   }
   if (response.status === 404) {
     return { ok: false, error: { kind: "not_found" } };

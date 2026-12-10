@@ -52,6 +52,10 @@ function itemName(catalog: CatalogView, flower: string, color: string): string {
 export const DAILY_LIMIT_MESSAGE =
   "오늘 만들 수 있는 꽃다발이 다 찼어요. 내일 다시 와 주세요.";
 
+/** 한 IP(인터넷 연결)의 하루 한도(API 429 ip_limit)에 걸렸을 때. 같은 와이파이를 쓰는 사람은 함께 센다 */
+export const IP_LIMIT_MESSAGE =
+  "이 인터넷 연결에서 오늘 만들 수 있는 꽃다발이 다 찼어요. 내일 다시 와 주세요.";
+
 export function errorMessage(error: ValidationError, catalog: CatalogView): string {
   switch (error.kind) {
     case "no_items":

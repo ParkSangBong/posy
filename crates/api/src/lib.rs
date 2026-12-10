@@ -3,6 +3,7 @@
 
 pub mod catalog;
 pub mod error;
+pub mod guard;
 pub mod jobs;
 pub mod photo;
 pub mod preview;

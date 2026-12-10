@@ -23,6 +23,7 @@ pub async fn test_state(pool: PgPool) -> AppState {
         catalog_view: Arc::new(view),
         library: Arc::new(library),
         worker_token: Some(WORKER_TOKEN.into()),
+        proxy_secret: None,
         waker: None,
         subscriber: None,
     }
