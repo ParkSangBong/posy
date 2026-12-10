@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Noto_Sans_KR } from "next/font/google";
+import { Footer } from "./Footer";
 import { Notice } from "./Notice";
 import "./globals.css";
 
@@ -26,10 +27,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className={notoSansKr.className}>
-      <body>
+      {/* 화면 아래에 고정 바(꽃다발 만들기)가 있으면, 맨 아래 footer가 그 뒤에 가리지 않게 바 높이만큼 띄운다 */}
+      <body className="has-[[data-bottom-bar]]:pb-28">
         {/* Vercel은 환경 변수를 배포할 때 넣는다. SITE_NOTICE를 바꾼 뒤에는 다시 배포(Redeploy)해야 보인다 */}
         <Notice text={process.env.SITE_NOTICE} />
         {children}
+        <Footer />
       </body>
     </html>
   );
