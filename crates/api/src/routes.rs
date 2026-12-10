@@ -5,6 +5,7 @@ use std::sync::Arc;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
+use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -20,6 +21,7 @@ use ts_rs::TS;
 
 use crate::catalog::CatalogView;
 use crate::error::ApiError;
+use crate::guard::require_proxy;
 use crate::preview::create_preview;
 use crate::wake::{SubscriberTokens, Waker};
 use crate::worker::{ViewQuery, photo_type, view_of, worker_router};
@@ -39,6 +41,8 @@ pub struct AppState {
     pub library: Arc<AssetLibrary>,
     /// 워커 API 토큰(`Authorization: Bearer …`). 없으면 워커 API를 모두 거절한다
     pub worker_token: Option<Arc<str>>,
+    /// 웹 서버만 아는 비밀값(`x-posy-proxy-secret`). 없으면(로컬 개발) 공개 경로를 검사하지 않는다(ADR-0011)
+    pub proxy_secret: Option<Arc<str>>,
     /// 새 사진화 작업을 Pub/Sub으로 워커에게 알린다. 없으면(로컬 개발) 알리지 않고, 워커는 묻는 간격대로 찾아간다
     pub waker: Option<Arc<Waker>>,
     /// 워커에게 Pub/Sub 구독 토큰을 대신 받아 준다. 없으면 `/api/worker/pubsub-token`이 404
@@ -50,12 +54,14 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         // get(...): 이 경로의 GET만 받는다. 다른 메서드는 axum이 405로 답한다
         .route("/api/catalog", get(get_catalog))
-        // Cloud Run은 /healthz처럼 z로 끝나는 경로를 자기가 쓰므로 이 이름을 쓴다
-        .route("/api/health", get(|| async { "ok" }))
         .route("/api/previews", post(post_preview))
         .route("/api/previews/{id}", get(get_preview))
         .route("/api/previews/{id}/guide.png", get(get_guide))
         .route("/api/previews/{id}/photo", get(get_photo))
+        // route_layer는 위에 적은 경로에만 걸린다. 그래서 아래 health와 워커 경로는 비밀 헤더 검사를 받지 않는다
+        .route_layer(middleware::from_fn_with_state(state.clone(), require_proxy))
+        // Cloud Run은 /healthz처럼 z로 끝나는 경로를 자기가 쓰므로 이 이름을 쓴다
+        .route("/api/health", get(|| async { "ok" }))
         // merge: 다른 Router의 경로를 합친다(워커 경로에는 토큰 검사가 따로 걸려 있다)
         .merge(worker_router(state.clone()))
         // with_state: 핸들러들이 State(...) 추출기로 이 값을 꺼내 쓴다

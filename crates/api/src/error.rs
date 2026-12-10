@@ -17,6 +17,8 @@ pub enum ApiError {
     NotFound,
     /// 워커 토큰이 없거나 틀렸다
     Unauthorized,
+    /// 웹 서버(Vercel)를 거치지 않은 요청이다(비밀 헤더가 없거나 틀렸다)
+    Forbidden,
     /// 지금 상태에서는 할 수 없다(예: running이 아닌 작업을 끝내기)
     Conflict(String),
     /// 하루 새 미리보기 한도를 넘었다. 웹은 내일 다시 오라고 안내한다
@@ -47,6 +49,9 @@ impl IntoResponse for ApiError {
                 Json(json!({ "error": "unauthorized" })),
             )
                 .into_response(),
+            ApiError::Forbidden => {
+                (StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden" }))).into_response()
+            }
             ApiError::Conflict(message) => (
                 StatusCode::CONFLICT,
                 Json(json!({ "error": "conflict", "message": message })),
