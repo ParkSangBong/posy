@@ -1,6 +1,7 @@
 //! Vercel을 거친 요청만 받는다(ADR-0011). 웹 서버(proxy.ts)가 `x-posy-proxy-secret` 헤더에 비밀값을 붙이고,
 //! API는 공개 경로에서 그 값을 확인한다. Cloud Run 주소로 바로 부르면 403이다.
 //! `/api/health`(Cloud Run 상태 확인)와 `/api/worker/*`(워커 토큰으로 따로 검사)는 이 검사를 받지 않는다.
+//! 워커가 공개 경로(밑그림·정면 사진)를 부를 때는 비밀 헤더 대신 워커 토큰으로 통과한다.
 
 use axum::extract::{Request, State};
 use axum::middleware::Next;
@@ -26,17 +27,31 @@ pub async fn require_proxy(
     let Some(expected) = state.proxy_secret.as_deref() else {
         return Ok(next.run(request).await);
     };
-    let given = request
-        .headers()
+    let headers = request.headers();
+    // 워커 토큰과 같은 상수 시간 비교(타이밍 공격 방지)
+    let proxy_ok = headers
         .get(PROXY_SECRET_HEADER)
         .and_then(|value| value.to_str().ok())
-        .ok_or(ApiError::Forbidden)?;
-    // 워커 토큰과 같은 상수 시간 비교(타이밍 공격 방지)
-    if bool::from(given.as_bytes().ct_eq(expected.as_bytes())) {
+        .is_some_and(|given| bool::from(given.as_bytes().ct_eq(expected.as_bytes())));
+    // 데스크톱 워커는 Vercel을 거치지 않고 밑그림·정면 사진을 받는다. 워커 토큰이 맞으면 통과시킨다(Phase 20)
+    let worker_ok = match (state.worker_token.as_deref(), bearer(headers)) {
+        (Some(token), Some(given)) => bool::from(given.as_bytes().ct_eq(token.as_bytes())),
+        _ => false,
+    };
+    if proxy_ok || worker_ok {
         Ok(next.run(request).await)
     } else {
         Err(ApiError::Forbidden)
     }
+}
+
+/// `Authorization: Bearer <값>`의 값
+fn bearer(headers: &axum::http::HeaderMap) -> Option<&str> {
+    headers
+        .get(axum::http::header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")
 }
 
 #[cfg(test)]
@@ -137,6 +152,26 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn the_worker_token_also_opens_the_guide_and_photo(pool: PgPool) {
+        // 워커는 Cloud Run을 바로 불러 밑그림과 정면 사진을 받는다(Phase 20). 비밀 헤더 대신 워커 토큰으로 통과한다.
+        // 없는 미리보기라 검사를 통과하면 404, 막히면 403이다
+        let state = guarded(pool).await;
+        let right = format!("Bearer {WORKER_TOKEN}");
+        for uri in [
+            "/api/previews/Ab3dE6gH9k/guide.png",
+            "/api/previews/Ab3dE6gH9k/photo",
+        ] {
+            let (status, _) = call(&state, "GET", uri, None, &[("authorization", &right)]).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+
+            for wrong in ["Bearer wrong", "Bearer ", WORKER_TOKEN] {
+                let (status, _) = call(&state, "GET", uri, None, &[("authorization", wrong)]).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "{uri} {wrong}");
+            }
+        }
     }
 
     #[sqlx::test(migrations = "../db/migrations")]
