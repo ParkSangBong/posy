@@ -253,7 +253,11 @@ export function ResultView({
           )}
           {showingAngle && <Note>다른 각도는 AI가 다시 그린 모습이라 조금 다를 수 있어요.</Note>}
           {photoUrl !== null && (
-            <Note>AI 사진은 실제 꽃다발과 다를 수 있어요. 꽃 종류와 송이 수는 아래 목록이 기준이에요.</Note>
+            // Phase 16: 큰 꽃과 섞이면 AI가 한두 송이를 더 그리는 일이 남아 있어 송이 수도 분명히 알린다
+            <Note>
+              AI 사진은 실제 꽃다발과 다를 수 있고, 송이 수가 한두 송이 다르게 보일 수 있어요. 꽃 종류와 송이 수는 아래
+              목록이 기준이에요.
+            </Note>
           )}
           {wait !== null && (
             // role="status": 화면 읽기 프로그램이 바뀐 내용을 조용히 읽어 준다
