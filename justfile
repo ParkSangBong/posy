@@ -45,6 +45,10 @@ deploy-worker:
 smoke url:
     scripts/smoke.sh {{url}}
 
+# 되살리기 연습: 버킷의 최근 백업(또는 주어진 파일)을 새 컨테이너에 되살리고 API로 열어 본다. 예: just restore-drill
+restore-drill *file:
+    scripts/restore-drill.sh {{file}}
+
 # 꽃 재료 일괄 생성 (데스크톱 ComfyUI 터널 필요). 예: just assets --only tulip/yellow --variants 1, just assets --dry-run
 assets *args:
     cargo run -q --release -p assets --bin generate_assets -- {{args}}
