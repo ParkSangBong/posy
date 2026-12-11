@@ -185,7 +185,7 @@ describe("ResultView: 여러 각도", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "왼쪽" }));
     expect(image().getAttribute("src")).toBe("/api/previews/abc/photo?view=left");
-    expect(save().getAttribute("href")).toBe("/api/previews/abc/photo?view=left");
+    expect(save().getAttribute("href")).toBe("/api/previews/abc/photo?view=left&download=1");
     expect(save().getAttribute("download")).toBe("posy-abc-left.png");
     expect(screen.getByText(ANGLE_NOTE)).toBeDefined();
 
@@ -291,11 +291,11 @@ describe("ResultView: 저장·공유·다른 배치", () => {
     Reflect.deleteProperty(navigator, "clipboard");
   });
 
-  test("이미지 저장은 지금 보이는 이미지를 내려받는다", () => {
+  test("이미지 저장은 지금 보이는 이미지를 내려받고, AI 사진은 AI 표시가 붙은 저장용 주소로 받는다", () => {
     render(<ResultView preview={preview(done)} catalog={catalog} />);
     const save = () => screen.getByRole("link", { name: "이미지 저장" });
 
-    expect(save().getAttribute("href")).toBe("/api/previews/abc/photo");
+    expect(save().getAttribute("href")).toBe("/api/previews/abc/photo?download=1");
     expect(save().getAttribute("download")).toBe("posy-abc.png");
 
     fireEvent.click(screen.getByRole("button", { name: "밑그림" }));
