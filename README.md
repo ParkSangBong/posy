@@ -153,6 +153,20 @@ just web                  # 웹 개발 서버 (http://localhost:3000). /api/*는
 - API는 웹 서버가 붙인 비밀 헤더가 있는 요청만 받는다([ADR-0011](docs/adr/0011-proxy-guard.md)). 그래서 `posy-proxy-secret`과 같은 값을 Vercel 환경 변수 `POSY_PROXY_SECRET`(Production)에도 넣는다.
   Cloud Run 주소로 smoke를 돌릴 때는 `PROXY_SECRET="$(gcloud secrets versions access latest --secret=posy-proxy-secret)" scripts/smoke.sh <주소>`처럼 값을 넘긴다.
 
+### DB 백업과 되살리기
+
+- 매일 03:30(KST) [DB backup](.github/workflows/db-backup.yml)이 운영 DB를 비공개 GCS 버킷 `posy-prod-516520-db-backups`에 올린다.
+  30일 지난 백업은 자동으로 지워지고, IP 기록은 백업하지 않는다([ADR-0014](docs/adr/0014-db-backup.md)). 실패하면 GitHub 메일이 온다.
+- **되살리기 연습**: `just restore-drill`(최근 백업) 또는 `just restore-drill <파일>`. 새 컨테이너에 되살려 확인만 하고 운영은 건드리지 않는다.
+  분기마다, 그리고 큰 마이그레이션 전에 한 번씩 돌린다.
+- **사고가 6시간 안이면**: Neon 콘솔 → 프로젝트 → 브랜치 → Backup & Restore → Restore from history에서 사고 전 시각으로 되돌린다.
+  지금 상태는 `<브랜치>_old_<시각>` 백업 브랜치로 남는다(무료 브랜치 10개에 포함되니 확인한 뒤 지운다).
+- **6시간이 지났으면** 버킷의 백업으로 되살린다. 먼저 `just restore-drill <파일>`로 그 백업이 멀쩡한지 확인한 뒤:
+  1. Neon에서 새 브랜치나 새 DB를 만들고 그 주소를 `NEW_URL`에 둔다(운영 DB에 바로 덮어쓰지 않는다)
+  2. `docker run --rm -e NEW_URL -v "$PWD:/w" postgres:18 sh -c 'pg_restore --no-owner --exit-on-error -d "$NEW_URL" /w/<파일>'`
+  3. Secret Manager `posy-database-url`에 새 주소를 새 버전으로 추가하고, Actions에서 [Deploy API](.github/workflows/deploy.yml)를 직접 돌려 새 리비전이 그 주소를 읽게 한다
+  4. `just smoke https://posy.quitelog.com`으로 확인한다
+
 ### 공지 배너 켜고 끄기
 
 Vercel 프로젝트 → Settings → Environment Variables에 `SITE_NOTICE`(보여 줄 문장)를 넣거나 지운 뒤, Deployments에서 최신 배포를 **Redeploy**한다. 값만 바꾸면 반영되지 않는다.
