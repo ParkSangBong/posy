@@ -58,6 +58,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/previews/{id}", get(get_preview))
         .route("/api/previews/{id}/guide.png", get(get_guide))
         .route("/api/previews/{id}/photo", get(get_photo))
+        // 운영 상태: 매시간 GitHub Actions가 사이트 주소로 부른다(Phase 21)
+        .route("/api/ops/status", get(crate::ops::get_status))
         // route_layer는 위에 적은 경로에만 걸린다. 그래서 아래 health와 워커 경로는 비밀 헤더 검사를 받지 않는다
         .route_layer(middleware::from_fn_with_state(state.clone(), require_proxy))
         // Cloud Run은 /healthz처럼 z로 끝나는 경로를 자기가 쓰므로 이 이름을 쓴다
