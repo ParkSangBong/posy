@@ -111,6 +111,7 @@ mod tests {
             ("GET", "/api/previews/Ab3dE6gH9k"),
             ("GET", "/api/previews/Ab3dE6gH9k/guide.png"),
             ("GET", "/api/previews/Ab3dE6gH9k/photo"),
+            ("GET", "/api/ops/status"),
         ];
         for (method, uri) in routes {
             // 없음, 틀림, 한 글자 모자람
@@ -128,6 +129,16 @@ mod tests {
         let (status, body) = call(&state, "GET", "/api/catalog", Some(SECRET), &[]).await;
         assert_eq!(status, StatusCode::OK);
         assert!(body["flowers"].is_array());
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn ops_status_answers_through_the_proxy(pool: PgPool) {
+        // 매시간 GitHub Actions가 사이트 주소로 부른다(Phase 21)
+        let state = guarded(pool).await;
+        let (status, body) = call(&state, "GET", "/api/ops/status", Some(SECRET), &[]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["ok"], json!(true));
+        assert_eq!(body["problems"], json!([]));
     }
 
     #[sqlx::test(migrations = "../db/migrations")]
