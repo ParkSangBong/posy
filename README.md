@@ -147,6 +147,8 @@ just web                  # 웹 개발 서버 (http://localhost:3000). /api/*는
 | AI 워커 | 개인 데스크톱 | 직접 실행 |
 
 - 매일 오전 9시(KST) [Daily check](.github/workflows/daily-check.yml)가 공개 주소로 `just smoke`를 돌린다. 실패하면 GitHub 메일이 온다.
+- 매시 17분 [Ops check](.github/workflows/ops-check.yml)가 `/api/ops/status`를 본다. 지난 60분 안에 실패한 사진이 있거나 30분 넘게 끝나지 않은 사진이 있으면
+  실패하고 GitHub 메일이 온다([ADR-0013](docs/adr/0013-ops-alerts.md)). 데스크톱이 오래 꺼져 있어도 온다.
 - 비밀 값(`DATABASE_URL`, `WORKER_TOKEN`, `PROXY_SECRET`)은 Secret Manager `posy-database-url`, `posy-worker-token`, `posy-proxy-secret`에 있다. 레포에는 없다.
 - API는 웹 서버가 붙인 비밀 헤더가 있는 요청만 받는다([ADR-0011](docs/adr/0011-proxy-guard.md)). 그래서 `posy-proxy-secret`과 같은 값을 Vercel 환경 변수 `POSY_PROXY_SECRET`(Production)에도 넣는다.
   Cloud Run 주소로 smoke를 돌릴 때는 `PROXY_SECRET="$(gcloud secrets versions access latest --secret=posy-proxy-secret)" scripts/smoke.sh <주소>`처럼 값을 넘긴다.
