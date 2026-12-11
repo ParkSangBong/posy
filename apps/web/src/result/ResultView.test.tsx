@@ -46,15 +46,23 @@ afterEach(() => {
 });
 
 describe("ResultView: 사진과 밑그림", () => {
-  test("사진이 있으면 사진을 먼저 보여 주고, 실제와 다를 수 있다고 알린다", () => {
+  // Phase 16 실험: 큰 꽃과 섞이면 AI가 장미 등을 한두 송이 더 그리는 일이 남아 있다(16장 중 6장)
+  const PHOTO_NOTE =
+    "AI 사진은 실제 꽃다발과 다를 수 있고, 송이 수가 한두 송이 다르게 보일 수 있어요. 꽃 종류와 송이 수는 아래 목록이 기준이에요.";
+
+  test("사진이 있으면 사진을 먼저 보여 주고, 실제와 송이 수가 다를 수 있다고 알린다", () => {
     render(<ResultView preview={preview(done)} catalog={catalog} />);
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/photo");
     expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 AI 사진");
     expect(screen.getByText("AI 사진")).toBeDefined();
-    expect(
-      screen.getByText("AI 사진은 실제 꽃다발과 다를 수 있어요. 꽃 종류와 송이 수는 아래 목록이 기준이에요."),
-    ).toBeDefined();
+    expect(screen.getByText(PHOTO_NOTE)).toBeDefined();
+  });
+
+  test("사진을 기다리는 동안에는 송이 수 안내를 보여 주지 않는다", () => {
+    render(<ResultView preview={preview({ status: "running", url: null })} catalog={catalog} />);
+
+    expect(screen.queryByText(PHOTO_NOTE)).toBeNull();
   });
 
   test("사진·밑그림을 바꿔 볼 수 있다", () => {
