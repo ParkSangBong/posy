@@ -1,0 +1,46 @@
+# 매일 운영 DB를 백업해 비공개 GCS 버킷에 올린다(Phase 22, ADR-0014). 실패하면 GitHub가 메일을 보낸다.
+# Neon 무료 플랜은 최근 6시간까지만 되돌릴 수 있고 예약 백업이 없어서 직접 받는다.
+#
+# - 실행 계정 posy-backup이 할 수 있는 일은 DB 주소(비밀 값) 읽기와 버킷에 새 파일 쓰기뿐이다.
+#   버킷의 파일을 읽거나 지우지는 못한다(되살릴 때는 운영자 계정으로 받는다).
+# - 버킷은 공개 접근이 막혀 있고, 30일이 지난 파일은 자동으로 지워진다.
+# - IP 표의 내용은 백업에 넣지 않는다(scripts/db-backup.sh).
+# - 공개 레포라 GitHub artifact에는 올리지 않는다(로그인한 누구나 받을 수 있다).
+name: DB backup
+
+on:
+  schedule:
+    # 매일 03:30 KST (사용자가 적은 시간)
+    - cron: "30 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC 토큰으로 GCP에 로그인한다(Workload Identity Federation, 비밀 키 없음)
+
+env:
+  BUCKET: ${{ vars.GCP_PROJECT_ID }}-db-backups
+
+jobs:
+  backup:
+    if: vars.GCP_WIF_PROVIDER != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: posy-backup@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: 백업 받기
+        run: |
+          DATABASE_URL="$(gcloud secrets versions access latest --secret=posy-database-url)"
+          echo "::add-mask::$DATABASE_URL"
+          export DATABASE_URL
+          file="posy-$(date -u +%Y%m%d-%H%M).dump"
+          echo "FILE=$file" >> "$GITHUB_ENV"
+          # 러너의 pg_dump는 운영(PostgreSQL 18)보다 낮을 수 있어 같은 버전 이미지 안에서 돌린다
+          docker run --rm -e DATABASE_URL -v "$PWD/scripts:/s:ro" -v "$RUNNER_TEMP:/out" \
+            postgres:18 /s/db-backup.sh "/out/$file"
+      - name: 버킷에 올리기
+        run: gcloud storage cp "$RUNNER_TEMP/$FILE" "gs://$BUCKET/$FILE"
