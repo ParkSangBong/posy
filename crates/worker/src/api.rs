@@ -59,15 +59,20 @@ impl ApiClient {
 
     /// 작업의 밑그림 PNG를 받는다
     pub async fn guide_png(&self, job: &Job) -> Result<Vec<u8>, ApiError> {
-        // 밑그림은 공개 주소라 토큰이 필요 없다
-        let response = self.http.get(self.url(&job.guide_url)).send().await?;
+        // 공개 주소지만 Cloud Run을 바로 부르므로 토큰을 붙인다(없으면 프록시 보호에 막혀 403)
+        let response = self
+            .http
+            .get(self.url(&job.guide_url))
+            .bearer_auth(&self.token)
+            .send()
+            .await?;
         Ok(check_status(response).await?.bytes().await?.to_vec())
     }
 
-    /// 각도 사진의 재료인 정면 사진을 받는다. 사진도 공개 주소라 토큰이 필요 없다
+    /// 각도 사진의 재료인 정면 사진을 받는다. 밑그림처럼 토큰을 붙인다
     pub async fn front_photo(&self, job: &Job) -> Result<Vec<u8>, ApiError> {
         let url = self.url(&format!("/api/previews/{}/photo", job.preview_id));
-        let response = self.http.get(url).send().await?;
+        let response = self.http.get(url).bearer_auth(&self.token).send().await?;
         Ok(check_status(response).await?.bytes().await?.to_vec())
     }
 
@@ -231,6 +236,8 @@ mod tests {
         let (server, client) = server().await;
         Mock::given(method("GET"))
             .and(path("/api/previews/Ab3dE6gH9k/guide.png"))
+            // Cloud Run을 바로 부르므로 토큰을 붙인다(없으면 프록시 보호에 막혀 403, Phase 20)
+            .and(header("authorization", "Bearer test-token"))
             .respond_with(ResponseTemplate::new(200).set_body_bytes(PNG))
             .expect(1)
             .mount(&server)
@@ -243,6 +250,8 @@ mod tests {
         let (server, client) = server().await;
         Mock::given(method("GET"))
             .and(path("/api/previews/Ab3dE6gH9k/photo"))
+            // Cloud Run을 바로 부르므로 토큰을 붙인다(없으면 프록시 보호에 막혀 403, Phase 20)
+            .and(header("authorization", "Bearer test-token"))
             .respond_with(ResponseTemplate::new(200).set_body_bytes(PNG))
             .expect(1)
             .mount(&server)

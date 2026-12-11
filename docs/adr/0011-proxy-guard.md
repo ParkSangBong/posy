@@ -21,6 +21,8 @@
 2. **API는 공개 경로에 `require_proxy` 미들웨어를 건다.** 비밀값이 다르거나 없으면 403 `{"error":"forbidden"}`.
    - 비교는 걸리는 시간이 값에 따라 달라지지 않게 `subtle`의 상수 시간 비교를 쓴다.
    - `/api/health`(Cloud Run 상태 확인)와 `/api/worker/*`(워커 토큰으로 따로 검사)는 뺀다.
+   - (Phase 20 보충) 공개 경로도 올바른 워커 토큰(`Authorization: Bearer`)이면 통과시킨다. 데스크톱 워커가 Cloud Run을 바로 불러
+     밑그림(`guide.png`)과 정면 사진(`photo`)을 받기 때문이다. 처음에는 이것을 빠뜨려 머지 뒤 운영 사진이 모두 403으로 실패했다.
    - `PROXY_SECRET`이 설정돼 있지 않으면 검사를 끄고 경고 로그를 남긴다. 로컬 개발(`just api`, `just smoke`)을 지금처럼 쓰기 위해서다.
 3. **새 미리보기를 IP당 최근 24시간 50개로 제한한다.** 넘으면 429 `{"error":"ip_limit"}`, 화면은 "내일 다시 와 주세요" 안내.
    - 하루 200개 한도를 먼저 검사하고, 그다음 IP를 센다.
@@ -52,6 +54,7 @@
 - **Cloud Run 주소 자체는 여전히 열려 있다.** 거절할 뿐이라 요청은 Cloud Run까지 온다(403은 가볍다).
 - **IP 기준이라 같은 회사·학교·통신사 공유 IP를 쓰는 사람들이 한도를 나눠 쓴다.** VPN·여러 IP를 쓰는 사람은 막지 못한다(하루 200개가 마지막 방어선).
 - **원래 IP를 24시간 DB에 둔다.** 개인정보처리방침에 적는다([backlog](../backlog.md) 8번).
-- IP는 Vercel이 넣는 `x-forwarded-for`를 믿는다. 브라우저가 지어 보낸 값을 Vercel이 덮어쓰는지는 운영에서 확인한다.
+- IP는 Vercel이 넣는 `x-forwarded-for`를 믿는다. 2026-12-11 운영에서 `X-Forwarded-For`·`X-Real-IP`·`x-posy-client-ip`를 지어 보내도
+  실제 IP로 기록되는 것을 확인했다.
 - 비밀값을 바꿀 때는 Secret Manager와 Vercel을 함께 바꾸고 둘 다 다시 배포해야 한다. 그사이에는 403이 날 수 있다.
 - 배포 순서: API가 웹보다 먼저 새 버전으로 바뀌면 그사이 예전 웹(비밀 헤더 없음)이 403을 받는다. 머지 전에 Secret Manager·Vercel 설정을 먼저 한다.
