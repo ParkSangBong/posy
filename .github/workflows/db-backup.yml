@@ -42,5 +42,14 @@ jobs:
           # 러너의 pg_dump는 운영(PostgreSQL 18)보다 낮을 수 있어 같은 버전 이미지 안에서 돌린다
           docker run --rm -e DATABASE_URL -v "$PWD/scripts:/s:ro" -v "$RUNNER_TEMP:/out" \
             postgres:18 /s/db-backup.sh "/out/$file"
+      # gcloud storage cp는 올리기 전에 같은 이름의 파일이 있는지 읽어 보는데(storage.objects.get),
+      # posy-backup은 쓰기만 할 수 있어 403이 난다. 그래서 JSON API로 바로 올린다.
+      # ifGenerationMatch=0: 같은 이름이 이미 있으면 덮어쓰지 않고 412로 실패한다
       - name: 버킷에 올리기
-        run: gcloud storage cp "$RUNNER_TEMP/$FILE" "gs://$BUCKET/$FILE"
+        run: |
+          curl -fsS -X POST --data-binary "@$RUNNER_TEMP/$FILE" \
+            -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+            -H "Content-Type: application/octet-stream" \
+            "https://storage.googleapis.com/upload/storage/v1/b/$BUCKET/o?uploadType=media&name=$FILE&ifGenerationMatch=0" \
+            -o /dev/null
+          echo "올림: gs://$BUCKET/$FILE"
