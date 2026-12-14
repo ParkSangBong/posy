@@ -135,8 +135,9 @@ pub(crate) fn outward_deg(dx: f64, dy: f64) -> f64 {
 
 /// 꽃마다 가장자리면 바깥으로 돌릴 각도, 아니면 None. 위에서 본 주인공 꽃만 본다
 /// (옆모습·꽃대 재료는 기울여도 달라 보이지 않고, 필러·소재는 꽃다발의 모양을 정하지 않는다).
-/// 가운데는 그 꽃들의 평균 위치다
-pub(crate) fn rim_turns(flowers: &[PlacedFlower]) -> Vec<Option<f64>> {
+/// 가장자리인지는 그 꽃들의 평균 위치(가운데)에서 재고, 기울일 방향은 `from`(묶는 점, mm)에서
+/// 꽃 쪽으로 잰다. 줄기는 묶는 점에서 뻗어 나가므로, 가운데에서 재면 아래쪽 꽃이 거꾸로 섰다(Phase 23)
+pub(crate) fn rim_turns(flowers: &[PlacedFlower], from: (f64, f64)) -> Vec<Option<f64>> {
     let turns = |p: &PlacedFlower| {
         p.role == Role::Main
             && !SIDE_VIEW.contains(&p.flower.as_str())
@@ -156,7 +157,7 @@ pub(crate) fn rim_turns(flowers: &[PlacedFlower]) -> Vec<Option<f64>> {
         .iter()
         .map(|p| {
             let rim = turns(p) && farthest > 0.0 && dist(p) > RIM_RATIO * farthest;
-            rim.then(|| outward_deg(p.x_mm - cx, p.y_mm - cy))
+            rim.then(|| outward_deg(p.x_mm - from.0, p.y_mm - from.1))
         })
         .collect()
 }
@@ -195,8 +196,9 @@ pub fn scene_svg(scene: &Scene, library: &AssetLibrary, hex: &str) -> Result<Str
     svg += &wrap.behind;
 
     // 가장자리 꽃은 비스듬한 재료를 바깥쪽으로 기울여, 꽃마다 방향이 달라 보이게 한다(Phase 14).
+    // 바깥쪽 = 묶는 점에서 꽃 쪽 (Phase 23)
     // 같은 꽃·색의 가장자리 송이는 비스듬 → 비스듬 → 봉오리 순서로 쓴다(봉오리 재료가 없으면 비스듬만)
-    let turns = rim_turns(&scene.flowers);
+    let turns = rim_turns(&scene.flowers, frame.to_mm(frame.tie.0, frame.tie.1));
     // 같은 꽃·색이 몇 번째 나왔는지 방향별로 세서 재료를 번갈아 쓴다
     let mut seen: BTreeMap<(&str, &str, View), usize> = BTreeMap::new();
     let mut rim_seen: BTreeMap<(&str, &str), usize> = BTreeMap::new();
@@ -642,10 +644,13 @@ mod tests {
             at("tulip", "yellow", Role::Main, 0.0, -70.0),
             at("stock", "white", Role::Main, 0.0, 70.0),
         ];
-        let turns = rim_turns(&flowers);
+        // 묶는 점은 모든 꽃보다 아래인 (0, 150). 옆 꽃은 atan(50/150) ≈ 18.43도만 기울고,
+        // 아래 꽃(0, 50)도 묶는 점에서 보면 위쪽이라 뒤집히지 않는다(예전엔 180도)
+        let turns = rim_turns(&flowers, (0.0, 150.0));
         assert_eq!(turns[0], None);
-        assert!(close(turns[1].unwrap(), 90.0) && close(turns[2].unwrap(), -90.0));
-        assert!(close(turns[3].unwrap(), 0.0) && close(turns[4].unwrap(), 180.0));
+        let side = 18.434_948_822_922;
+        assert!(close(turns[1].unwrap(), side) && close(turns[2].unwrap(), -side));
+        assert!(close(turns[3].unwrap(), 0.0) && close(turns[4].unwrap(), 0.0));
         assert!(turns[5..].iter().all(Option::is_none), "{turns:?}");
     }
 
@@ -661,16 +666,42 @@ mod tests {
             at("rose", "red", Role::Main, d, d),
             at("rose", "red", Role::Main, -d, -d),
         ];
-        let rim: Vec<bool> = rim_turns(&flowers).iter().map(Option::is_some).collect();
+        let rim: Vec<bool> = rim_turns(&flowers, (0.0, 150.0))
+            .iter()
+            .map(Option::is_some)
+            .collect();
         assert_eq!(rim, vec![true, true, true, true, false, false]);
     }
 
     #[test]
     fn a_single_flower_never_turns() {
         assert_eq!(
-            rim_turns(&[at("rose", "red", Role::Main, 0.0, 0.0)]),
+            rim_turns(&[at("rose", "red", Role::Main, 0.0, 0.0)], (0.0, 150.0)),
             vec![None]
         );
+    }
+
+    #[test]
+    fn rim_flowers_lean_away_from_the_tie_so_none_points_down() {
+        // 가운데 1송이 + 반지름 50 원 위 8송이(45도씩). 묶는 점은 모든 꽃보다 아래인 (0, 150)
+        let flowers: Vec<PlacedFlower> = std::iter::once(at("rose", "red", Role::Main, 0.0, 0.0))
+            .chain((0..8).map(|i| {
+                let a = f64::from(i) * 45f64.to_radians();
+                at("rose", "red", Role::Main, 50.0 * a.cos(), 50.0 * a.sin())
+            }))
+            .collect();
+        let turns = rim_turns(&flowers, (0.0, 150.0));
+        for (p, turn) in flowers.iter().zip(&turns).skip(1) {
+            let t = turn.expect("원 위의 꽃은 모두 가장자리");
+            // 아래쪽 꽃도 머리가 포장지 쪽(아래)으로 뒤집히지 않는다
+            assert!(t.abs() < 90.0, "{p:?} → {t}");
+            // 왼쪽 꽃은 왼쪽(음수)으로, 오른쪽 꽃은 오른쪽(양수)으로 기운다
+            if p.x_mm > EPS {
+                assert!(t > 0.0, "{p:?} → {t}");
+            } else if p.x_mm < -EPS {
+                assert!(t < 0.0, "{p:?} → {t}");
+            }
+        }
     }
 
     // 장미 빨강: 정면 1번, 비스듬 3·4번, 봉오리 5번(with_bud일 때) (fake_png(1, 번호))
@@ -710,8 +741,9 @@ mod tests {
         assert_eq!(svg.matches(encoded(&fake_png(1, 3)).as_str()).count(), 2);
         assert_eq!(svg.matches(encoded(&fake_png(1, 4)).as_str()).count(), 2);
         assert_eq!(svg.matches(encoded(&fake_png(1, 5)).as_str()).count(), 2);
-        // 오른쪽 (50, 0)의 장미: 장면 회전 10 × 0.5 + 바깥 90
-        assert!(svg.contains("rotate(95.0)"), "{svg}");
+        // 오른쪽 (50, 0)의 장미: 장면 회전 10 × 0.5 + 묶는 점에서 잰 바깥 각도 16.45.
+        // 묶는 점 y = 꽃 아래 끝 73.3mm + 꽃송이 폭 160mm × TAIL_RATIO 0.6 = 169.3mm → atan(50/169.3)
+        assert!(svg.contains("rotate(21.5)"), "{svg}");
         // 가운데 장미는 장면 회전만
         assert_eq!(svg.matches("rotate(5.0)").count(), 1);
     }
