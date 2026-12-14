@@ -4,7 +4,7 @@
 
 **써 보기: [posy.quitelog.com](https://posy.quitelog.com)** (휴대폰에서 보기 좋게 만들었어요)
 
-> Phase 15(보안 헤더)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 1~2분 걸리고, 1분 반쯤 뒤 왼쪽·오른쪽에서 본 사진도 붙어요. 데스크톱이 꺼져 있거나 게임 중이면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md), 새 작업 알림은 [ADR-0008](docs/adr/0008-instant-wake-pubsub.md), 각도 사진은 [ADR-0009](docs/adr/0009-angle-photos.md), 보안 헤더는 [ADR-0010](docs/adr/0010-security-headers.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
+> Phase 23(가장자리 꽃 기울기 바로잡기)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 1~3분 걸리고, 2분쯤 뒤 왼쪽·오른쪽에서 본 사진도 붙어요. 데스크톱이 꺼져 있거나 GPU를 다른 일에 쓰고 있으면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md), 새 작업 알림은 [ADR-0008](docs/adr/0008-instant-wake-pubsub.md), 각도 사진은 [ADR-0009](docs/adr/0009-angle-photos.md), 보안 헤더는 [ADR-0010](docs/adr/0010-security-headers.md), 직접 호출 막기는 [ADR-0011](docs/adr/0011-proxy-guard.md), AI 이미지 표시는 [ADR-0012](docs/adr/0012-ai-image-label.md), 운영 알림은 [ADR-0013](docs/adr/0013-ops-alerts.md), DB 백업은 [ADR-0014](docs/adr/0014-db-backup.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
 
 ## 어떤 서비스인가요?
 
@@ -58,7 +58,7 @@ flowchart LR
 - 같은 입력과 같은 seed면 밑그림은 항상 같아요. AI 결과는 한 번 만들면 저장해서 다시 써요.
 - 이렇게 정한 이유는 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md)에 있어요. Phase 4 마지막 시험에서 밑그림 24장 중 23장을 AI가 꽃 종류·색·송이 수 그대로 사진화했어요.
 
-현재 구현된 부분은 `db`(꽃 카탈로그·꽃 재료·미리보기·사진화 작업 테이블, 시드 데이터), `bouquet-core`(입력 유효성 검사, 레이아웃 엔진), `comfy`·`assets`(데스크톱 ComfyUI로 꽃 재료 122장 만들기), `render`(장면 → 밑그림 PNG), `api`(아래 API), `worker`(작업을 가져와 데스크톱 ComfyUI로 사진화), `apps/web`(꽃다발 만들기·결과·공유 화면)이에요. 웹의 API 타입은 Rust 타입에서 ts-rs로 만들어요.
+현재 구현된 부분은 `db`(꽃 카탈로그·꽃 재료·미리보기·사진화 작업 테이블, 시드 데이터), `bouquet-core`(입력 유효성 검사, 레이아웃 엔진), `comfy`·`assets`(데스크톱 ComfyUI로 꽃 재료 215장 만들기), `render`(장면 → 밑그림 PNG), `api`(아래 API), `worker`(작업을 가져와 데스크톱 ComfyUI로 사진화), `apps/web`(꽃다발 만들기·결과·공유 화면)이에요. 웹의 API 타입은 Rust 타입에서 ts-rs로 만들어요.
 
 AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 틀려요(Phase 6 첫 실행 5장 중 2장이 색 하나·꽃대 하나가 달랐어요). 송이 수를 자동으로 세는 오픈 모델을 시험했는데 아직 믿을 만하지 않아서, 자동 검사는 미뤘어요([ADR-0005](docs/adr/0005-photo-worker.md)).
 
@@ -93,7 +93,15 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 13 | 기다리는 화면 다시 설계: 밑그림을 흐리게 깔고 단계와 지난 시간 표시, 배치 보기, 사진 전 저장 막기 ✅ ([devlog](docs/devlog/phase-13.md)) |
 | 14 | 꽃 재료 자연스럽게: 가장자리 꽃은 비스듬히 본 재료를 바깥쪽으로 기울이고, 세 송이마다 봉오리를 섞기 ✅ ([devlog](docs/devlog/phase-14.md)) |
 | 15 | 보안 헤더: 페이지에 CSP·끼워 넣기 금지·nosniff 등을 걸고 X-Powered-By 숨기기 ✅ ([ADR-0010](docs/adr/0010-security-headers.md)) |
-| 다음 | [backlog](docs/backlog.md): 꽃 재료 자연스럽게, 가격 범위 |
+| 16 | 사진의 송이 수: 프롬프트·밑그림을 바꿔 시험했지만 목표(90%)에 닿는 방법을 찾지 못해, 결과 화면에 송이 수가 한두 송이 다를 수 있다고 안내 ✅ ([devlog](docs/devlog/phase-16.md)) |
+| 17 | Cloud Run 직접 호출 막기와 IP당 생성 제한(24시간 50개) ✅ ([ADR-0011](docs/adr/0011-proxy-guard.md)) |
+| 18 | 개인정보처리방침(`/privacy`) ✅ ([devlog](docs/devlog/phase-18.md)) |
+| 19 | 이용 안내(`/terms`)와 AI 이미지 표시: 만들기 전 안내, 저장한 사진에 표시 ✅ ([ADR-0012](docs/adr/0012-ai-image-label.md)) |
+| 20 | 워커 403 핫픽스: 워커는 토큰으로 밑그림·정면 사진을 받기 ✅ ([devlog](docs/devlog/phase-20.md)) |
+| 21 | 운영 알림: 사진이 실패하거나 30분 넘게 멈추면 매시간 메일 ✅ ([ADR-0013](docs/adr/0013-ops-alerts.md)) |
+| 22 | DB 백업과 되살리기 연습: 매일 비공개 버킷에 백업, 30일 보관 ✅ ([ADR-0014](docs/adr/0014-db-backup.md)) |
+| 23 | 가장자리 꽃을 묶는 점에서 뻗어 나가게 기울여 거꾸로 선 송이 없애기 ✅ ([devlog](docs/devlog/phase-23.md)) |
+| 다음 | [backlog](docs/backlog.md): 사진 질감 다듬기, 가격 범위 |
 
 ## 기술 스택
 
