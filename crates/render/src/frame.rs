@@ -87,6 +87,14 @@ impl Frame {
             self.origin.1 + y_mm * self.scale,
         )
     }
+
+    /// 픽셀 좌표 → mm 좌표 (to_px의 반대)
+    pub fn to_mm(&self, x_px: f64, y_px: f64) -> (f64, f64) {
+        (
+            (x_px - self.origin.0) / self.scale,
+            (y_px - self.origin.1) / self.scale,
+        )
+    }
 }
 
 #[cfg(test)]
@@ -233,5 +241,17 @@ mod tests {
         assert!((x - (f.origin.0 + 10.0 * f.scale)).abs() < EPS);
         // y는 장면과 이미지 모두 아래로 갈수록 커진다
         assert!((y - (f.origin.1 - 20.0 * f.scale)).abs() < EPS);
+    }
+
+    #[test]
+    fn to_mm_undoes_to_px() {
+        // 픽셀 → mm는 to_px의 반대다. 묶는 점(px)을 장면 좌표(mm)로 바꿀 때 쓴다
+        for s in scenes() {
+            let f = Frame::fit(&s);
+            assert_eq!(f.to_mm(f.origin.0, f.origin.1), (0.0, 0.0));
+            let (px, py) = f.to_px(12.5, -40.0);
+            let (x, y) = f.to_mm(px, py);
+            assert!((x - 12.5).abs() < EPS && (y + 40.0).abs() < EPS, "{f:?}");
+        }
     }
 }
