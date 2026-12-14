@@ -1,5 +1,5 @@
 //! 데스크톱 GPU가 지금 사진을 만들 여유가 있는지 본다.
-//! 사용자가 같은 GPU로 게임을 하면 VRAM이 모자라 사진이 실패하거나 게임이 끊기므로,
+//! 사용자가 같은 GPU를 다른 일에 쓰면 VRAM이 모자라 사진이 실패하거나 그 프로그램이 끊기므로,
 //! 남은 VRAM이 적으면 작업을 가져가지 않고 기다린다.
 
 /// `nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits` 출력에서
@@ -89,13 +89,13 @@ mod tests {
 
     #[test]
     fn plenty_of_memory_means_work() {
-        // 게임을 끈 데스크톱에서 잰 값: 8192 - 725
+        // 다른 프로그램을 끈 데스크톱에서 잰 값: 8192 - 725
         assert!(can_work(Some(7467), MIN_FREE_MIB));
     }
 
     #[test]
     fn while_gaming_means_wait() {
-        // GTA를 켠 데스크톱에서 잰 값: 8192 - 5293
+        // 다른 프로그램이 GPU를 쓰는 데스크톱에서 잰 값: 8192 - 5293
         assert!(!can_work(Some(2899), MIN_FREE_MIB));
     }
 }

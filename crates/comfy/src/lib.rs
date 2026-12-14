@@ -19,7 +19,7 @@ pub enum ComfyError {
     /// 작업을 실행하다가 실패했다 (모델 로드 실패, 메모리 부족 등)
     #[error("작업 {prompt_id} 실패: {message}")]
     Failed { prompt_id: String, message: String },
-    /// 정해진 시간 안에 끝나지 않았다 (GPU를 게임이 쓰고 있는 경우 등)
+    /// 정해진 시간 안에 끝나지 않았다 (다른 프로그램이 GPU를 쓰고 있는 경우 등)
     #[error("작업 {prompt_id}이 {waited_secs}초 안에 끝나지 않았다")]
     Timeout { prompt_id: String, waited_secs: u64 },
     /// 작업은 끝났지만 기대한 노드의 이미지 결과가 없다 (워크플로 노드 번호가 틀린 경우 등)
@@ -156,7 +156,7 @@ impl Client {
 
 impl Client {
     /// 불러 둔 모델을 내리고 VRAM을 비운다 (`POST /free`). ComfyUI는 다음 작업을 빨리 하려고
-    /// 모델을 VRAM에 남겨 두는데, 같은 GPU로 게임을 하려면 작업이 끝날 때마다 비워야 한다
+    /// 모델을 VRAM에 남겨 두는데, 같은 GPU를 다른 일에 쓰려면 작업이 끝날 때마다 비워야 한다
     pub async fn free_memory(&self) -> Result<(), ComfyError> {
         let response = self
             .http

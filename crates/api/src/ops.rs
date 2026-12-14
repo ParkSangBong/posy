@@ -130,7 +130,7 @@ mod tests {
 
     #[sqlx::test(migrations = "../db/migrations")]
     async fn a_job_waiting_too_long_is_a_problem(pool: PgPool) {
-        // 데스크톱이 꺼져 있거나 게임 중이면 대기가 길어진다. 사용자가 기다리고 있으니 알린다
+        // 데스크톱이 꺼져 있거나 GPU를 다른 일에 쓰고 있으면 대기가 길어진다. 사용자가 기다리고 있으니 알린다
         job(&pool, "Queued0001", "queued", 31).await;
         job(&pool, "Runnin0001", "running", 5).await;
         let s = status(&pool).await.unwrap();

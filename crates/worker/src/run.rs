@@ -86,11 +86,11 @@ pub enum VramCheck {
 /// 한 바퀴의 결과
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tick {
-    /// 남은 VRAM이 모자라거나 읽지 못해 작업을 가져가지 않았다 (게임 중 등)
+    /// 남은 VRAM이 모자라거나 읽지 못해 작업을 가져가지 않았다 (다른 프로그램이 GPU를 쓰는 중 등)
     GpuBusy {
         free: Option<u64>,
     },
-    /// ComfyUI가 꺼져 있어 작업을 가져가지 않았다 (게임 중 등. 시도 횟수를 낭비하지 않게)
+    /// ComfyUI가 꺼져 있어 작업을 가져가지 않았다 (다른 프로그램이 GPU를 쓰는 중 등. 시도 횟수를 낭비하지 않게)
     ComfyDown,
     /// 할 일이 없다
     Idle,
@@ -122,7 +122,7 @@ pub async fn tick(
     };
     tracing::info!(preview = %job.preview_id, view = job.view.as_str(), attempt = job.attempt, "사진화 시작");
     let processed = process_job(api, comfy, &job, photo).await;
-    // 성공이든 실패든 모델을 내려 VRAM을 비운다. 사용자가 바로 게임을 켜도 모자라지 않게
+    // 성공이든 실패든 모델을 내려 VRAM을 비운다. 사용자가 바로 다른 프로그램을 켜도 모자라지 않게
     if let Err(e) = comfy.free_memory().await {
         tracing::warn!(error = %e, "ComfyUI VRAM을 비우지 못했다");
     }
@@ -383,7 +383,7 @@ mod tests {
     #[tokio::test]
     async fn a_job_is_taken_and_processed() {
         let api = fake_api(a_job(), 1).await;
-        // 끝나면 모델을 내려 VRAM을 게임에 돌려준다
+        // 끝나면 모델을 내려 VRAM을 다른 프로그램에 돌려준다
         let comfy = comfy_with_free(ResponseTemplate::new(200), 1).await;
         let tick = tick(
             &ApiClient::new(api.uri(), "t"),
@@ -449,7 +449,7 @@ mod tests {
 
     #[tokio::test]
     async fn with_the_gpu_busy_no_job_is_taken() {
-        // 게임 중에 잰 값. 작업을 가져가면 사진이 실패하거나 게임이 끊긴다
+        // 다른 프로그램이 GPU를 쓰는 중에 잰 값. 작업을 가져가면 사진이 실패하거나 그 프로그램이 끊긴다
         let api = fake_api(a_job(), 0).await;
         let comfy = comfy_up().await;
         let tick = tick(
