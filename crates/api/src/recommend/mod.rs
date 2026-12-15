@@ -4,4 +4,5 @@
 //! 폴더 모듈: `recommend/mod.rs`가 이 모듈의 본문이고, 같은 폴더의 파일을 `pub mod 이름;`으로 하위 모듈로 붙인다
 //! (`recommend/prompt.rs` → `crate::recommend::prompt`).
 
+pub mod parse;
 pub mod prompt;
