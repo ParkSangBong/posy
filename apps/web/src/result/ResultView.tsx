@@ -9,6 +9,7 @@ import { DAILY_LIMIT_MESSAGE, IP_LIMIT_MESSAGE, warningMessage } from "@/api/mes
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PreviewView } from "@/api/types/PreviewView";
 import { cautionWarnings, chosenFlowers } from "./flowers";
+import { formatPriceRange } from "./price";
 import { bouquetSubtitle, bouquetTitle } from "./title";
 import { usePhotoStatus } from "./usePhotoStatus";
 import { elapsedLabel, waitNotice, waitSteps } from "./wait";
@@ -276,6 +277,16 @@ export function ResultView({
         <section className="flex flex-col gap-1">
           <h1 className="text-[22px] font-bold tracking-tight">{title}</h1>
           <p className="text-sm text-muted">{bouquetSubtitle(preview.input, catalog)}</p>
+          {preview.price !== null && (
+            // 꽃값이 없는 꽃이 들어 있으면 API가 null을 준다. 그때는 어림하지 않고 숨긴다
+            <>
+              <p className="mt-2 text-[15px] font-bold">예상 가격 {formatPriceRange(preview.price)}</p>
+              <Note>
+                꽃 도매가(aT 양재 화훼공판장, 2026년 평균)에 꽃집 몫을 더해 어림했어요. 꽃집·지역·시기에 따라
+                달라지고, 졸업·기념일 무렵엔 더 오를 수 있어요.
+              </Note>
+            </>
+          )}
         </section>
         <section className="flex flex-col rounded-2xl border border-line bg-white px-4 py-1">
           <h2 className="mt-3 mb-1 text-[15px] font-bold">고른 꽃</h2>

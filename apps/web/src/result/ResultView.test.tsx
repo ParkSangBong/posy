@@ -230,6 +230,26 @@ describe("ResultView: 여러 각도", () => {
   });
 });
 
+describe("ResultView: 예상 가격", () => {
+  const PRICE_NOTE =
+    "꽃 도매가(aT 양재 화훼공판장, 2026년 평균)에 꽃집 몫을 더해 어림했어요. 꽃집·지역·시기에 따라 달라지고, 졸업·기념일 무렵엔 더 오를 수 있어요.";
+
+  test("예상 가격과 어떻게 어림했는지를 보여 준다", () => {
+    const priced: PreviewView = { ...preview(done), price: { min_won: 35_000, max_won: 55_000 } };
+    render(<ResultView preview={priced} catalog={catalog} />);
+
+    expect(screen.getByText("예상 가격 약 35,000~55,000원")).toBeDefined();
+    expect(screen.getByText(PRICE_NOTE)).toBeDefined();
+  });
+
+  test("가격이 없으면(꽃값이 없는 꽃이 있을 때) 가격 줄과 안내를 숨긴다", () => {
+    render(<ResultView preview={preview(done)} catalog={catalog} />);
+
+    expect(screen.queryByText(/예상 가격/)).toBeNull();
+    expect(screen.queryByText(PRICE_NOTE)).toBeNull();
+  });
+});
+
 describe("ResultView: 고른 꽃과 꽃말", () => {
   const withTulip: CatalogView = {
     ...catalog,
