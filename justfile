@@ -54,6 +54,11 @@ restore-drill *file:
 delete-preview id reason:
     cargo run -q -p db --bin delete_preview -- "$@"
 
+# 운영자 사용 통계: 최근 N일(기본 14일)의 한국 날짜별 미리보기·사진 숫자. 운영 DB는 README "사용 통계 보기". 예: just stats, just stats 30
+[positional-arguments]
+stats *days:
+    cargo run -q -p db --bin stats -- "$@"
+
 # 꽃 재료 일괄 생성 (데스크톱 ComfyUI 터널 필요). 예: just assets --only tulip/yellow --variants 1, just assets --dry-run
 assets *args:
     cargo run -q --release -p assets --bin generate_assets -- {{args}}
