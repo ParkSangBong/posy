@@ -49,6 +49,11 @@ smoke url:
 restore-drill *file:
     scripts/restore-drill.sh {{file}}
 
+# 운영자 삭제: 미리보기 하나와 사진을 지우고 삭제 기록을 남긴다. 운영 DB는 README "삭제 요청 처리" 순서대로. 예: just delete-preview Ab3dE6gH9k "이용자 요청"
+[positional-arguments]
+delete-preview id reason:
+    cargo run -q -p db --bin delete_preview -- "$@"
+
 # 꽃 재료 일괄 생성 (데스크톱 ComfyUI 터널 필요). 예: just assets --only tulip/yellow --variants 1, just assets --dry-run
 assets *args:
     cargo run -q --release -p assets --bin generate_assets -- {{args}}

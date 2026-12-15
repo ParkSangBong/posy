@@ -4,7 +4,7 @@
 
 **써 보기: [posy.quitelog.com](https://posy.quitelog.com)** (휴대폰에서 보기 좋게 만들었어요)
 
-> Phase 23(가장자리 꽃 기울기 바로잡기)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 1~3분 걸리고, 2분쯤 뒤 왼쪽·오른쪽에서 본 사진도 붙어요. 데스크톱이 꺼져 있거나 GPU를 다른 일에 쓰고 있으면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md), 새 작업 알림은 [ADR-0008](docs/adr/0008-instant-wake-pubsub.md), 각도 사진은 [ADR-0009](docs/adr/0009-angle-photos.md), 보안 헤더는 [ADR-0010](docs/adr/0010-security-headers.md), 직접 호출 막기는 [ADR-0011](docs/adr/0011-proxy-guard.md), AI 이미지 표시는 [ADR-0012](docs/adr/0012-ai-image-label.md), 운영 알림은 [ADR-0013](docs/adr/0013-ops-alerts.md), DB 백업은 [ADR-0014](docs/adr/0014-db-backup.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
+> Phase 26(삭제 요청 처리와 삭제 기록)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 1~3분 걸리고, 2분쯤 뒤 왼쪽·오른쪽에서 본 사진도 붙어요. 데스크톱이 꺼져 있거나 GPU를 다른 일에 쓰고 있으면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md), 새 작업 알림은 [ADR-0008](docs/adr/0008-instant-wake-pubsub.md), 각도 사진은 [ADR-0009](docs/adr/0009-angle-photos.md), 보안 헤더는 [ADR-0010](docs/adr/0010-security-headers.md), 직접 호출 막기는 [ADR-0011](docs/adr/0011-proxy-guard.md), AI 이미지 표시는 [ADR-0012](docs/adr/0012-ai-image-label.md), 운영 알림은 [ADR-0013](docs/adr/0013-ops-alerts.md), DB 백업은 [ADR-0014](docs/adr/0014-db-backup.md), 삭제 요청 처리는 [ADR-0015](docs/adr/0015-deletion-log.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
 
 ## 어떤 서비스인가요?
 
@@ -101,6 +101,9 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 21 | 운영 알림: 사진이 실패하거나 30분 넘게 멈추면 매시간 메일 ✅ ([ADR-0013](docs/adr/0013-ops-alerts.md)) |
 | 22 | DB 백업과 되살리기 연습: 매일 비공개 버킷에 백업, 30일 보관 ✅ ([ADR-0014](docs/adr/0014-db-backup.md)) |
 | 23 | 가장자리 꽃을 묶는 점에서 뻗어 나가게 기울여 거꾸로 선 송이 없애기 ✅ ([devlog](docs/devlog/phase-23.md)) |
+| 24 | 사진 질감 실험: 프롬프트·단계 수·재료를 바꿔 봤지만 꽃 질감이 거의 그대로라 적용하지 않음 ✅ ([devlog](docs/devlog/phase-24.md)) |
+| 25 | 의존성 취약점 알림(Dependabot)과 정책 확인(모델 라이선스, 인공지능 기본법 원문) ✅ ([devlog](docs/devlog/phase-25.md)) |
+| 26 | 삭제 요청 처리: 운영자 삭제 명령과 삭제 기록, 개인정보처리방침에 백업 보관 안내 ✅ ([ADR-0015](docs/adr/0015-deletion-log.md)) |
 | 다음 | [backlog](docs/backlog.md): 사진 질감 다듬기, 가격 범위 |
 
 ## 기술 스택
@@ -174,6 +177,28 @@ just web                  # 웹 개발 서버 (http://localhost:3000). /api/*는
   2. `docker run --rm -e NEW_URL -v "$PWD:/w" postgres:18 sh -c 'pg_restore --no-owner --exit-on-error -d "$NEW_URL" /w/<파일>'`
   3. Secret Manager `posy-database-url`에 새 주소를 새 버전으로 추가하고, Actions에서 [Deploy API](.github/workflows/deploy.yml)를 직접 돌려 새 리비전이 그 주소를 읽게 한다
   4. `just smoke https://posy.quitelog.com`으로 확인한다
+
+### 삭제 요청 처리
+
+개인정보처리방침대로 공유 링크를 보내 지워 달라는 요청이 오면 아래 순서로 지운다([ADR-0015](docs/adr/0015-deletion-log.md)).
+링크의 `/p/` 뒤 10자가 미리보기 id다.
+
+1. 운영 DB에서 지운다. 미리보기와 모든 각도 사진을 지우고, `deletions`에 id·이유·시각을 남긴다(한 트랜잭션).
+   이유에는 연락처나 메일 주소를 적지 않는다. 실패하면 아무것도 지워지지 않으니, 메시지를 보고 다시 실행한다.
+
+   ```bash
+   DATABASE_URL="$(gcloud secrets versions access latest --secret=posy-database-url)" just delete-preview <id> "이용자 요청"
+   ```
+
+2. Vercel 대시보드 → 프로젝트 → CDN → Caches에서 CDN 캐시를 모두 비운다(Vercel 문서 기준 경로. 처음 해 보면 실제 메뉴를 확인해 고친다).
+   밑그림과 사진은 CDN에 1년짜리로 남아 있어서, DB에서 지워도 이 단계 전에는 이미지 주소로 계속 열린다.
+3. 운영 주소로 확인한다. 셋 다 404여야 한다.
+
+   ```bash
+   for p in "" /guide.png /photo; do curl -s -o /dev/null -w "%{http_code}\n" "https://posy.quitelog.com/api/previews/<id>$p"; done
+   ```
+
+4. 요청한 사람에게 지웠다고 답한다. 백업에는 최대 30일 남았다가 지워진다.
 
 ### 공지 배너 켜고 끄기
 
