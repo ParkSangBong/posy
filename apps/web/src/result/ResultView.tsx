@@ -277,8 +277,9 @@ export function ResultView({
         <section className="flex flex-col gap-1">
           <h1 className="text-[22px] font-bold tracking-tight">{title}</h1>
           <p className="text-sm text-muted">{bouquetSubtitle(preview.input, catalog)}</p>
-          {preview.price !== null && (
-            // 꽃값이 없는 꽃이 들어 있으면 API가 null을 준다. 그때는 어림하지 않고 숨긴다
+          {preview.price != null && (
+            // 꽃값이 없는 꽃이 들어 있으면 API가 null을 준다. 그때는 어림하지 않고 숨긴다.
+            // !== 가 아니라 != 로 undefined도 거른다: 웹이 API보다 먼저 배포되는 몇 분 동안 예전 API는 price 칸 없이 답한다
             <>
               <p className="mt-2 text-[15px] font-bold">예상 가격 {formatPriceRange(preview.price)}</p>
               <Note>

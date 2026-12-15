@@ -248,6 +248,15 @@ describe("ResultView: 예상 가격", () => {
     expect(screen.queryByText(/예상 가격/)).toBeNull();
     expect(screen.queryByText(PRICE_NOTE)).toBeNull();
   });
+
+  test("price 칸이 없는 예전 API 응답에도 깨지지 않고 가격을 숨긴다", () => {
+    // 웹이 API보다 먼저 배포되는 몇 분 동안은 Phase 27 전 API가 price 칸 없이 답한다
+    const old = { ...preview(done), price: undefined } as unknown as PreviewView;
+    render(<ResultView preview={old} catalog={catalog} />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "장미 4송이" })).toBeDefined();
+    expect(screen.queryByText(/예상 가격/)).toBeNull();
+  });
 });
 
 describe("ResultView: 고른 꽃과 꽃말", () => {
