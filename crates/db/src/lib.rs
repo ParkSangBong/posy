@@ -4,6 +4,7 @@
 
 pub mod delete;
 pub mod seed;
+pub mod stats;
 
 use sqlx::PgPool;
 use sqlx::migrate::MigrateError;
