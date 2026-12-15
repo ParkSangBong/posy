@@ -5,7 +5,7 @@ import Link from "next/link";
 export const metadata: Metadata = { title: "이용 안내" };
 
 const CONTACT_EMAIL = "privacy@quitelog.com";
-const EFFECTIVE_DATE = "2026년 12월 15일";
+const EFFECTIVE_DATE = "2026년 12월 16일";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -66,7 +66,7 @@ export default function TermsPage() {
 
       <Section title="7. 책임의 범위">
         <p>
-          미리보기는 참고용입니다. 결과 화면의 예상 가격도 꽃 도매가 평균에 꽃집 몫을 더해 어림한 값이라 실제 가격과
+          미리보기는 참고용입니다. 고르는 화면과 결과 화면의 예상 가격도 꽃 도매가 평균에 꽃집 몫을 더해 어림한 값이라 실제 가격과
           다를 수 있습니다. 실제 꽃다발의 모양, 가격, 구할 수 있는 꽃은 꽃집과 상의해 주세요.
         </p>
       </Section>
@@ -87,6 +87,7 @@ export default function TermsPage() {
       <Section title="9. 시행일과 변경">
         <p>이 안내는 {EFFECTIVE_DATE}부터 적용합니다. 바뀌면 이 페이지에 변경 내용을 적습니다.</p>
         <ul className="list-disc pl-5">
+          <li>2026년 12월 16일: 7. 책임의 범위의 예상 가격 안내를 고르는 화면까지 넓혔습니다.</li>
           <li>2026년 12월 15일: 7. 책임의 범위에 예상 가격 안내를 더했습니다.</li>
           <li>2026년 12월 11일: 처음 시행했습니다.</li>
         </ul>

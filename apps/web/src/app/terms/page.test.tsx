@@ -40,6 +40,7 @@ test("예상 가격은 어림값이라 실제 가격과 다를 수 있다고 알
 
   expect(text).toContain("어림한 값");
   expect(text).toContain("실제 가격과 다를 수 있");
+  expect(text).toContain("고르는 화면과 결과 화면의 예상 가격");
 });
 
 test("개인정보처리방침과 문의 메일로 이어진다", () => {
