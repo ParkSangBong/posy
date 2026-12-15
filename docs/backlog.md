@@ -111,7 +111,7 @@
 - **운영**: 사진이 실패하거나 30분 넘게 멈추면 매시간 메일로 알리는 것은 했다(Phase 21, [ADR-0013](adr/0013-ops-alerts.md)).
   매일 DB 백업과 되살리기 연습도 했다(Phase 22, [ADR-0014](adr/0014-db-backup.md)).
   삭제 요청을 처리하는 명령과 삭제 기록도 했다(Phase 26, [ADR-0015](adr/0015-deletion-log.md)). 감사 기록 현황은 [security.md](security.md) 6절.
-  남은 것은 간단한 사용 통계(하루 미리보기 수, 사진 성공률, 대기 시간).
+  날짜별 사용 통계(미리보기 수, 사진 성공·실패, 대기 시간)도 운영자 명령 `just stats`로 했다(Phase 29, [ADR-0018](adr/0018-usage-stats.md)).
 - **보안**: Cloud Run 주소를 바로 부르는 요청 막기와 IP당 제한(6)은 했다(Phase 17). 남은 것은 앞단 방화벽에서 필요 없는 나라나 스캐너 요청 막기. 자세한 순서는 [security.md](security.md).
 
 ## 9. 사진의 송이 수 정확도

@@ -106,6 +106,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 26 | 삭제 요청 처리: 운영자 삭제 명령과 삭제 기록, 개인정보처리방침에 백업 보관 안내 ✅ ([ADR-0015](docs/adr/0015-deletion-log.md)) |
 | 27 | 예상 가격 범위: 꽃 도매가(aT 양재 2026년 평균)에 꽃집 몫과 포장비를 더해 결과 화면에 어림값 표시 ✅ ([ADR-0016](docs/adr/0016-price-range.md)) |
 | 28 | 고르는 화면에서 바로 보이는 예상 가격: 고른 값이 바뀌면 0.3초 뒤 API에 물어 아래 바에 표시 ✅ ([ADR-0017](docs/adr/0017-live-price.md)) |
+| 29 | 운영자용 사용 통계: `just stats`로 날짜별 미리보기 수, 사진 성공·실패, 대기 시간 ✅ ([ADR-0018](docs/adr/0018-usage-stats.md)) |
 | 다음 | [backlog](docs/backlog.md): 사진 질감 다듬기 |
 
 ## 기술 스택
@@ -146,6 +147,7 @@ just guide                # 실제 꽃 재료로 시험 꽃다발 밑그림 8장
 just assets --dry-run     # 꽃 재료 생성 계획 보기 (실제 생성은 데스크톱 ComfyUI 터널 필요)
 cargo run -q --release -p bouquet-core --example layout_svg   # 레이아웃 디버그 그림 (target/layout-debug.svg)
 just web                  # 웹 개발 서버 (http://localhost:3000). /api/*는 just api로 켠 API로 넘어간다
+just stats                # 최근 14일의 날짜별 사용 통계 (just stats 30처럼 일수를 바꾼다)
 ```
 
 ## 운영
@@ -202,6 +204,17 @@ just web                  # 웹 개발 서버 (http://localhost:3000). /api/*는
    ```
 
 4. 요청한 사람에게 지웠다고 답한다. 백업에는 최대 30일 남았다가 지워진다.
+
+### 사용 통계 보기
+
+최근 N일(기본 14일, 1~365일)의 한국 날짜별 새 미리보기 수, 정면 사진 완료·실패·미완료, 정면 사진 대기 시간(중앙값·최대, 분:초),
+왼쪽 사진 완료·실패와 기간 합계를 표로 본다([ADR-0018](docs/adr/0018-usage-stats.md)). 숫자만 세고, 지운 미리보기는 빠진다.
+
+```bash
+DATABASE_URL="$(gcloud secrets versions access latest --secret=posy-database-url)" just stats
+```
+
+다른 기간은 끝에 일수를 붙인다(예: `just stats 30`). `DATABASE_URL`을 붙이지 않으면 로컬 DB를 센다.
 
 ### 공지 배너 켜고 끄기
 
