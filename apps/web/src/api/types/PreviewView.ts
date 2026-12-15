@@ -2,6 +2,7 @@
 import type { AnglePhotoView } from "./AnglePhotoView";
 import type { BouquetInput } from "./BouquetInput";
 import type { PhotoView } from "./PhotoView";
+import type { PriceRange } from "./PriceRange";
 
 /**
  * `GET /api/previews/{id}` 응답. 공유 링크 화면이 쓴다
@@ -22,4 +23,8 @@ photo: PhotoView,
 /**
  * 조금 위에서 왼쪽·오른쪽으로 돌린 사진. 정면이 끝나야 생기고, 한 송이와 Phase 11 전 미리보기는 비어 있다
  */
-views: Array<AnglePhotoView>, };
+views: Array<AnglePhotoView>, 
+/**
+ * 예상 가격 범위. 저장하지 않고 지금 꽃값으로 계산한다. 꽃값이 없는 꽃이 있으면 null
+ */
+price: PriceRange | null, };

@@ -696,6 +696,7 @@ mod tests {
             ],
             wrappings: vec![],
             sizes: vec![],
+            prices: vec![],
         }
     }
 
@@ -1675,6 +1676,7 @@ mod properties {
             ],
             wrappings: vec!["kraft".into()],
             sizes: vec![],
+            prices: vec![],
         }
     }
 

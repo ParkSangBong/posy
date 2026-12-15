@@ -45,6 +45,7 @@ const preview: PreviewView = {
   guide_url: "/api/previews/abc123XYZ0/guide.png",
   photo: { status: "queued", url: null },
   views: [],
+  price: null,
 };
 
 // 주소에 따라 다른 응답을 주는 가짜 fetch

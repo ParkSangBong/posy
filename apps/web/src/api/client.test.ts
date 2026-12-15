@@ -40,6 +40,7 @@ const preview: PreviewView = {
   guide_url: "/api/previews/abc123XYZ0/guide.png",
   photo: { status: "queued", url: null },
   views: [],
+  price: null,
 };
 
 describe("fetchCatalog", () => {

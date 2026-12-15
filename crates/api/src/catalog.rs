@@ -5,6 +5,7 @@
 //! 서버가 켜질 때 한 번 읽어 메모리에 둔다(시드를 다시 넣을 때만 바뀐다).
 
 use bouquet_core::catalog::{Catalog, ColorSpec, Culture, FlowerSpec, Role, SizeCode, SizeSpec};
+use bouquet_core::price::FlowerPrice;
 use serde::Serialize;
 use sqlx::PgPool;
 use ts_rs::TS;
@@ -213,6 +214,12 @@ pub async fn load_catalog(pool: &PgPool) -> Result<Catalog, sqlx::Error> {
     let wrappings: Vec<String> = sqlx::query_scalar("SELECT slug FROM wrappings ORDER BY position")
         .fetch_all(pool)
         .await?;
+    // 꽃값은 숨긴 꽃도 거르지 않는다: 숨기기 전에 만든 미리보기도 꽃값이 있으면 가격을 계산한다
+    let price_rows: Vec<(String, i32, i16)> = sqlx::query_as(
+        "SELECT flower_slug, won_per_bunch, stems_per_bunch FROM flower_prices ORDER BY flower_slug",
+    )
+    .fetch_all(pool)
+    .await?;
 
     // 아래의 expect는 DB의 CHECK 제약이 막는 값이라 일어날 수 없다(일어나면 마이그레이션과 코드가 어긋난 것)
     let mut flowers: Vec<FlowerSpec> = flower_rows
@@ -265,10 +272,21 @@ pub async fn load_catalog(pool: &PgPool) -> Result<Catalog, sqlx::Error> {
         })
         .collect();
 
+    // try_from: i32 → u32처럼 값이 맞지 않을 수 있는(음수) 변환은 Result를 돌려준다
+    let prices = price_rows
+        .into_iter()
+        .map(|(flower, won_per_bunch, stems_per_bunch)| FlowerPrice {
+            flower,
+            won_per_bunch: u32::try_from(won_per_bunch).expect("won_per_bunch > 0 (CHECK)"),
+            stems_per_bunch: u16::try_from(stems_per_bunch).expect("stems_per_bunch > 0 (CHECK)"),
+        })
+        .collect();
+
     Ok(Catalog {
         flowers,
         wrappings,
         sizes,
+        prices,
     })
 }
 

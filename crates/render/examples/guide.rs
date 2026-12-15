@@ -80,6 +80,7 @@ fn catalog() -> Catalog {
         ],
         wrappings: vec!["kraft".into()],
         sizes: vec![],
+        prices: vec![],
     }
 }
 

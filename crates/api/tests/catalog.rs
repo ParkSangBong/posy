@@ -138,3 +138,20 @@ async fn retired_flowers_are_left_out(pool: PgPool) {
     assert_eq!(catalog.flowers.len(), 19);
     assert!(catalog.flowers.iter().all(|f| f.slug != "tulip"));
 }
+
+#[sqlx::test(migrations = "../db/migrations")]
+async fn loads_flower_prices(pool: PgPool) {
+    seeded(&pool).await;
+    let catalog = load_catalog(&pool).await.unwrap();
+    // 고를 수 있는 꽃마다 꽃값이 실린다
+    for f in &catalog.flowers {
+        assert!(
+            catalog.prices.iter().any(|p| p.flower == f.slug),
+            "{}: 꽃값이 없다",
+            f.slug
+        );
+    }
+    // 열이 뒤바뀌지 않았는지 실제 값 하나로 확인한다(시드 꽃값을 새로 고치면 이 숫자도 바꾼다)
+    let rose = catalog.prices.iter().find(|p| p.flower == "rose").unwrap();
+    assert_eq!((rose.won_per_bunch, rose.stems_per_bunch), (9_734, 10));
+}

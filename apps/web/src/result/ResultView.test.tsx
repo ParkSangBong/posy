@@ -35,6 +35,7 @@ const preview = (photo: PhotoView): PreviewView => ({
   guide_url: "/api/previews/abc/guide.png",
   photo,
   views: [],
+  price: null,
 });
 
 const done: PhotoView = { status: "done", url: "/api/previews/abc/photo" };
