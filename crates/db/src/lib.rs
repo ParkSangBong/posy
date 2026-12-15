@@ -2,6 +2,7 @@
 //!
 //! 도메인 로직은 `bouquet-core`에 두고, 이 크레이트는 PostgreSQL과 주고받는 일만 한다.
 
+pub mod delete;
 pub mod seed;
 
 use sqlx::PgPool;
