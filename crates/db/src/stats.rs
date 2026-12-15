@@ -145,3 +145,94 @@ impl From<Row> for DayStats {
         }
     }
 }
+
+/// 운영자가 터미널에서 읽을 표. 한글은 터미널에서 두 칸이라 너비를 맞추지 않고 `|`로 칸을 나눈다
+pub fn render_table(stats: &Stats) -> String {
+    let mut out = String::from(
+        "날짜 | 미리보기 | 정면 완료 | 정면 실패 | 정면 미완료 | 대기 중앙값 | 대기 최대 | 왼쪽 완료 | 왼쪽 실패\n",
+    );
+    // chain: 날짜별 줄 뒤에 합계 줄 하나를 이어 붙여 같은 모양으로 쓴다. once는 값 하나짜리 반복자
+    for d in stats.days.iter().chain(std::iter::once(&stats.total)) {
+        out.push_str(&format!(
+            "{} | {} | {} | {} | {} | {} | {} | {} | {}\n",
+            d.day,
+            d.previews,
+            d.front_done,
+            d.front_failed,
+            d.front_unfinished,
+            minutes(d.wait_median_secs),
+            minutes(d.wait_max_secs),
+            d.left_done,
+            d.left_failed,
+        ));
+    }
+    out
+}
+
+/// 대기 시간(초)을 "분:초"로. 한 시간이 넘어도 분으로 센다. 없으면 "-"
+fn minutes(secs: Option<i64>) -> String {
+    match secs {
+        // {:02}: 두 자리로, 모자라면 앞을 0으로 채운다(5 → "05")
+        Some(secs) => format!("{}:{:02}", secs / 60, secs % 60),
+        None => "-".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn day(
+        day: &str,
+        previews: i64,
+        done: i64,
+        median: Option<i64>,
+        max: Option<i64>,
+        left_done: i64,
+    ) -> DayStats {
+        DayStats {
+            day: day.into(),
+            previews,
+            front_done: done,
+            front_failed: 0,
+            front_unfinished: 0,
+            wait_median_secs: median,
+            wait_max_secs: max,
+            left_done,
+            left_failed: 0,
+        }
+    }
+
+    #[test]
+    fn a_table_has_a_header_one_line_per_day_and_the_total() {
+        let stats = Stats {
+            days: vec![
+                day("2026-12-15", 1, 1, Some(60), Some(60), 0),
+                day("2026-12-16", 2, 2, Some(125), Some(300), 1),
+            ],
+            total: day("합계", 3, 3, Some(125), Some(300), 1),
+        };
+        // "\ 로 끝나는 첫 줄: 역슬래시 바로 뒤의 줄바꿈은 문자열에 넣지 않는다(여러 줄 기대값을 보기 좋게 쓰려고)
+        assert_eq!(
+            render_table(&stats),
+            "\
+날짜 | 미리보기 | 정면 완료 | 정면 실패 | 정면 미완료 | 대기 중앙값 | 대기 최대 | 왼쪽 완료 | 왼쪽 실패
+2026-12-15 | 1 | 1 | 0 | 0 | 1:00 | 1:00 | 0 | 0
+2026-12-16 | 2 | 2 | 0 | 0 | 2:05 | 5:00 | 1 | 0
+합계 | 3 | 3 | 0 | 0 | 2:05 | 5:00 | 1 | 0
+"
+        );
+    }
+
+    #[test]
+    fn no_wait_is_a_dash() {
+        assert_eq!(minutes(None), "-");
+    }
+
+    #[test]
+    fn waits_are_minutes_and_two_digit_seconds() {
+        assert_eq!(minutes(Some(0)), "0:00");
+        assert_eq!(minutes(Some(59)), "0:59");
+        assert_eq!(minutes(Some(3_725)), "62:05");
+    }
+}
