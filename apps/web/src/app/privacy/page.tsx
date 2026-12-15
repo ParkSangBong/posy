@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "개인정보처리방침" };
 
 // 보호책임자 연락처. 개인 메일이 공개되지 않도록 posy 전용 주소를 쓴다
 const CONTACT_EMAIL = "privacy@quitelog.com";
-const EFFECTIVE_DATE = "2026년 12월 11일";
+const EFFECTIVE_DATE = "2026년 12월 15일";
 
 // 처리 위탁과 국외 이전 표의 한 줄
 const processors = [
@@ -48,7 +48,11 @@ export default function PrivacyPage() {
         <ul className="list-disc pl-5">
           <li>IP 주소(데이터베이스): 24시간이 지나면 지웁니다.</li>
           <li>접속 기록: Vercel 1시간, Google Cloud 30일이 지나면 자동으로 지워집니다.</li>
-          <li>꽃다발과 이미지: 서비스를 운영하는 동안 보관합니다. 공유 링크를 보내 요청하면 지웁니다.</li>
+          <li>
+            꽃다발과 이미지: 서비스를 운영하는 동안 보관합니다. 공유 링크를 보내 요청하면 지웁니다. 지운 뒤에도 장애에
+            대비한 백업에는 최대 30일 남았다가 자동으로 지워지고, 지웠다는 기록(공유 링크의 id, 시각, 이유)은 남깁니다.
+            이미 받은 사람의 기기나 메신저에 저장된 사본은 지울 수 없습니다.
+          </li>
         </ul>
       </Section>
 
@@ -116,6 +120,13 @@ export default function PrivacyPage() {
 
       <Section title="10. 시행일과 변경">
         <p>이 방침은 {EFFECTIVE_DATE}부터 적용합니다. 바뀌면 이 페이지에 변경 내용을 적습니다.</p>
+        <ul className="list-disc pl-5">
+          <li>
+            2026년 12월 15일: 삭제를 요청한 뒤 백업에 남는 기간(최대 30일), 지웠다는 기록, 지울 수 없는 사본에 대한
+            안내를 더했습니다.
+          </li>
+          <li>2026년 12월 11일: 처음 시행했습니다.</li>
+        </ul>
       </Section>
 
       <Link href="/" className="font-medium text-accent">

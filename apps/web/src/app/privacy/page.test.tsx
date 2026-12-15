@@ -58,3 +58,17 @@ test("보호책임자는 posy 운영자이고 메일 링크로 연락할 수 있
   const mail = screen.getByRole("link", { name: /@/ });
   expect(mail.getAttribute("href")).toMatch(/^mailto:.+@.+/);
 });
+
+test("지워 달라고 하면 지우되, 백업에는 최대 30일 남고 지운 기록은 남긴다고 적는다", () => {
+  render(<PrivacyPage />);
+
+  const item = screen
+    .getAllByRole("listitem")
+    .map((li) => li.textContent ?? "")
+    .find((t) => t.includes("공유 링크를 보내 요청하면 지웁니다"));
+  expect(item).toBeDefined();
+  expect(item).toContain("백업");
+  expect(item).toContain("최대 30일");
+  expect(item).toContain("지웠다는 기록");
+  expect(item).toContain("사본");
+});
