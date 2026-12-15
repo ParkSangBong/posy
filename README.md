@@ -190,7 +190,8 @@ just web                  # 웹 개발 서버 (http://localhost:3000). /api/*는
    DATABASE_URL="$(gcloud secrets versions access latest --secret=posy-database-url)" just delete-preview <id> "이용자 요청"
    ```
 
-2. Vercel 대시보드 → 프로젝트 → CDN → Caches에서 CDN 캐시를 모두 비운다(Vercel 문서 기준 경로. 처음 해 보면 실제 메뉴를 확인해 고친다).
+2. Vercel 대시보드 → posy 프로젝트 → CDN → Caches → Purge cache에서 **All content**, 그 아래 캐시 층은 **CDN, ISR, and Image Cache**를 고르고 Purge를 누른다.
+   "CDN cache deleted"가 뜨면 된다. 옆에 나오는 Undo Purge는 누르지 않는다(지운 이미지의 사본이 되살아날 수 있다).
    밑그림과 사진은 CDN에 1년짜리로 남아 있어서, DB에서 지워도 이 단계 전에는 이미지 주소로 계속 열린다.
 3. 운영 주소로 확인한다. 셋 다 404여야 한다.
 
