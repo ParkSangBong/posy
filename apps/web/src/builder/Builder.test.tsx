@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { CatalogView } from "@/api/types/CatalogView";
 import { Builder } from "./Builder";
 
@@ -387,6 +387,115 @@ describe("Builder: 아래 바와 미리보기 만들기", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("미리보기를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+  });
+});
+
+describe("Builder: 예상 가격", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  // 장미 빨강을 n송이로 만든다 (S 크기: 최소 3, 최대 15)
+  function roses(n: number) {
+    fireEvent.click(screen.getByRole("button", { name: "+ 주인공 꽃 더하기" }));
+    fireEvent.click(screen.getByRole("button", { name: "장미 빨강 더하기" }));
+    for (let i = 1; i < n; i++) {
+      fireEvent.click(screen.getByRole("button", { name: "장미 빨강 한 송이 더하기" }));
+    }
+  }
+  const bar = () => screen.getByRole("region", { name: "송이 수와 미리보기 만들기" });
+  const price = (min_won: number, max_won: number) =>
+    Response.json({ price: { min_won, max_won } });
+  // ms만큼 시간을 흘려 보내고, 그 뒤 fetch 응답까지 화면에 반영되게 한다
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  test("꽃을 고르면 0.3초 뒤 예상 가격을 아래 바에 보여 준다", async () => {
+    const fetchMock = vi.fn(async () => price(34000, 55000));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Builder catalog={catalog} />);
+    roses(5);
+
+    await wait(299);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await wait(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/price",
+      expect.objectContaining({
+        body: JSON.stringify({
+          input: {
+            shape: "round",
+            size: "s",
+            wrapping: "kraft",
+            items: [{ flower: "rose", color: "red", stems: 5 }],
+          },
+        }),
+      }),
+    );
+    expect(within(bar()).getByText("예상 약 34,000~55,000원")).toBeDefined();
+  });
+
+  test("0.3초 안에 또 바꾸면 마지막 값으로 한 번만 묻는다", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => price(30000, 50000));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Builder catalog={catalog} />);
+    roses(3);
+    await wait(200);
+    fireEvent.click(screen.getByRole("button", { name: "장미 빨강 한 송이 더하기" }));
+    await wait(300);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][1]?.body)).toContain('"stems":4');
+  });
+
+  test("늦게 온 예전 응답은 새 가격을 덮지 않는다", async () => {
+    let answerFirst!: (response: Response) => void;
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            answerFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(async () => price(40000, 60000));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Builder catalog={catalog} />);
+    roses(5);
+    await wait(300); // 첫 요청(5송이)은 아직 답이 없다
+    fireEvent.click(screen.getByRole("button", { name: "장미 빨강 한 송이 더하기" }));
+    await wait(300); // 둘째 요청(6송이)이 먼저 답한다
+    await act(async () => answerFirst(price(34000, 55000)));
+
+    expect(within(bar()).getByText("예상 약 40,000~60,000원")).toBeDefined();
+    expect(within(bar()).queryByText("예상 약 34,000~55,000원")).toBeNull();
+  });
+
+  test("가격이 null이면 숨긴다", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ price: null })));
+    render(<Builder catalog={catalog} />);
+    roses(5);
+    await wait(300);
+
+    expect(within(bar()).queryByText(/^예상/)).toBeNull();
+  });
+
+  test("만들 수 없는 송이 수면 묻지 않고, 보이던 가격도 숨긴다", async () => {
+    const fetchMock = vi.fn(async () => price(34000, 55000));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Builder catalog={catalog} />);
+    roses(3);
+    await wait(300);
+    expect(within(bar()).getByText("예상 약 34,000~55,000원")).toBeDefined();
+
+    // 3 → 2송이: S 최소(3) 미만
+    fireEvent.click(screen.getByRole("button", { name: "장미 빨강 한 송이 빼기" }));
+    await wait(300);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(within(bar()).queryByText(/^예상/)).toBeNull();
   });
 });
 
