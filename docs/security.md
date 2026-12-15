@@ -106,3 +106,21 @@ CSP는 Next.js가 넣는 인라인 스크립트 때문에 잘못 걸면 사이�
 3. ~~Cloud Run 직접 호출 막기 + IP당 제한 (3-2)~~ ✅ Phase 17
 4. ~~Dependabot 또는 audit (3-5)~~ ✅ Phase 25
 5. Vercel Firewall 봇·나라 규칙 (3-3)
+
+## 6. 감사 기록 (무엇이 어디에 얼마나 남나, 2026-12-15 확인)
+
+로그인이 없는 서비스라 "누가"는 이용자가 아니라 운영자 계정과 서비스 계정 단위로 남는다.
+이용자 행동마다 감사 표를 두지는 않는다. IP를 오래 들고 있어야 해서 "IP는 24시간 뒤 지운다"는 약속과 부딪치기 때문이다.
+
+| 기록 | 남는 것 | 보관 |
+|---|---|---|
+| GCP 관리 감사 로그(Admin Activity) | Cloud Run 배포, 권한, 비밀 값 같은 설정을 어느 계정이 언제 바꿨는지 | 400일. 끌 수 없고 무료(`_Required` 버킷) |
+| Cloud Run 요청 로그 | API 요청 시각·주소·상태 | 30일(`_Default` 버킷) |
+| Vercel 로그 | 웹 요청 | 1시간(Hobby) |
+| GitHub | 커밋·PR·머지, Actions 실행 기록 | 커밋은 계속, 실행 로그는 90일 |
+| DB `photo_jobs` | 사진 작업이 언제 만들어지고 끝났는지, 실패 이유 | 미리보기와 함께 |
+| DB `deletions` | 운영자가 지운 미리보기 id·이유·시각 | 계속([ADR-0015](adr/0015-deletion-log.md)) |
+
+- 운영자가 운영 DB에서 직접 하는 일 중 삭제는 `just delete-preview`로만 해서 `deletions`에 남긴다.
+  시드 넣기는 GitHub의 시드 파일 변경과 Deploy API 실행 기록으로 따라갈 수 있다.
+- 관리 감사 로그 보기: `gcloud logging read 'logName:"cloudaudit.googleapis.com%2Factivity"' --freshness=30d --limit=20`
