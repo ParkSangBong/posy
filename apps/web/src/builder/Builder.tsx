@@ -3,10 +3,11 @@
 // 서버 컴포넌트(page.tsx)가 카탈로그를 읽어 props로 넘겨준다
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { createPreview } from "@/api/client";
+import { useEffect, useState } from "react";
+import { createPreview, estimatePrice } from "@/api/client";
 import { DAILY_LIMIT_MESSAGE, IP_LIMIT_MESSAGE, errorMessage } from "@/api/messages";
 import type { CatalogView } from "@/api/types/CatalogView";
+import type { PriceRange } from "@/api/types/PriceRange";
 import { BottomBar } from "./BottomBar";
 import { FlowerList } from "./FlowerList";
 import { ShapePicker, SizePicker, WrappingPicker } from "./Pickers";
@@ -70,6 +71,32 @@ export function Builder({
     status &&
     rangeHint(status, subject, range.stems_hard_min, range.stems_hard_max);
 
+  // 예상 가격: 고른 값이 바뀌면 0.3초 기다렸다가 API에 묻는다(계산은 API 한 곳에서, ADR-0016)
+  const [price, setPrice] = useState<PriceRange | null>(null);
+  // 꽃이 없거나 만들 수 없는 송이 수면 서버도 거절하므로 묻지 않는다
+  const priceable =
+    total > 0 && status !== undefined && status !== "below_min" && status !== "above_max";
+  // 같은 꽃다발이면 같은 문자열이 되어, 다시 그려도 다시 묻지 않는다
+  const priceKey = priceable ? JSON.stringify(toInput(selection)) : null;
+  useEffect(() => {
+    if (priceKey === null) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      const result = await estimatePrice(JSON.parse(priceKey), controller.signal);
+      // 그 사이 값이 바뀌어 취소됐으면 예전 결과이므로 버린다
+      if (controller.signal.aborted) return;
+      setPrice(result.ok ? result.data.price : null);
+    }, 300);
+    // 정리 함수: 값이 바뀌거나 화면이 사라지면 기다리던 타이머와 보낸 요청을 멈춘다.
+    // 새 값을 기다리는 동안에는 앞 가격을 그대로 둬서 줄이 깜빡이지 않게 한다
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [priceKey]);
+  // 물을 수 없는 상태면 받아 둔 가격이 있어도 숨긴다(상태를 바꾸지 않고 그릴 때 정한다)
+  const shownPrice = priceKey === null ? null : price;
+
   async function submit() {
     setSubmitting(true);
     setErrors([]);
@@ -129,6 +156,7 @@ export function Builder({
       </main>
       <BottomBar
         total={total}
+        price={shownPrice}
         range={range}
         status={status}
         hint={hint}

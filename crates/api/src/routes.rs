@@ -12,7 +12,7 @@ use axum::{Json, Router};
 use bouquet_core::catalog::Catalog;
 use bouquet_core::input::BouquetInput;
 use bouquet_core::price::{PriceRange, price_range};
-use bouquet_core::validate::Warning;
+use bouquet_core::validate::{Warning, validate};
 use render::assets::AssetLibrary;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -56,6 +56,8 @@ pub fn router(state: AppState) -> Router {
         // get(...): 이 경로의 GET만 받는다. 다른 메서드는 axum이 405로 답한다
         .route("/api/catalog", get(get_catalog))
         .route("/api/previews", post(post_preview))
+        // 고르는 화면이 꽃·송이 수를 바꿀 때마다 부른다(Phase 28). 저장하지 않는다
+        .route("/api/price", post(post_price))
         .route("/api/previews/{id}", get(get_preview))
         .route("/api/previews/{id}/guide.png", get(get_guide))
         .route("/api/previews/{id}/photo", get(get_photo))
@@ -81,6 +83,21 @@ pub struct CreatePreviewRequest {
     // ts(optional): TS에서 `seed?: number`(빼도 되는 필드)로 만든다
     #[ts(optional)]
     pub seed: Option<u32>,
+}
+
+/// `POST /api/price` 요청 본문. 고르는 중인 꽃다발
+#[derive(Debug, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct PriceRequest {
+    pub input: BouquetInput,
+}
+
+/// `POST /api/price` 응답. 꽃값이 없는 꽃이 있으면 price는 null
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct PriceEstimate {
+    pub price: Option<PriceRange>,
 }
 
 /// `POST /api/previews` 응답
@@ -139,6 +156,21 @@ pub struct PhotoView {
 // Json(...)으로 돌려주면 JSON 본문 + Content-Type: application/json 응답이 된다
 async fn get_catalog(State(state): State<AppState>) -> Json<Arc<CatalogView>> {
     Json(state.catalog_view)
+}
+
+// 미리보기 만들기와 같은 검사를 먼저 한다. 틀린 입력은 422이고, 송이 수 한도 검사 덕에 가격 계산이 넘치지 않는다
+async fn post_price(
+    State(state): State<AppState>,
+    body: Result<Json<PriceRequest>, JsonRejection>,
+) -> Result<Json<PriceEstimate>, ApiError> {
+    let Json(request) = body.map_err(|rejection| ApiError::BadRequest(rejection.body_text()))?;
+    let month = month_in_korea(OffsetDateTime::now_utc());
+    let report = validate(&request.input, &state.catalog, month);
+    if !report.errors.is_empty() {
+        return Err(ApiError::Invalid(report));
+    }
+    let price = price_range(&request.input, &state.catalog.prices);
+    Ok(Json(PriceEstimate { price }))
 }
 
 // 본문은 Result로 받아 JSON 모양이 틀린 경우도 우리 에러 형식(400)으로 답한다
@@ -340,7 +372,11 @@ mod tests {
 
     // 라우터에 POST 하나를 넣고 (상태 코드, JSON 본문)을 받는다
     async fn post(state: &AppState, body: String) -> (StatusCode, Value) {
-        let request = Request::post("/api/previews")
+        post_at(state, "/api/previews", body).await
+    }
+
+    async fn post_at(state: &AppState, uri: &str, body: String) -> (StatusCode, Value) {
+        let request = Request::post(uri)
             .header("content-type", "application/json")
             .body(Body::from(body))
             .unwrap();
@@ -676,6 +712,82 @@ mod tests {
 
         let body = json_of(get(&state, &format!("/api/previews/{id}")).await).await;
         assert_eq!(body["price"], Value::Null);
+    }
+
+    // ---- 고르는 중인 꽃다발의 예상 가격 ----
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn an_estimate_uses_the_flower_prices_and_saves_nothing(pool: PgPool) {
+        // 장미 한 단 10,000원/10송이, 장미 10송이(M) → 35,000~55,000 (미리보기 가격 테스트와 같은 계산)
+        let rose = FlowerPrice {
+            flower: "rose".into(),
+            won_per_bunch: 10_000,
+            stems_per_bunch: 10,
+        };
+        let state = with_prices(test_state(pool.clone()).await, vec![rose]);
+        let (status, body) = post_at(
+            &state,
+            "/api/price",
+            json!({ "input": ten_roses() }).to_string(),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            body,
+            json!({ "price": { "min_won": 35_000, "max_won": 55_000 } })
+        );
+        // 고르는 동안 여러 번 부르므로 미리보기를 만들거나 저장하지 않는다
+        assert_eq!(preview_count(&pool).await, 0);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn an_estimate_with_an_unpriced_flower_is_null(pool: PgPool) {
+        let state = with_prices(test_state(pool).await, vec![]);
+        let (status, body) = post_at(
+            &state,
+            "/api/price",
+            json!({ "input": ten_roses() }).to_string(),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, json!({ "price": null }));
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn an_invalid_estimate_is_422(pool: PgPool) {
+        // 미리보기 만들기와 같은 검사. 송이 수 한도도 여기서 막혀 계산이 넘치지 않는다
+        let state = test_state(pool).await;
+        let input = json!({
+            "shape": "round", "size": "m", "wrapping": "kraft",
+            "items": [{ "flower": "rose", "color": "blue", "stems": 10 }]
+        });
+        let (status, body) =
+            post_at(&state, "/api/price", json!({ "input": input }).to_string()).await;
+
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body["errors"],
+            json!([{ "kind": "unknown_color", "flower": "rose", "color": "blue" }])
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_malformed_estimate_is_400(pool: PgPool) {
+        let state = test_state(pool).await;
+        let cases = [
+            ("{ not json".to_string(), "JSON 문법"),
+            (json!({}).to_string(), "input 없음"),
+            (
+                json!({ "input": ten_roses(), "seed": 1 }).to_string(),
+                "모르는 칸(seed)",
+            ),
+        ];
+        for (body, why) in cases {
+            let (status, _) = post_at(&state, "/api/price", body).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{why}");
+        }
     }
 
     // ---- 사진화 상태, 사진 ----

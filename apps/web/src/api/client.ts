@@ -4,6 +4,8 @@ import type { CatalogView } from "./types/CatalogView";
 import type { CreatePreviewRequest } from "./types/CreatePreviewRequest";
 import type { PreviewCreated } from "./types/PreviewCreated";
 import type { PreviewView } from "./types/PreviewView";
+import type { BouquetInput } from "./types/BouquetInput";
+import type { PriceEstimate } from "./types/PriceEstimate";
 import type { Report } from "./types/Report";
 import { PROXY_SECRET_HEADER } from "./proxyHeaders";
 
@@ -84,4 +86,17 @@ export function getPreview(
   base = "",
 ): Promise<ApiResult<PreviewView>> {
   return request(base, `/api/previews/${encodeURIComponent(id)}`);
+}
+
+/** 고르는 중인 꽃다발의 예상 가격. signal로 앞 요청을 취소할 수 있다(취소되면 network 실패가 된다) */
+export function estimatePrice(
+  input: BouquetInput,
+  signal?: AbortSignal,
+): Promise<ApiResult<PriceEstimate>> {
+  return request("", "/api/price", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ input }),
+    signal,
+  });
 }

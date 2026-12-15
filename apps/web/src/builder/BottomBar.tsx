@@ -1,9 +1,12 @@
-// 화면 아래 고정 바: 송이 수 합계, 권장 범위 막대, 미리보기 만들기 버튼, 보내기 실패 안내
+// 화면 아래 고정 바: 송이 수 합계, 예상 가격, 권장 범위 막대, 미리보기 만들기 버튼, 보내기 실패 안내
+import type { PriceRange } from "@/api/types/PriceRange";
 import type { SizeView } from "@/api/types/SizeView";
+import { formatPriceRange } from "@/result/price";
 import type { RangeStatus } from "./selection";
 
 export function BottomBar({
   total,
+  price,
   range,
   status,
   hint,
@@ -12,6 +15,8 @@ export function BottomBar({
   onSubmit,
 }: {
   total: number;
+  /** 예상 가격. 없거나(null) 아직 모르면 줄을 숨긴다 */
+  price: PriceRange | null;
   range: SizeView | undefined;
   status: RangeStatus | undefined;
   /** 범위 밖일 때의 안내 한 줄 */
@@ -50,6 +55,7 @@ export function BottomBar({
             <span className="text-xl font-bold">{total}송이</span>
             {recommended && <span className="text-[13px] text-muted">{recommended}</span>}
           </div>
+          {price && <p className="text-[13px] font-bold">예상 {formatPriceRange(price)}</p>}
           {range && (
             <div aria-hidden="true" className="relative h-1.5 rounded-full bg-track">
               <div
