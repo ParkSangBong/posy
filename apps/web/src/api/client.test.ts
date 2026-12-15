@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { createPreview, fetchCatalog, getPreview } from "./client";
+import { createPreview, estimatePrice, fetchCatalog, getPreview } from "./client";
 import type { BouquetInput } from "./types/BouquetInput";
 import type { CatalogView } from "./types/CatalogView";
 import type { PreviewCreated } from "./types/PreviewCreated";
@@ -170,6 +170,37 @@ describe("비밀 헤더 (서버 컴포넌트)", () => {
         headers: { "Content-Type": "application/json", "x-posy-proxy-secret": "s3cret" },
       }),
     );
+  });
+});
+
+describe("estimatePrice", () => {
+  test("고르는 중인 입력을 JSON으로 POST하고, 취소 신호를 넘긴다", async () => {
+    const fetchMock = stubFetch(200, { price: { min_won: 34000, max_won: 55000 } });
+    const signal = new AbortController().signal;
+
+    await expect(estimatePrice(input, signal)).resolves.toEqual({
+      ok: true,
+      data: { price: { min_won: 34000, max_won: 55000 } },
+    });
+    expect(fetchMock).toHaveBeenCalledWith("/api/price", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ input }),
+      signal,
+    });
+  });
+
+  test("422면 invalid로 돌려준다(throw하지 않는다)", async () => {
+    const report: Report = {
+      errors: [{ kind: "unknown_color", flower: "rose", color: "blue" }],
+      warnings: [],
+    };
+    stubFetch(422, report);
+
+    await expect(estimatePrice(input)).resolves.toEqual({
+      ok: false,
+      error: { kind: "invalid", report },
+    });
   });
 });
 
