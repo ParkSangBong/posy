@@ -175,6 +175,28 @@ just web                  # 웹 개발 서버 (http://localhost:3000). /api/*는
   3. Secret Manager `posy-database-url`에 새 주소를 새 버전으로 추가하고, Actions에서 [Deploy API](.github/workflows/deploy.yml)를 직접 돌려 새 리비전이 그 주소를 읽게 한다
   4. `just smoke https://posy.quitelog.com`으로 확인한다
 
+### 삭제 요청 처리
+
+개인정보처리방침대로 공유 링크를 보내 지워 달라는 요청이 오면 아래 순서로 지운다([ADR-0015](docs/adr/0015-deletion-log.md)).
+링크의 `/p/` 뒤 10자가 미리보기 id다.
+
+1. 운영 DB에서 지운다. 미리보기와 모든 각도 사진을 지우고, `deletions`에 id·이유·시각을 남긴다(한 트랜잭션).
+   이유에는 연락처나 메일 주소를 적지 않는다. 실패하면 아무것도 지워지지 않으니, 메시지를 보고 다시 실행한다.
+
+   ```bash
+   DATABASE_URL="$(gcloud secrets versions access latest --secret=posy-database-url)" just delete-preview <id> "이용자 요청"
+   ```
+
+2. Vercel 대시보드 → 프로젝트 → CDN → Caches에서 CDN 캐시를 모두 비운다(Vercel 문서 기준 경로. 처음 해 보면 실제 메뉴를 확인해 고친다).
+   밑그림과 사진은 CDN에 1년짜리로 남아 있어서, DB에서 지워도 이 단계 전에는 이미지 주소로 계속 열린다.
+3. 운영 주소로 확인한다. 셋 다 404여야 한다.
+
+   ```bash
+   for p in "" /guide.png /photo; do curl -s -o /dev/null -w "%{http_code}\n" "https://posy.quitelog.com/api/previews/<id>$p"; done
+   ```
+
+4. 요청한 사람에게 지웠다고 답한다. 백업에는 최대 30일 남았다가 지워진다.
+
 ### 공지 배너 켜고 끄기
 
 Vercel 프로젝트 → Settings → Environment Variables에 `SITE_NOTICE`(보여 줄 문장)를 넣거나 지운 뒤, Deployments에서 최신 배포를 **Redeploy**한다. 값만 바꾸면 반영되지 않는다.
