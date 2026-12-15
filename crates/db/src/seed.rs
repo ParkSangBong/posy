@@ -91,7 +91,7 @@ pub fn read_csv<T: DeserializeOwned>(
         .map_err(csv_error)
 }
 
-/// `dir` 안의 시드 CSV 5개를 읽어 DB에 넣는다.
+/// `dir` 안의 시드 CSV 6개를 읽어 DB에 넣는다.
 /// 한 트랜잭션으로 넣어서 하나라도 실패하면 아무것도 바뀌지 않는다.
 /// 이미 있는 행은 CSV 값으로 갱신한다(upsert). 그래서 여러 번 실행해도 결과가 같다.
 pub async fn load_seed(pool: &PgPool, dir: &Path) -> Result<(), SeedError> {
@@ -101,6 +101,7 @@ pub async fn load_seed(pool: &PgPool, dir: &Path) -> Result<(), SeedError> {
     let meanings: Vec<MeaningRow> = read_file(dir, "flower_meanings.csv")?;
     let sizes: Vec<SizeRow> = read_file(dir, "bouquet_sizes.csv")?;
     let wrappings: Vec<WrappingRow> = read_file(dir, "wrappings.csv")?;
+    let prices: Vec<PriceRow> = read_file(dir, "flower_prices.csv")?;
 
     // 트랜잭션을 연다. 아래에서 `?`로 중간에 빠져나가면 tx 변수가 사라지면서(drop)
     // 자동으로 롤백된다. 끝까지 오면 commit()으로 확정한다
@@ -195,6 +196,20 @@ pub async fn load_seed(pool: &PgPool, dir: &Path) -> Result<(), SeedError> {
         .execute(&mut *tx)
         .await?;
     }
+    // 꽃값도 꽃을 가리키므로(외래 키) 꽃보다 뒤에 넣는다
+    for p in &prices {
+        sqlx::query(
+            "INSERT INTO flower_prices (flower_slug, won_per_bunch, stems_per_bunch)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (flower_slug) DO UPDATE SET
+               won_per_bunch = EXCLUDED.won_per_bunch, stems_per_bunch = EXCLUDED.stems_per_bunch",
+        )
+        .bind(&p.flower_slug)
+        .bind(p.won_per_bunch)
+        .bind(p.stems_per_bunch)
+        .execute(&mut *tx)
+        .await?;
+    }
 
     tx.commit().await?;
     Ok(())
@@ -261,6 +276,13 @@ struct WrappingRow {
     name_ko: String,
     name_en: String,
     hex: String,
+}
+
+#[derive(Deserialize)]
+struct PriceRow {
+    flower_slug: String,
+    won_per_bunch: i32,
+    stems_per_bunch: i16,
 }
 
 // serde가 칸 하나를 읽을 때 부르는 함수. 'de는 라이프타임(빌린 값이 살아 있는 범위)의 이름으로,

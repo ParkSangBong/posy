@@ -1,5 +1,5 @@
 //! `load_seed` 통합 테스트. 시드 CSV는 `tests/fixtures/` 아래 폴더에 있다.
-//! - seed_ok: 정상 시드 (꽃 2, 색 3, 꽃말 4, 크기 2, 포장지 2)
+//! - seed_ok: 정상 시드 (꽃 2, 색 3, 꽃말 4, 크기 2, 포장지 2, 꽃값 2)
 //! - seed_unknown_color: 꽃말 하나가 장미에 없는 색(blue)을 가리킨다
 //! - seed_bad_months: 3번째 줄 튤립의 달에 3월이 두 번 있다
 //! - seed_retired: seed_ok에 retired 칸을 더하고 튤립만 숨겼다
@@ -29,18 +29,19 @@ async fn count(pool: &PgPool, table: &str) -> i64 {
 }
 
 // (테이블, 기대 행 수) 목록을 한 번에 확인한다
-async fn assert_counts(pool: &PgPool, expected: [(&str, i64); 5]) {
+async fn assert_counts(pool: &PgPool, expected: [(&str, i64); 6]) {
     for (table, n) in expected {
         assert_eq!(count(pool, table).await, n, "{table}");
     }
 }
 
-const SEED_OK_COUNTS: [(&str, i64); 5] = [
+const SEED_OK_COUNTS: [(&str, i64); 6] = [
     ("flowers", 2),
     ("flower_colors", 3),
     ("flower_meanings", 4),
     ("bouquet_sizes", 2),
     ("wrappings", 2),
+    ("flower_prices", 2),
 ];
 
 #[sqlx::test]
@@ -110,6 +111,27 @@ async fn reloading_restores_csv_values(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn reloading_restores_flower_prices(pool: PgPool) {
+    load_seed(&pool, &fixture("seed_ok")).await.unwrap();
+    sqlx::query(
+        "UPDATE flower_prices SET won_per_bunch = 1, stems_per_bunch = 1 WHERE flower_slug = 'rose'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    load_seed(&pool, &fixture("seed_ok")).await.unwrap();
+
+    let price: (i32, i16) = sqlx::query_as(
+        "SELECT won_per_bunch, stems_per_bunch FROM flower_prices WHERE flower_slug = 'rose'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(price, (9734, 10));
+}
+
+#[sqlx::test]
 async fn rolls_back_everything_when_a_row_fails(pool: PgPool) {
     let result = load_seed(&pool, &fixture("seed_unknown_color")).await;
     assert!(matches!(result, Err(SeedError::Db(_))), "{result:?}");
@@ -122,6 +144,7 @@ async fn rolls_back_everything_when_a_row_fails(pool: PgPool) {
             ("flower_meanings", 0),
             ("bouquet_sizes", 0),
             ("wrappings", 0),
+            ("flower_prices", 0),
         ],
     )
     .await;
