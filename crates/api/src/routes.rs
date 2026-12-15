@@ -11,6 +11,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use bouquet_core::catalog::Catalog;
 use bouquet_core::input::BouquetInput;
+use bouquet_core::price::{PriceRange, price_range};
 use bouquet_core::validate::Warning;
 use render::assets::AssetLibrary;
 use serde::{Deserialize, Serialize};
@@ -33,7 +34,7 @@ use crate::worker::{ViewQuery, photo_type, view_of, worker_router};
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
-    /// 검사·레이아웃용
+    /// 검사·레이아웃·예상 가격용
     pub catalog: Arc<Catalog>,
     /// 웹 화면용 (포장지 색 hex도 여기서 찾는다)
     pub catalog_view: Arc<CatalogView>,
@@ -108,6 +109,8 @@ pub struct PreviewView {
     pub photo: PhotoView,
     /// 조금 위에서 왼쪽·오른쪽으로 돌린 사진. 정면이 끝나야 생기고, 한 송이와 Phase 11 전 미리보기는 비어 있다
     pub views: Vec<AnglePhotoView>,
+    /// 예상 가격 범위. 저장하지 않고 지금 꽃값으로 계산한다. 꽃값이 없는 꽃이 있으면 null
+    pub price: Option<PriceRange>,
 }
 
 /// 각도 사진 하나의 상태
@@ -215,6 +218,9 @@ async fn get_preview(
             status,
         })
         .collect();
+    // 예상 가격은 저장하지 않고 지금 꽃값으로 계산한다(꽃값을 새로 고치면 옛 미리보기도 따라 바뀐다).
+    // input이 아래 PreviewView로 옮겨지기(move) 전에 빌려서 계산한다
+    let price = price_range(&input, &state.catalog.prices);
     Ok(Json(PreviewView {
         seed: u32::try_from(seed).expect("0 ~ 2^32-1 (CHECK)"),
         input,
@@ -222,6 +228,7 @@ async fn get_preview(
         guide_url: format!("/api/previews/{id}/guide.png"),
         photo: PhotoView { status, url },
         views,
+        price,
         id,
     }))
 }
@@ -303,6 +310,7 @@ mod tests {
     use crate::test_support::{job_count, preview_count, test_state};
     use axum::body::{Body, to_bytes};
     use axum::http::Request;
+    use bouquet_core::price::FlowerPrice;
     use serde_json::{Value, json};
     use sqlx::PgPool;
     use std::time::Duration;
@@ -614,6 +622,60 @@ mod tests {
                 "{uri}"
             );
         }
+    }
+
+    // ---- 예상 가격 ----
+
+    // 카탈로그의 꽃값만 바꾼 상태. 시드 꽃값을 새로 고쳐도 이 테스트들은 흔들리지 않는다
+    fn with_prices(state: AppState, prices: Vec<FlowerPrice>) -> AppState {
+        // state.catalog.clone()은 Arc 포인터만 복사해 같은 카탈로그를 가리킨다.
+        // (*state.catalog).clone()은 * 로 안의 카탈로그를 꺼내 통째로 복사하므로 고쳐도 된다
+        let mut catalog = (*state.catalog).clone();
+        catalog.prices = prices;
+        // ..state: 적지 않은 나머지 칸은 state의 값을 그대로 옮겨 온다
+        AppState {
+            catalog: Arc::new(catalog),
+            ..state
+        }
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_preview_shows_its_estimated_price(pool: PgPool) {
+        // 장미 한 단 10,000원/10송이 → 한 송이 1,000원. 장미 10송이(M):
+        // 최저 5,000 + 10×(1,000×2 + 1,000) = 35,000 / 최고 10,000 + 10×(1,000×3 + 1,500) = 55,000
+        let rose = FlowerPrice {
+            flower: "rose".into(),
+            won_per_bunch: 10_000,
+            stems_per_bunch: 10,
+        };
+        let state = with_prices(test_state(pool).await, vec![rose]);
+        let (_, created) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        let id = created["id"].as_str().unwrap();
+
+        let body = json_of(get(&state, &format!("/api/previews/{id}")).await).await;
+        assert_eq!(
+            body["price"],
+            json!({ "min_won": 35_000, "max_won": 55_000 })
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_preview_with_an_unpriced_flower_has_no_price(pool: PgPool) {
+        // 꽃값이 없는 꽃(예: 나중에 숨긴 꽃)이 든 옛 미리보기는 가격을 지어내지 않고 null
+        let state = with_prices(test_state(pool).await, vec![]);
+        let (_, created) = post(
+            &state,
+            json!({ "input": ten_roses(), "seed": 7 }).to_string(),
+        )
+        .await;
+        let id = created["id"].as_str().unwrap();
+
+        let body = json_of(get(&state, &format!("/api/previews/{id}")).await).await;
+        assert_eq!(body["price"], Value::Null);
     }
 
     // ---- 사진화 상태, 사진 ----

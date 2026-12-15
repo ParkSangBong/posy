@@ -34,6 +34,14 @@ test("AI 사진이 실제와 다를 수 있고 저장 파일에 AI 표시가 붙
   expect(text).toContain("posy · AI 생성");
 });
 
+test("예상 가격은 어림값이라 실제 가격과 다를 수 있다고 알린다", () => {
+  render(<TermsPage />);
+  const text = document.body.textContent ?? "";
+
+  expect(text).toContain("어림한 값");
+  expect(text).toContain("실제 가격과 다를 수 있");
+});
+
 test("개인정보처리방침과 문의 메일로 이어진다", () => {
   render(<TermsPage />);
 

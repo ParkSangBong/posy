@@ -35,6 +35,7 @@ const preview = (photo: PhotoView): PreviewView => ({
   guide_url: "/api/previews/abc/guide.png",
   photo,
   views: [],
+  price: null,
 });
 
 const done: PhotoView = { status: "done", url: "/api/previews/abc/photo" };
@@ -226,6 +227,35 @@ describe("ResultView: 여러 각도", () => {
     fireEvent.click(screen.getByRole("button", { name: "밑그림" }));
     expect(angleGroup()).toBeNull();
     expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
+  });
+});
+
+describe("ResultView: 예상 가격", () => {
+  const PRICE_NOTE =
+    "꽃 도매가(aT 양재 화훼공판장, 2026년 평균)에 꽃집 몫을 더해 어림했어요. 꽃집·지역·시기에 따라 달라지고, 졸업·기념일 무렵엔 더 오를 수 있어요.";
+
+  test("예상 가격과 어떻게 어림했는지를 보여 준다", () => {
+    const priced: PreviewView = { ...preview(done), price: { min_won: 35_000, max_won: 55_000 } };
+    render(<ResultView preview={priced} catalog={catalog} />);
+
+    expect(screen.getByText("예상 가격 약 35,000~55,000원")).toBeDefined();
+    expect(screen.getByText(PRICE_NOTE)).toBeDefined();
+  });
+
+  test("가격이 없으면(꽃값이 없는 꽃이 있을 때) 가격 줄과 안내를 숨긴다", () => {
+    render(<ResultView preview={preview(done)} catalog={catalog} />);
+
+    expect(screen.queryByText(/예상 가격/)).toBeNull();
+    expect(screen.queryByText(PRICE_NOTE)).toBeNull();
+  });
+
+  test("price 칸이 없는 예전 API 응답에도 깨지지 않고 가격을 숨긴다", () => {
+    // 웹이 API보다 먼저 배포되는 몇 분 동안은 Phase 27 전 API가 price 칸 없이 답한다
+    const old = { ...preview(done), price: undefined } as unknown as PreviewView;
+    render(<ResultView preview={old} catalog={catalog} />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "장미 4송이" })).toBeDefined();
+    expect(screen.queryByText(/예상 가격/)).toBeNull();
   });
 });
 

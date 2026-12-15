@@ -25,6 +25,7 @@ fn read<T: serde::de::DeserializeOwned>(file: &str) -> Vec<T> {
 struct Flower {
     slug: String,
     role: String,
+    retired: bool,
 }
 
 #[derive(Deserialize)]
@@ -42,6 +43,11 @@ struct Meaning {
 #[derive(Deserialize)]
 struct Size {
     code: String,
+}
+
+#[derive(Deserialize)]
+struct Price {
+    flower_slug: String,
 }
 
 // 모든 파일에 있는 검수용 열
@@ -111,6 +117,7 @@ fn every_row_has_a_source() {
         "flower_meanings.csv",
         "bouquet_sizes.csv",
         "wrappings.csv",
+        "flower_prices.csv",
     ] {
         // enumerate(): (순번, 값)을 함께 준다. CSV 줄 번호 = 순번 + 2 (첫 줄은 열 이름)
         for (i, row) in read::<Review>(file).into_iter().enumerate() {
@@ -120,5 +127,34 @@ fn every_row_has_a_source() {
                 i + 2
             );
         }
+    }
+}
+
+#[test]
+fn every_active_flower_has_a_price() {
+    // 고를 수 있는 꽃의 값이 하나라도 없으면 그 꽃이 든 꽃다발은 가격을 못 보여 준다
+    let priced: HashSet<String> = read::<Price>("flower_prices.csv")
+        .into_iter()
+        .map(|p| p.flower_slug)
+        .collect();
+    for f in read::<Flower>("flowers.csv")
+        .into_iter()
+        .filter(|f| !f.retired)
+    {
+        assert!(priced.contains(&f.slug), "{}: 꽃값이 없다", f.slug);
+    }
+}
+
+#[test]
+fn no_flower_has_two_prices() {
+    // 같은 꽃이 두 줄이면 시드가 뒤 줄 값으로 조용히 덮어쓴다(upsert). DB는 이것을 못 막는다
+    let mut seen = HashSet::new();
+    for p in read::<Price>("flower_prices.csv") {
+        // HashSet::insert는 이미 있던 값이면 false를 돌려준다
+        assert!(
+            seen.insert(p.flower_slug.clone()),
+            "{}: 꽃값이 두 줄이다",
+            p.flower_slug
+        );
     }
 }

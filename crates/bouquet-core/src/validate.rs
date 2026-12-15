@@ -315,6 +315,7 @@ mod tests {
                 size(SizeCode::Single, 1, 1, 1, 3),
                 size(SizeCode::M, 8, 11, 20, 30),
             ],
+            prices: vec![],
         }
     }
 

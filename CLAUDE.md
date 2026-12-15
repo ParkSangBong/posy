@@ -1,14 +1,14 @@
 # CLAUDE.md — posy 작업 규칙
 
 꽃 선물 초보를 위한 꽃다발 미리보기 서비스. 꽃·색·송이 수·모양·크기를 고르면
-사진 같은 미리보기를 보여주고, 이미지 저장과 공유 링크를 제공한다. 가격 범위는 나중 단계.
+사진 같은 미리보기와 예상 가격 범위를 보여주고, 이미지 저장과 공유 링크를 제공한다.
 
 상위 폴더의 CLAUDE.md(한국어 소통, 코딩 원칙)도 함께 적용된다. 이 파일은 posy에만 해당하는 규칙을 담는다.
 
 ## 레포 구조
 
 ```
-crates/bouquet-core   순수 Rust 도메인 로직 (유효성 검사, 레이아웃. 가격은 나중 단계). I/O 없음
+crates/bouquet-core   순수 Rust 도메인 로직 (유효성 검사, 레이아웃, 예상 가격). I/O 없음
 crates/db             마이그레이션(sqlx), 시드 CSV(seed/)와 적재. `just seed`로 로컬 DB에 넣는다
 crates/comfy          ComfyUI HTTP 클라이언트 (재료 생성, Phase 6 워커가 재사용)
 crates/assets         꽃 재료 일괄 생성 도구. `just assets`(데스크톱 ComfyUI 터널 필요)
