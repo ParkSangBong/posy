@@ -3,6 +3,7 @@
 
 use bouquet_core::input::{BouquetInput, ItemInput, Shape, Size};
 use serde::Deserialize;
+use serde_json::Value;
 
 /// 추천 하나: 그대로 미리보기·가격 API에 넣을 수 있는 입력과 고른 이유
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +74,32 @@ struct AnswerItem {
     color: String,
     // u16이라 음수나 소수는 여기서 거절된다. 0은 통과하고 validate가 본다
     stems: u16,
+}
+
+/// Ollama에 넘길 답 JSON 스키마. Ollama가 이 모양대로 답을 만든다. 그래도 parse_answer와 validate로 다시 본다
+pub fn answer_schema() -> Value {
+    serde_json::json!({
+        "type": "object",
+        "properties": {
+            "shape": {"type": "string", "enum": ["round", "one_side", "natural", "single"]},
+            "size": {"type": ["string", "null"], "enum": ["s", "m", "l", null]},
+            "wrapping": {"type": "string"},
+            "items": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "flower": {"type": "string"},
+                        "color": {"type": "string"},
+                        "stems": {"type": "integer", "minimum": 1}
+                    },
+                    "required": ["flower", "color", "stems"]
+                }
+            },
+            "reason": {"type": "string"}
+        },
+        "required": ["shape", "size", "wrapping", "items", "reason"]
+    })
 }
 
 #[cfg(test)]
@@ -153,6 +180,19 @@ mod tests {
 
         let zero = PLAIN.replace("\"stems\":5", "\"stems\":0");
         assert_eq!(parse_answer(&zero).unwrap().input.items[0].stems, 0);
+    }
+
+    #[test]
+    fn the_answer_schema_requires_the_input_fields_and_lists_the_shapes() {
+        let schema = answer_schema();
+        let required = schema["required"].as_array().expect("required 목록");
+        for field in ["shape", "wrapping", "items"] {
+            assert!(required.iter().any(|r| r == field), "{field}: {schema}");
+        }
+        assert_eq!(
+            schema["properties"]["shape"]["enum"],
+            serde_json::json!(["round", "one_side", "natural", "single"])
+        );
     }
 
     #[test]
