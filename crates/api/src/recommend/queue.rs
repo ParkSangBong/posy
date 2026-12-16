@@ -4,7 +4,9 @@
 use serde::Serialize;
 use sqlx::PgPool;
 
+use crate::jobs::AfterFailure;
 use crate::preview::new_preview_id;
+use crate::recommend::parse::Recommendation;
 
 /// 요청 문장의 최대 글자 수 (바이트가 아니라 글자로 센다)
 pub const MAX_REQUEST_CHARS: usize = 200;
@@ -150,9 +152,66 @@ pub async fn claim_recommend_job(pool: &PgPool) -> Result<Option<ClaimedRecommen
     }))
 }
 
+/// 답을 올려 작업을 끝낸다. running인 작업만 끝낼 수 있다(아니면 false).
+/// answer 칸에는 {"input": 꽃다발 입력, "reason": 고른 이유}를 저장한다
+pub async fn complete_recommend_job(
+    pool: &PgPool,
+    id: &str,
+    rec: &Recommendation,
+    answer_no: u8,
+    model: &str,
+    duration_ms: u64,
+) -> Result<bool, sqlx::Error> {
+    let answer = serde_json::json!({ "input": rec.input, "reason": rec.reason });
+    let done = sqlx::query(
+        "UPDATE recommend_jobs
+         SET status = 'done', answer = $2, answer_no = $3, model = $4, duration_ms = $5,
+             error = NULL, finished_at = now()
+         WHERE id = $1 AND status = 'running'",
+    )
+    .bind(id)
+    .bind(answer)
+    .bind(i16::from(answer_no))
+    .bind(model)
+    // 추천 한 번은 길어야 수십 초라 i32(약 24일)를 넘지 않는다. 넘으면 끝까지로 자른다
+    .bind(i32::try_from(duration_ms).unwrap_or(i32::MAX))
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// 실패를 알린다. 시도가 남았으면 다시 대기(Some(Queued)), 다 썼으면 포기(Some(Failed)).
+/// running인 작업이 아니면 None
+pub async fn fail_recommend_job(
+    pool: &PgPool,
+    id: &str,
+    error: &str,
+) -> Result<Option<AfterFailure>, sqlx::Error> {
+    // attempts는 가져갈 때 이미 올렸으므로, 지금 값이 최대면 이번이 마지막 시도였다
+    let status: Option<String> = sqlx::query_scalar(
+        "UPDATE recommend_jobs
+         SET status = CASE WHEN attempts >= $3 THEN 'failed' ELSE 'queued' END,
+             error = $2,
+             finished_at = CASE WHEN attempts >= $3 THEN now() END
+         WHERE id = $1 AND status = 'running'
+         RETURNING status",
+    )
+    .bind(id)
+    .bind(error)
+    .bind(RECOMMEND_MAX_ATTEMPTS)
+    .fetch_optional(pool)
+    .await?;
+    Ok(status.map(|s| match s.as_str() {
+        "queued" => AfterFailure::Queued,
+        "failed" => AfterFailure::Failed,
+        other => unreachable!("CASE가 만들 수 없는 상태: {other}"),
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bouquet_core::input::{BouquetInput, ItemInput, Shape, Size};
 
     async fn status(pool: &PgPool, id: &str) -> (String, i16, Option<String>) {
         sqlx::query_as("SELECT status, attempts, error FROM recommend_jobs WHERE id = $1")
@@ -376,5 +435,132 @@ mod tests {
         let (state, attempts, error) = status(&pool, &old).await;
         assert_eq!((state.as_str(), attempts), ("failed", 0));
         assert!(error.unwrap().contains("너무 오래"));
+    }
+
+    fn roses() -> Recommendation {
+        Recommendation {
+            input: BouquetInput {
+                shape: Shape::Round,
+                size: Some(Size::S),
+                wrapping: "kraft".into(),
+                items: vec![ItemInput {
+                    flower: "rose".into(),
+                    color: "red".into(),
+                    stems: 5,
+                }],
+            },
+            reason: "고백에는 빨간 장미".into(),
+        }
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_running_job_is_completed_with_its_answer(pool: PgPool) {
+        let id = create_recommend_job(&pool, "고백할 때 줄 장미", None)
+            .await
+            .unwrap();
+        claim_recommend_job(&pool).await.unwrap();
+
+        assert!(
+            complete_recommend_job(&pool, &id, &roses(), 2, "qwen3-vl:8b-instruct", 8_400)
+                .await
+                .unwrap()
+        );
+
+        let (state, answer, answer_no, model, duration_ms, finished): (
+            String,
+            serde_json::Value,
+            i16,
+            String,
+            i32,
+            bool,
+        ) = sqlx::query_as(
+            "SELECT status, answer, answer_no, model, duration_ms, finished_at IS NOT NULL
+             FROM recommend_jobs WHERE id = $1",
+        )
+        .bind(&id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(state, "done");
+        assert_eq!(answer["reason"], "고백에는 빨간 장미");
+        assert_eq!(answer["input"]["items"][0]["flower"], "rose");
+        assert_eq!(
+            (answer_no, model.as_str(), duration_ms, finished),
+            (2, "qwen3-vl:8b-instruct", 8_400, true)
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn only_a_running_job_can_be_completed(pool: PgPool) {
+        let id = create_recommend_job(&pool, "장미", None).await.unwrap();
+        // 아직 가져가지 않은 작업
+        assert!(
+            !complete_recommend_job(&pool, &id, &roses(), 1, "m", 1)
+                .await
+                .unwrap()
+        );
+        // 이미 끝난 작업
+        claim_recommend_job(&pool).await.unwrap();
+        assert!(
+            complete_recommend_job(&pool, &id, &roses(), 1, "m", 1)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !complete_recommend_job(&pool, &id, &roses(), 1, "m", 1)
+                .await
+                .unwrap()
+        );
+        // 없는 작업
+        assert!(
+            !complete_recommend_job(&pool, "nope", &roses(), 1, "m", 1)
+                .await
+                .unwrap()
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_failure_with_attempts_left_waits_again(pool: PgPool) {
+        let id = create_recommend_job(&pool, "장미", None).await.unwrap();
+        claim_recommend_job(&pool).await.unwrap();
+        assert_eq!(
+            fail_recommend_job(&pool, &id, "Ollama에 묻지 못했다")
+                .await
+                .unwrap(),
+            Some(AfterFailure::Queued)
+        );
+        assert_eq!(
+            status(&pool, &id).await,
+            ("queued".into(), 1, Some("Ollama에 묻지 못했다".into()))
+        );
+        // 다시 가져갈 수 있다
+        assert_eq!(
+            claim_recommend_job(&pool).await.unwrap().unwrap().attempt,
+            2
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_failure_on_the_last_attempt_gives_up(pool: PgPool) {
+        let id = create_recommend_job(&pool, "장미", None).await.unwrap();
+        claim_recommend_job(&pool).await.unwrap();
+        fail_recommend_job(&pool, &id, "첫 실패").await.unwrap();
+        claim_recommend_job(&pool).await.unwrap();
+        assert_eq!(
+            fail_recommend_job(&pool, &id, "둘째 실패").await.unwrap(),
+            Some(AfterFailure::Failed)
+        );
+        assert_eq!(
+            status(&pool, &id).await,
+            ("failed".into(), 2, Some("둘째 실패".into()))
+        );
+        assert_eq!(claim_recommend_job(&pool).await.unwrap(), None);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn only_a_running_job_can_fail(pool: PgPool) {
+        let id = create_recommend_job(&pool, "장미", None).await.unwrap();
+        assert_eq!(fail_recommend_job(&pool, &id, "x").await.unwrap(), None);
+        assert_eq!(fail_recommend_job(&pool, "nope", "x").await.unwrap(), None);
     }
 }
