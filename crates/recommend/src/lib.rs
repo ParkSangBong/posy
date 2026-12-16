@@ -2,6 +2,7 @@
 //! bouquet-core만 쓰므로 API 서버(평가 명령)와 데스크톱 워커(운영 추천)가 함께 쓴다.
 //! 프롬프트는 카탈로그 화면 데이터(api의 `CatalogView`)가 필요해서 API가 만들어 넘긴다(ADR-0020).
 
+pub mod budget;
 pub mod fix;
 pub mod ollama;
 pub mod parse;
