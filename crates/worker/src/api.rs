@@ -1,7 +1,9 @@
 //! posy API 클라이언트(워커 쪽). 작업 가져오기, 밑그림 받기, 사진 올리기, 실패 알리기.
 //! 모든 요청에 `Authorization: Bearer <WORKER_TOKEN>`을 붙인다.
 
-use crate::job::{Job, View};
+use recommend::parse::Recommendation;
+
+use crate::job::{Job, RecommendJob, View};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
@@ -132,6 +134,62 @@ impl ApiClient {
             return Ok(None);
         }
         Ok(Some(check_status(response).await?.json().await?))
+    }
+
+    /// 추천 작업 하나를 가져온다. 할 일이 없으면(204) None
+    pub async fn claim_recommend(&self) -> Result<Option<RecommendJob>, ApiError> {
+        let response = self
+            .http
+            .post(self.url("/api/worker/recommend/claim"))
+            .bearer_auth(&self.token)
+            // claim과 같은 이유(Cloud Run 앞단의 411)
+            .header(reqwest::header::CONTENT_LENGTH, 0)
+            .send()
+            .await?;
+        let response = check_status(response).await?;
+        if response.status() == reqwest::StatusCode::NO_CONTENT {
+            return Ok(None);
+        }
+        Ok(Some(response.json().await?))
+    }
+
+    /// 추천 답을 올려 작업을 끝낸다
+    pub async fn complete_recommend(
+        &self,
+        id: &str,
+        rec: &Recommendation,
+        answer_no: u8,
+        model: &str,
+        duration_ms: u64,
+    ) -> Result<(), ApiError> {
+        let response = self
+            .http
+            .post(self.url(&format!("/api/worker/recommend/{id}/complete")))
+            .bearer_auth(&self.token)
+            .json(&serde_json::json!({
+                "input": rec.input,
+                "reason": rec.reason,
+                "answer_no": answer_no,
+                "model": model,
+                "duration_ms": duration_ms,
+            }))
+            .send()
+            .await?;
+        check_status(response).await?;
+        Ok(())
+    }
+
+    /// 추천 작업의 실패를 알린다
+    pub async fn fail_recommend(&self, id: &str, reason: &str) -> Result<(), ApiError> {
+        let response = self
+            .http
+            .post(self.url(&format!("/api/worker/recommend/{id}/fail")))
+            .bearer_auth(&self.token)
+            .json(&serde_json::json!({ "error": reason }))
+            .send()
+            .await?;
+        check_status(response).await?;
+        Ok(())
     }
 
     fn url(&self, path: &str) -> String {
@@ -377,5 +435,109 @@ mod tests {
             .await;
 
         assert_eq!(client.pubsub_token().await.unwrap(), None);
+    }
+
+    fn recommend_job_json() -> serde_json::Value {
+        json!({
+            "id": "Rc3dE6gH9k",
+            "request": "엄마 생신, 3만 원",
+            "attempt": 1,
+            "system": "You recommend bouquets.",
+            "budget": 30000,
+            "month": 12,
+            // API가 core Catalog를 serde로 그대로 보낸 모양
+            "catalog": serde_json::to_value(recommend::fixtures::catalog()).unwrap()
+        })
+    }
+
+    #[tokio::test]
+    async fn claim_recommend_sends_the_token_and_reads_the_job() {
+        let (server, client) = server().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/recommend/claim"))
+            .and(header("authorization", "Bearer test-token"))
+            // 사진 작업 claim과 같은 이유(Cloud Run 앞단의 411)
+            .and(header("content-length", "0"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(recommend_job_json()))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let job = client.claim_recommend().await.unwrap().unwrap();
+        assert_eq!(job.id, "Rc3dE6gH9k");
+        assert_eq!(job.request, "엄마 생신, 3만 원");
+        assert_eq!((job.attempt, job.budget, job.month), (1, Some(30_000), 12));
+        assert_eq!(job.catalog, recommend::fixtures::catalog());
+    }
+
+    #[tokio::test]
+    async fn claim_recommend_with_nothing_to_do_is_none() {
+        let (server, client) = server().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/recommend/claim"))
+            .respond_with(ResponseTemplate::new(204))
+            .mount(&server)
+            .await;
+        assert_eq!(client.claim_recommend().await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn complete_recommend_sends_the_answer_as_json() {
+        let (server, client) = server().await;
+        let rec = recommend::fixtures::answer("rose", "red", 5).unwrap();
+        Mock::given(method("POST"))
+            .and(path("/api/worker/recommend/Rc3dE6gH9k/complete"))
+            .and(header("authorization", "Bearer test-token"))
+            .and(body_json(json!({
+                "input": rec.input,
+                "reason": rec.reason,
+                "answer_no": 2,
+                "model": "qwen3-vl:8b-instruct",
+                "duration_ms": 8400
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "status": "done" })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        client
+            .complete_recommend("Rc3dE6gH9k", &rec, 2, "qwen3-vl:8b-instruct", 8_400)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_refused_recommend_answer_is_a_status_error() {
+        // API의 검사에 걸린 답(422)
+        let (server, client) = server().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/recommend/Rc3dE6gH9k/complete"))
+            .respond_with(ResponseTemplate::new(422).set_body_string("invalid"))
+            .mount(&server)
+            .await;
+        let rec = recommend::fixtures::answer("rose", "red", 99).unwrap();
+        let err = client
+            .complete_recommend("Rc3dE6gH9k", &rec, 1, "m", 1)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, ApiError::Status { status: 422, .. }),
+            "{err:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn fail_recommend_sends_the_reason() {
+        let (server, client) = server().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/recommend/Rc3dE6gH9k/fail"))
+            .and(header("authorization", "Bearer test-token"))
+            .and(body_json(json!({ "error": "Ollama에 묻지 못했다" })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "status": "queued" })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        client
+            .fail_recommend("Rc3dE6gH9k", "Ollama에 묻지 못했다")
+            .await
+            .unwrap();
     }
 }

@@ -3246,6 +3246,7 @@ dependencies = [
  "bouquet-core",
  "comfy",
  "image",
+ "recommend",
  "reqwest",
  "serde",
  "serde_json",

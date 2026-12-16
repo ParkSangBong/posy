@@ -1,5 +1,6 @@
 //! API가 내주는 사진화 작업 (`POST /api/worker/jobs/claim`의 응답).
 
+use bouquet_core::catalog::Catalog;
 use bouquet_core::input::BouquetInput;
 use serde::Deserialize;
 
@@ -90,4 +91,22 @@ mod tests {
         assert_eq!(job.view, View::Left);
         assert_eq!(job.view.as_str(), "left");
     }
+}
+
+/// API가 내주는 추천 작업 (`POST /api/worker/recommend/claim`의 응답, Phase 32)
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct RecommendJob {
+    pub id: String,
+    /// 사용자가 쓴 한 문장
+    pub request: String,
+    /// 이번이 몇 번째 시도인가 (1부터)
+    pub attempt: i16,
+    /// API가 만든 시스템 프롬프트 (꽃·꽃말·가격)
+    pub system: String,
+    /// 문장에서 꺼낸 예산. 없으면 None (고쳐 묻기가 예산 초과를 보지 않는다)
+    pub budget: Option<u32>,
+    /// 한국 시간 이번 달 (제철 검사)
+    pub month: u8,
+    /// 고칠 점 찾기용 카탈로그
+    pub catalog: Catalog,
 }
