@@ -13,4 +13,5 @@ pub mod score;
 
 // 옮긴 것들을 예전 경로(`crate::recommend::parse` 등)로도 쓸 수 있게 다시 내보낸다.
 // 이 모듈 이름도 recommend라, 앞에 ::를 붙여 "바깥 크레이트 recommend"임을 밝힌다
+pub use ::recommend::budget::budget_from_request;
 pub use ::recommend::{MAX_RETRIES, Outcome, fix, ollama, parse, recommend};

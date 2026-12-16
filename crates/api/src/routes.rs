@@ -338,7 +338,7 @@ async fn get_guide(
 }
 
 /// 제철 검사에 쓰는 이번 달(1~12). 사용자는 한국에 있으므로 한국 시간(UTC+9) 기준
-fn month_in_korea(now: OffsetDateTime) -> u8 {
+pub(crate) fn month_in_korea(now: OffsetDateTime) -> u8 {
     let korea = UtcOffset::from_hms(9, 0, 0).expect("+9시간은 올바른 시차다");
     u8::from(now.to_offset(korea).month())
 }

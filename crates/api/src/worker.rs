@@ -49,6 +49,19 @@ pub fn worker_router(state: AppState) -> Router<AppState> {
         )
         .route("/api/worker/jobs/{id}/fail", post(fail))
         .route("/api/worker/pubsub-token", post(pubsub_token))
+        // 한 문장 추천 작업(Phase 32). 핸들러는 recommend/http.rs
+        .route(
+            "/api/worker/recommend/claim",
+            post(crate::recommend::http::claim_recommend),
+        )
+        .route(
+            "/api/worker/recommend/{id}/complete",
+            post(crate::recommend::http::complete_recommend),
+        )
+        .route(
+            "/api/worker/recommend/{id}/fail",
+            post(crate::recommend::http::fail_recommend),
+        )
         // route_layer: 위 경로에 맞는 요청에만 미들웨어를 건다(모르는 경로는 401이 아니라 404)
         .route_layer(middleware::from_fn_with_state(state, require_token))
 }
@@ -194,7 +207,7 @@ async fn fail(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::photo_type;
     use crate::routes::{AppState, router};
     use crate::test_support::{WORKER_TOKEN, red_blue_png, test_state};
@@ -231,10 +244,10 @@ mod tests {
     }
 
     // (이름, 값) 헤더 한 줄
-    type Header<'a> = (&'a str, &'a str);
+    pub(crate) type Header<'a> = (&'a str, &'a str);
 
     // 워커처럼 토큰을 붙여 POST한다. (상태 코드, 본문 JSON — 본문이 없으면 Null)
-    async fn worker_post(
+    pub(crate) async fn worker_post(
         state: &AppState,
         uri: &str,
         token: Option<&str>,
