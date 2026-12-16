@@ -108,6 +108,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 28 | 고르는 화면에서 바로 보이는 예상 가격: 고른 값이 바뀌면 0.3초 뒤 API에 물어 아래 바에 표시 ✅ ([ADR-0017](docs/adr/0017-live-price.md)) |
 | 29 | 운영자용 사용 통계: `just stats`로 날짜별 미리보기 수, 사진 성공·실패, 대기 시간 ✅ ([ADR-0018](docs/adr/0018-usage-stats.md)) |
 | 30 | 한 문장 추천 평가(오프라인): 오픈 LLM(Ollama)에 카탈로그를 주고 JSON 스키마로 받아 검사, 고정 질문 20개로 모델 비교 ✅ ([ADR-0019](docs/adr/0019-llm-recommend.md)) |
+| 31 | 한 문장 추천에 꽃별 가격과 고쳐 묻기(검사·예산에 걸리면 최대 2번 다시 묻기), 처음 보는 질문 20개로 확인 ✅ ([devlog](docs/devlog/phase-31.md)) |
 | 다음 | [backlog](docs/backlog.md): 사진 질감 다듬기 |
 
 ## 기술 스택
@@ -150,6 +151,8 @@ cargo run -q --release -p bouquet-core --example layout_svg   # 레이아웃 디
 just web                  # 웹 개발 서버 (http://localhost:3000). /api/*는 just api로 켠 API로 넘어간다
 just stats                # 최근 14일의 날짜별 사용 통계 (just stats 30처럼 일수를 바꾼다)
 just recommend-eval qwen3:8b   # 한 문장 추천 평가: 고정 질문 20개를 Ollama 모델에 묻고 채점 (데스크톱 Ollama SSH 터널 필요, 결과표는 target/recommend-eval/)
+just recommend-eval --holdout qwen3:8b   # 처음 보는 질문 20개로 평가 (이 질문으로는 프롬프트를 고치지 않는다)
+just eval-db              # 레포 시드만 넣은 평가용 DB(posy_eval)를 새로 만든다 (recommend-eval이 먼저 부른다)
 ```
 
 ## 운영
