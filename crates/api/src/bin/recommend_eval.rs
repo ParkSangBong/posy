@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use api::catalog::{load_catalog, load_catalog_view};
 use api::recommend::eval::{Row, parse_questions, render_report, summarize};
-use api::recommend::ollama::OllamaClient;
+use api::recommend::ollama::{Message, OllamaClient};
 use api::recommend::parse::{ParseError, Recommendation, answer_schema, parse_answer};
 use api::recommend::prompt::system_prompt;
 use api::recommend::score::score;
@@ -59,11 +59,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         for q in &questions {
             // 묻지 못한 것(연결 실패, 시간 초과)도 그 질문의 형식 실패로 치고 다음 질문으로 넘어간다
             // 이유 칸에는 묻지 못한 이유를 그대로 쓴다(JSON 모양 오류와 헷갈리지 않게)
-            let (answer, duration_ms, failure) =
-                match client.chat(model, &system, &q.request, &schema).await {
-                    Ok(chat) => (parse_answer(&chat.content), Some(chat.duration_ms), None),
-                    Err(e) => (Err(ParseError::NoJson), None, Some(e.to_string())),
-                };
+            let (answer, duration_ms, failure) = match client
+                .chat(
+                    model,
+                    &[Message::system(&system), Message::user(&q.request)],
+                    &schema,
+                )
+                .await
+            {
+                Ok(chat) => (parse_answer(&chat.content), Some(chat.duration_ms), None),
+                Err(e) => (Err(ParseError::NoJson), None, Some(e.to_string())),
+            };
             let s = score(&answer, &q.expect, &catalog, MONTH);
             let row = Row {
                 id: q.id.clone(),

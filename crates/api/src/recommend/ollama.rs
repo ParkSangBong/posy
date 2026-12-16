@@ -3,13 +3,53 @@
 
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Ollama 서버 하나에 묻는 클라이언트
 pub struct OllamaClient {
     http: reqwest::Client,
     base_url: String,
+}
+
+/// 대화 메시지의 말하는 쪽. JSON에는 "system", "user", "assistant"로 나간다
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    System,
+    User,
+    Assistant,
+}
+
+/// 대화 메시지 하나. 다시 물을 때는 앞의 대화(질문, 모델의 답, 고칠 점)를 모두 보낸다
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Message {
+    pub role: Role,
+    pub content: String,
+}
+
+impl Message {
+    // impl Into<String>: &str도 String도 받는다. 안에서 .into()로 String으로 바꾼다
+    pub fn system(content: impl Into<String>) -> Self {
+        Self {
+            role: Role::System,
+            content: content.into(),
+        }
+    }
+
+    pub fn user(content: impl Into<String>) -> Self {
+        Self {
+            role: Role::User,
+            content: content.into(),
+        }
+    }
+
+    pub fn assistant(content: impl Into<String>) -> Self {
+        Self {
+            role: Role::Assistant,
+            content: content.into(),
+        }
+    }
 }
 
 /// 모델의 답 하나
@@ -44,22 +84,18 @@ impl OllamaClient {
         }
     }
 
-    /// 대화 한 번: 시스템 지시문 + 사용자 문장 → 모델의 답 글. `format`은 답이 따를 JSON 스키마
+    /// 대화 한 번: 메시지 목록(시스템 지시문, 사용자 문장, 앞의 답…) → 모델의 답 글. `format`은 답이 따를 JSON 스키마
     pub async fn chat(
         &self,
         model: &str,
-        system: &str,
-        user: &str,
+        messages: &[Message],
         format: &Value,
     ) -> Result<ChatAnswer, OllamaError> {
         let body = json!({
             "model": model,
             // 답을 조각으로 나눠 받지 않고 한 번에 받는다
             "stream": false,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user}
-            ],
+            "messages": messages,
             "format": format,
             // num_ctx: 대화 길이 한도(프롬프트가 한국어 4KB라 넉넉히).
             // temperature 0 + seed 고정: 같은 질문에 최대한 같은 답(모델끼리 공정하게 비교하려고)
@@ -103,7 +139,7 @@ struct ChatMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::matchers::{body_json, method, path};
+    use wiremock::matchers::{body_json, body_partial_json, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     fn client(server: &MockServer, timeout: Duration) -> OllamaClient {
@@ -138,8 +174,7 @@ mod tests {
         let answer = client(&server, Duration::from_secs(5))
             .chat(
                 "qwen-test",
-                "지시문",
-                "엄마 생신",
+                &[Message::system("지시문"), Message::user("엄마 생신")],
                 &json!({"type": "object"}),
             )
             .await
@@ -154,6 +189,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_follow_up_sends_the_whole_conversation_in_order() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/chat"))
+            .and(body_partial_json(json!({
+                "messages": [
+                    {"role": "system", "content": "지시문"},
+                    {"role": "user", "content": "엄마 생신"},
+                    {"role": "assistant", "content": "{\"shape\":\"round\"}"},
+                    {"role": "user", "content": "예산을 넘어요"}
+                ]
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "message": {"role": "assistant", "content": "{}"},
+                "total_duration": 0
+            })))
+            .mount(&server)
+            .await;
+
+        let messages = [
+            Message::system("지시문"),
+            Message::user("엄마 생신"),
+            Message::assistant("{\"shape\":\"round\"}"),
+            Message::user("예산을 넘어요"),
+        ];
+        let answer = client(&server, Duration::from_secs(5))
+            .chat("m", &messages, &json!({}))
+            .await
+            .unwrap();
+        assert_eq!(answer.content, "{}");
+    }
+
+    #[tokio::test]
     async fn an_error_status_is_returned_with_its_body() {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
@@ -165,7 +233,7 @@ mod tests {
             .await;
 
         let err = client(&server, Duration::from_secs(5))
-            .chat("x", "s", "u", &json!({}))
+            .chat("x", &[Message::user("u")], &json!({}))
             .await
             .unwrap_err();
         match err {
@@ -183,7 +251,7 @@ mod tests {
             .await;
 
         let err = client(&server, Duration::from_millis(200))
-            .chat("m", "s", "u", &json!({}))
+            .chat("m", &[Message::user("u")], &json!({}))
             .await
             .unwrap_err();
         assert!(
@@ -201,7 +269,7 @@ mod tests {
             .unwrap()
             .port();
         let err = OllamaClient::new(&format!("http://127.0.0.1:{port}"), Duration::from_secs(5))
-            .chat("m", "s", "u", &json!({}))
+            .chat("m", &[Message::user("u")], &json!({}))
             .await
             .unwrap_err();
         assert!(matches!(err, OllamaError::Http(_)), "{err:?}");
