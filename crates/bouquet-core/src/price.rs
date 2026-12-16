@@ -31,7 +31,7 @@ pub const MARKUP: (u32, u32) = (2, 3);
 pub const PER_STEM_WON: (u32, u32) = (1_000, 1_500);
 
 /// 크기별 포장·제작비(원) (최저, 최고). 크기가 없으면(검사를 통과한 입력에는 없다) 모른다
-fn wrapping_fee(shape: Shape, size: Option<Size>) -> Option<(u32, u32)> {
+pub fn wrapping_fee(shape: Shape, size: Option<Size>) -> Option<(u32, u32)> {
     // validate의 송이 수 검사처럼 (모양, 크기) 조합을 모두 따진다
     match (shape, size) {
         (Shape::Single, _) => Some((2_000, 4_000)),
@@ -42,19 +42,29 @@ fn wrapping_fee(shape: Shape, size: Option<Size>) -> Option<(u32, u32)> {
     }
 }
 
+/// 꽃 한 송이의 꽃집 값(원) (최저, 최고): 한 송이 도매가 × 배율 + 손질비.
+/// 추천 프롬프트에도 같은 값을 보여 줘서 가격 공식이 한곳에만 있다
+pub fn stem_price(price: &FlowerPrice) -> (u32, u32) {
+    let per_bunch = u32::from(price.stems_per_bunch);
+    // 한 송이 도매가(원). 정수 나눗셈은 버림이라 절반을 더해 반올림한다
+    let wholesale = (price.won_per_bunch + per_bunch / 2) / per_bunch;
+    (
+        wholesale * MARKUP.0 + PER_STEM_WON.0,
+        wholesale * MARKUP.1 + PER_STEM_WON.1,
+    )
+}
+
 /// 고른 꽃다발의 예상 가격 범위. 꽃값이 없는 꽃이 하나라도 있으면 값을 지어내지 않고 None
 pub fn price_range(input: &BouquetInput, prices: &[FlowerPrice]) -> Option<PriceRange> {
     // `?`는 Option에도 쓸 수 있다: None이면 이 함수도 그 자리에서 None을 돌려준다
     let (mut low, mut high) = wrapping_fee(input.shape, input.size)?;
     for item in &input.items {
         let price = prices.iter().find(|p| p.flower == item.flower)?;
+        let (stem_low, stem_high) = stem_price(price);
         // u32::from: u16을 u32로 늘린다. 값이 잘릴 수 없는 변환이라 `as` 대신 쓴다
-        let per_bunch = u32::from(price.stems_per_bunch);
-        // 한 송이 도매가(원). 정수 나눗셈은 버림이라 절반을 더해 반올림한다
-        let wholesale = (price.won_per_bunch + per_bunch / 2) / per_bunch;
         let stems = u32::from(item.stems);
-        low += stems * (wholesale * MARKUP.0 + PER_STEM_WON.0);
-        high += stems * (wholesale * MARKUP.1 + PER_STEM_WON.1);
+        low += stems * stem_low;
+        high += stems * stem_high;
     }
     // 범위가 좁아지지 않게 최저는 버리고 최고는 올린다. div_ceil: 나눈 뒤 올림
     Some(PriceRange {
@@ -171,6 +181,23 @@ mod tests {
         // 검사를 통과한 입력에는 없지만, 크기가 없으면 포장비를 모르므로 None
         let input = bouquet(Shape::Round, None, &[("rose", 10)]);
         assert_eq!(price_range(&input, &prices()), None);
+    }
+
+    #[test]
+    fn stem_price_is_wholesale_times_markup_plus_handling() {
+        // 장미 한 송이 도매가 973원: 최저 973×2 + 1,000 = 2,946 / 최고 973×3 + 1,500 = 4,419
+        assert_eq!(stem_price(&price("rose", 9_734, 10)), (2_946, 4_419));
+        // 500원짜리: 2,000 / 3,000
+        assert_eq!(stem_price(&price("even", 500, 1)), (2_000, 3_000));
+    }
+
+    #[test]
+    fn stem_price_rounds_the_wholesale_price() {
+        // 3,747원 ÷ 10송이 = 374.7 → 375원으로 반올림(price_range와 같다): 375×2 + 1,000 = 1,750 / 375×3 + 1,500 = 2,625
+        assert_eq!(stem_price(&price("lagurus", 3_747, 10)), (1_750, 2_625));
+        // 3,745 ÷ 10 = 374.5 → 375(절반은 올림), 3,744 ÷ 10 = 374.4 → 374
+        assert_eq!(stem_price(&price("x", 3_745, 10)).0, 1_750);
+        assert_eq!(stem_price(&price("x", 3_744, 10)).0, 1_748);
     }
 
     #[test]
