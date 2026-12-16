@@ -7,6 +7,7 @@ use bouquet_core::validate::Report;
 use serde_json::json;
 
 use crate::preview::PreviewError;
+use crate::recommend::queue::QueueError;
 
 #[derive(Debug)]
 pub enum ApiError {
@@ -96,6 +97,17 @@ impl From<PreviewError> for ApiError {
             PreviewError::DailyLimit => ApiError::DailyLimit,
             PreviewError::IpLimit => ApiError::IpLimit,
             other => ApiError::Internal(other.to_string()),
+        }
+    }
+}
+
+// 추천 요청: 빈 문장·긴 문장은 웹이 먼저 막아야 하는 일이라 400, IP 한도는 미리보기와 같은 429
+impl From<QueueError> for ApiError {
+    fn from(e: QueueError) -> ApiError {
+        match e {
+            QueueError::Empty | QueueError::TooLong => ApiError::BadRequest(e.to_string()),
+            QueueError::IpLimit => ApiError::IpLimit,
+            QueueError::Db(e) => e.into(),
         }
     }
 }

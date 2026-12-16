@@ -6,6 +6,7 @@
 
 pub mod eval;
 pub mod fix;
+pub mod http;
 pub mod ollama;
 pub mod parse;
 pub mod prompt;

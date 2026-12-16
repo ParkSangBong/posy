@@ -209,7 +209,7 @@ pub async fn fail_recommend_job(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use bouquet_core::input::{BouquetInput, ItemInput, Shape, Size};
 
@@ -437,7 +437,7 @@ mod tests {
         assert!(error.unwrap().contains("너무 오래"));
     }
 
-    fn roses() -> Recommendation {
+    pub(crate) fn roses() -> Recommendation {
         Recommendation {
             input: BouquetInput {
                 shape: Shape::Round,
