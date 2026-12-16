@@ -14,7 +14,7 @@ GitHub Actions(Windows 러너)가 빌드한 `worker.exe`만 둔다. 맥에서 `s
 | 파일 | 내용 |
 |---|---|
 | `worker.exe` | `just deploy-worker`가 옮긴다 |
-| `worker.env` | `API_URL=<Cloud Run 주소>`, `COMFY_URL=http://127.0.0.1:8188` (워커는 Vercel을 거치지 않는다) |
+| `worker.env` | `API_URL=<Cloud Run 주소>`, `COMFY_URL=http://127.0.0.1:8188` (워커는 Vercel을 거치지 않는다). 추천용 `OLLAMA_URL`, `RECOMMEND_MODEL`은 기본값(`http://127.0.0.1:11434`, `qwen3-vl:8b-instruct`)이면 적지 않는다 |
 | `worker-token.txt` | 워커 토큰. 아래 명령으로만 넣는다(값을 화면에 띄우지 않는다) |
 | `start-worker.ps1`, `register-tasks.ps1` | 이 폴더의 파일을 복사한다 (UTF-8 BOM. Windows PowerShell 5.1이 한글을 읽으려면 필요하다) |
 

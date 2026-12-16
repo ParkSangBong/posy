@@ -49,6 +49,7 @@ flowchart LR
   api -->|새 작업 신호| pubsub[(Pub/Sub)]
   worker -->|쉬는 동안 신호 기다리기| pubsub
   worker --> comfy[ComfyUI<br/>Qwen-Image-Edit]
+  worker --> ollama[Ollama<br/>한 문장 추천]
   api -->|밑그림 → 사진| web
 ```
 
@@ -58,7 +59,7 @@ flowchart LR
 - 같은 입력과 같은 seed면 밑그림은 항상 같아요. AI 결과는 한 번 만들면 저장해서 다시 써요.
 - 이렇게 정한 이유는 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md)에 있어요. Phase 4 마지막 시험에서 밑그림 24장 중 23장을 AI가 꽃 종류·색·송이 수 그대로 사진화했어요.
 
-현재 구현된 부분은 `db`(꽃 카탈로그·꽃 재료·미리보기·사진화 작업 테이블, 시드 데이터), `bouquet-core`(입력 유효성 검사, 레이아웃 엔진), `comfy`·`assets`(데스크톱 ComfyUI로 꽃 재료 215장 만들기), `render`(장면 → 밑그림 PNG), `api`(아래 API), `worker`(작업을 가져와 데스크톱 ComfyUI로 사진화), `apps/web`(꽃다발 만들기·결과·공유 화면)이에요. 웹의 API 타입은 Rust 타입에서 ts-rs로 만들어요.
+현재 구현된 부분은 `db`(꽃 카탈로그·꽃 재료·미리보기·사진화 작업 테이블, 시드 데이터), `bouquet-core`(입력 유효성 검사, 레이아웃 엔진), `comfy`·`assets`(데스크톱 ComfyUI로 꽃 재료 215장 만들기), `render`(장면 → 밑그림 PNG), `api`(아래 API), `worker`(작업을 가져와 데스크톱 ComfyUI로 사진화, 추천 작업은 Ollama로 답하기), `recommend`(한 문장 추천의 Ollama 대화·파싱·고쳐 묻기·예산 꺼내기), `apps/web`(꽃다발 만들기·결과·공유 화면)이에요. 웹의 API 타입은 Rust 타입에서 ts-rs로 만들어요.
 
 AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 틀려요(Phase 6 첫 실행 5장 중 2장이 색 하나·꽃대 하나가 달랐어요). 송이 수를 자동으로 세는 오픈 모델을 시험했는데 아직 믿을 만하지 않아서, 자동 검사는 미뤘어요([ADR-0005](docs/adr/0005-photo-worker.md)).
 
@@ -71,6 +72,8 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | `GET /api/previews/{id}` | 웹(공유 링크) | 입력, seed, 사진화 상태(queued·running·done·failed), 각도 사진 상태(`views`) |
 | `GET /api/previews/{id}/guide.png`, `photo` | 웹 | 밑그림(PNG), 사진(끝났을 때, JPEG 또는 PNG). 각도 사진은 `photo?view=left`, `right` |
 | `POST /api/worker/jobs/claim`, `{id}/complete`, `{id}/fail` | 데스크톱 워커 | 작업 가져가기(`?angles=true`면 각도 작업도), 사진 올리기, 실패 알리기(`?view=`, 없으면 정면) (`Authorization: Bearer` 토큰) |
+| `POST /api/recommend`, `GET /api/recommend/{id}` | 웹(Phase 33부터) | 한 문장(200자까지) → 추천 작업 id. 결과는 상태(queued·running·done·failed)와 꽃다발·고른 이유·예상 가격 |
+| `POST /api/worker/recommend/claim`, `{id}/complete`, `{id}/fail` | 데스크톱 워커 | 추천 작업 가져가기(프롬프트·예산·이번 달·카탈로그를 함께 준다), 답 올리기(다시 검사해 걸리면 422), 실패 알리기 |
 | `POST /api/worker/pubsub-token` | 데스크톱 워커 | 새 작업 신호를 받을 Pub/Sub 구독 토큰(1시간)을 대신 받아 주기. DB를 건드리지 않아요 |
 
 ## 로드맵
@@ -109,6 +112,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 29 | 운영자용 사용 통계: `just stats`로 날짜별 미리보기 수, 사진 성공·실패, 대기 시간 ✅ ([ADR-0018](docs/adr/0018-usage-stats.md)) |
 | 30 | 한 문장 추천 평가(오프라인): 오픈 LLM(Ollama)에 카탈로그를 주고 JSON 스키마로 받아 검사, 고정 질문 20개로 모델 비교 ✅ ([ADR-0019](docs/adr/0019-llm-recommend.md)) |
 | 31 | 한 문장 추천에 꽃별 가격과 고쳐 묻기(검사·예산에 걸리면 최대 2번 다시 묻기), 처음 보는 질문 20개로 확인 ✅ ([devlog](docs/devlog/phase-31.md)) |
+| 32 | 한 문장 추천 API와 워커: 추천 작업 대기열, 문장에서 예산 꺼내기, 데스크톱 워커가 사진보다 먼저 Ollama로 답하기 ✅ ([ADR-0020](docs/adr/0020-recommend-queue.md)) |
 | 다음 | [backlog](docs/backlog.md): 사진 질감 다듬기 |
 
 ## 기술 스택
@@ -253,6 +257,7 @@ gh run rerun <main의 최신 Deploy API 실행 번호>   # gh run list --workflo
 - **Cloud Run**: 최대 2대, 쓰지 않으면 0대, 요청을 처리하는 동안에만 CPU 요금. 배포할 때마다 다시 적용된다.
 - **새 미리보기 하루 200개**: 넘으면 429 `daily_limit`. 같은 꽃다발·seed를 다시 쓰는 것은 세지 않는다.
 - **IP당 최근 24시간 50개**: 넘으면 429 `ip_limit`. IP는 24시간 뒤 지운다.
+- **한 문장 추천은 IP당 최근 24시간 30번**(미리보기와 따로 센다): 넘으면 429 `ip_limit`. 요청 문장은 7일 뒤 지운다. 추천도 데스크톱 GPU에서 한다.
 - **사진**은 집 데스크톱 GPU로 만들어 클라우드 비용이 없다.
 
 ### 워커 토큰 바꾸기
@@ -274,6 +279,7 @@ openssl rand -hex 32 | tr -d '\n' | gcloud secrets versions add posy-proxy-secre
 ### API와 워커를 함께 바꿀 때
 
 API를 먼저 배포하고(main 머지), 워커는 그다음 `just deploy-worker`로 바꾼다. API는 각도를 묻지 않는 예전 워커에게 정면 작업만 주므로, 그사이에도 정면 사진은 계속 나온다.
+추천 작업은 예전 워커가 가져가지 않아 10분 뒤 실패로 끝난다(사진은 그대로 나온다).
 
 ## 레포 구조
 
@@ -285,7 +291,7 @@ crates/recommend      한 문장 추천의 LLM 부분: Ollama 대화, 답 파싱
 crates/assets         꽃 재료 일괄 생성 도구 (프롬프트, 배경 제거, 색 검사, 목록 파일)
 crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성, 포장지·리본)
 crates/api            Axum API 서버: 카탈로그, 미리보기, 사진화 작업 대기열과 워커 API, 새 작업 신호 발행
-crates/worker         AI 워커: 신호를 기다리다 작업을 가져와 데스크톱 ComfyUI(Qwen)로 사진화하고 결과를 올린다
+crates/worker         AI 워커: 신호를 기다리다 작업을 가져와 데스크톱 ComfyUI(Qwen)로 사진화하고, 추천 작업은 먼저 Ollama로 답해 결과를 올린다
 assets/               꽃 재료 목록(manifest.json)과 재료 PNG(flowers/, 배포 이미지에 들어간다)
 apps/web              Next.js 웹 앱: 꽃다발 만들기(/), 결과·공유 화면(/p/{id}). API 타입은 src/api/types(ts-rs 생성)
 docs/adr              기술 결정 기록 (ADR)
