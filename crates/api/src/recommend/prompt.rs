@@ -1,11 +1,15 @@
 //! LLM에게 주는 시스템 지시문. 카탈로그(꽃·색·꽃말·크기·포장지)를 짧은 줄로 적어 넣는다.
 //! 꽃이 24종뿐이라 검색(RAG) 없이 전부 넣는다(ADR-0019). 사용자가 쓴 문장은 따로 보낸다.
 
+use bouquet_core::input::{Shape, Size};
+use bouquet_core::price::{FlowerPrice, stem_price, wrapping_fee};
+
 use crate::catalog::{CatalogView, ColorView, FlowerView, MeaningView, SizeView};
+use crate::recommend::eval::won;
 
 /// 시스템 지시문. 지시는 영어(작은 모델이 영어 지시를 더 잘 따른다고 가정, 평가로 비교할 수 있다),
-/// 꽃 이름과 꽃말은 사용자가 쓰는 한국어로 둔다
-pub fn system_prompt(view: &CatalogView) -> String {
+/// 꽃 이름과 꽃말은 사용자가 쓰는 한국어로 둔다. 끝에 꽃별 가격(price_section)을 붙인다
+pub fn system_prompt(view: &CatalogView, prices: &[FlowerPrice]) -> String {
     let flowers: Vec<String> = view.flowers.iter().map(flower_line).collect();
     let sizes: Vec<String> = view.sizes.iter().map(size_line).collect();
     let wrappings: Vec<String> = view
@@ -37,11 +41,55 @@ Wrappings: {wrappings}
 
 Answer format:
 {{\"shape\": \"round\", \"size\": \"s\", \"wrapping\": \"kraft\", \"items\": [{{\"flower\": \"rose\", \"color\": \"red\", \"stems\": 5}}], \"reason\": \"한국어 한두 문장으로 고른 이유\"}}
-",
+
+{prices}",
         flowers = flowers.join("\n"),
         sizes = sizes.join("\n"),
         wrappings = wrappings.join(", "),
+        prices = price_section(prices),
     )
+}
+
+/// 꽃별 한 송이 값과 포장비, 예산 규칙. 값은 예상 가격(price_range)과 같은 공식에서 나온다.
+/// 가격이 없는 꽃은 줄이 없다(그 꽃을 고르면 고쳐 묻기에서 걸린다)
+pub fn price_section(prices: &[FlowerPrice]) -> String {
+    let mut sorted: Vec<&FlowerPrice> = prices.iter().collect();
+    sorted.sort_by(|a, b| a.flower.cmp(&b.flower));
+    let mut lines =
+        vec!["Approximate florist prices (use them to stay within the user's budget):".to_string()];
+    for p in sorted {
+        let (low, high) = stem_price(p);
+        lines.push(format!(
+            "- {}: 한 송이 {}~{}원",
+            p.flower,
+            won(low),
+            won(high)
+        ));
+    }
+    // 포장비는 모양·크기 조합으로 정해진다. single은 크기가 없다
+    let fees: Vec<String> = [
+        ("single", Shape::Single, None),
+        ("s", Shape::Round, Some(Size::S)),
+        ("m", Shape::Round, Some(Size::M)),
+        ("l", Shape::Round, Some(Size::L)),
+    ]
+    .into_iter()
+    // filter_map: None(포장비를 모름)은 건너뛰고 Some 값만 모은다
+    .filter_map(|(name, shape, size)| {
+        wrapping_fee(shape, size).map(|(low, high)| format!("{name} {}~{}원", won(low), won(high)))
+    })
+    .collect();
+    lines.push(format!("Wrapping and work fee: {}.", fees.join(", ")));
+    lines.push(
+        "If the user gives a budget, (sum of stems x the higher price) + the higher wrapping fee must not exceed it. \
+         Use fewer stems or a smaller size if needed."
+            .into(),
+    );
+    lines.push(
+        "If the budget cannot cover 3 stems of size s plus its wrapping fee, choose shape single (1~3 stems, size null)."
+            .into(),
+    );
+    lines.join("\n")
 }
 
 // "- rose | 장미 | main | months 1-12 | colors: red=빨강, yellow=노랑(주의: 질투, 이별) | 꽃말: 사랑, 아름다움"
@@ -131,6 +179,7 @@ fn size_line(s: &SizeView) -> String {
 mod tests {
     use super::*;
     use crate::catalog::WrappingView;
+    use bouquet_core::price::FlowerPrice;
 
     fn meaning(culture: &str, meaning: &str, caution: bool) -> MeaningView {
         MeaningView {
@@ -206,9 +255,61 @@ mod tests {
         }
     }
 
+    // 장미 한 송이 973원 → 2,946~4,419원, 수국 3,438원 → 7,876~11,814원
+    fn prices() -> Vec<FlowerPrice> {
+        vec![
+            FlowerPrice {
+                flower: "rose".into(),
+                won_per_bunch: 9_734,
+                stems_per_bunch: 10,
+            },
+            FlowerPrice {
+                flower: "hydrangea".into(),
+                won_per_bunch: 3_438,
+                stems_per_bunch: 1,
+            },
+        ]
+    }
+
+    #[test]
+    fn price_lines_are_sorted_and_use_stem_price() {
+        let section = price_section(&prices());
+        let hydrangea = section
+            .find("- hydrangea: 한 송이 7,876~11,814원")
+            .expect(&section);
+        let rose = section
+            .find("- rose: 한 송이 2,946~4,419원")
+            .expect(&section);
+        assert!(hydrangea < rose, "slug 순서: {section}");
+    }
+
+    #[test]
+    fn wrapping_fees_come_from_the_price_model() {
+        let section = price_section(&prices());
+        assert!(
+            section.contains(
+                "single 2,000~4,000원, s 3,000~6,000원, m 5,000~10,000원, l 8,000~15,000원"
+            ),
+            "{section}"
+        );
+    }
+
+    #[test]
+    fn budget_rules_are_stated() {
+        let section = price_section(&prices());
+        // 예산 계산 방법과, 아주 작은 예산이면 한 송이 모양으로 바꾸라는 규칙
+        assert!(section.contains("must not exceed"), "{section}");
+        assert!(section.contains("shape single"), "{section}");
+    }
+
+    #[test]
+    fn system_prompt_ends_with_the_price_section() {
+        assert!(system_prompt(&view(), &prices()).ends_with(&price_section(&prices())));
+    }
+
     #[test]
     fn every_flower_is_one_line_with_its_slug_name_role_and_colors() {
-        let prompt = system_prompt(&view());
+        let prompt = system_prompt(&view(), &prices());
         assert!(
             prompt.contains(
                 "- rose | 장미 | main | months 1-12 | colors: red=빨강, yellow=노랑(주의: 질투, 이별)"
@@ -220,7 +321,7 @@ mod tests {
 
     #[test]
     fn only_korean_meanings_are_listed_and_cautions_are_marked() {
-        let prompt = system_prompt(&view());
+        let prompt = system_prompt(&view(), &prices());
         assert!(prompt.contains("꽃말: 사랑, 아름다움"), "{prompt}");
         assert!(prompt.contains("꽃말: 진심(주의), 변덕(주의)"), "{prompt}");
         assert!(!prompt.contains("love"), "{prompt}");
@@ -229,19 +330,19 @@ mod tests {
 
     #[test]
     fn sizes_show_recommended_and_allowed_stems() {
-        let prompt = system_prompt(&view());
+        let prompt = system_prompt(&view(), &prices());
         assert!(prompt.contains("s: 권장 5~10송이(가능 3~15)"), "{prompt}");
         assert!(prompt.contains("single: 크기 없이 1~3송이"), "{prompt}");
     }
 
     #[test]
     fn wrappings_are_listed_by_slug_and_name() {
-        assert!(system_prompt(&view()).contains("kraft=크라프트, white=화이트"));
+        assert!(system_prompt(&view(), &prices()).contains("kraft=크라프트, white=화이트"));
     }
 
     #[test]
     fn the_answer_format_names_every_field_and_shape() {
-        let prompt = system_prompt(&view());
+        let prompt = system_prompt(&view(), &prices());
         for word in [
             "\"shape\"",
             "\"size\"",
