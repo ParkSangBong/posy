@@ -5,6 +5,7 @@
 //! (`recommend/prompt.rs` → `crate::recommend::prompt`).
 
 pub mod eval;
+pub mod fix;
 pub mod ollama;
 pub mod parse;
 pub mod prompt;

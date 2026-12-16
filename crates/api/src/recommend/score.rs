@@ -85,15 +85,16 @@ pub fn score(
     }
 }
 
+// pub(crate): 고칠 점 찾기(fix) 테스트도 같은 작은 카탈로그를 쓴다
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use bouquet_core::catalog::{ColorSpec, FlowerSpec, Role, SizeCode, SizeSpec};
     use bouquet_core::input::{BouquetInput, ItemInput, Shape, Size};
     use bouquet_core::price::FlowerPrice;
 
     // 장미(빨강, 노랑=한국 주의)와 안개꽃, S 크기, 크라프트 포장지, 둘 다 꽃값 있음
-    fn catalog() -> Catalog {
+    pub(crate) fn catalog() -> Catalog {
         let color = |slug: &str, caution_in: Vec<Culture>| ColorSpec {
             slug: slug.into(),
             caution_in,
@@ -141,7 +142,11 @@ mod tests {
     }
 
     // 꽃 한 종류로 만든 S 크기 둥근 꽃다발 추천
-    fn answer(flower: &str, color: &str, stems: u16) -> Result<Recommendation, ParseError> {
+    pub(crate) fn answer(
+        flower: &str,
+        color: &str,
+        stems: u16,
+    ) -> Result<Recommendation, ParseError> {
         Ok(Recommendation {
             input: BouquetInput {
                 shape: Shape::Round,
