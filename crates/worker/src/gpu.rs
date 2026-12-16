@@ -28,6 +28,9 @@ pub fn read_free_mib() -> Option<u64> {
 /// 사진을 만들려면 남아 있어야 하는 VRAM. Qwen이 약 5GB를 쓰고 1GB를 여유로 둔다
 pub const MIN_FREE_MIB: u64 = 6 * 1024;
 
+/// 추천을 하려면 남아 있어야 하는 VRAM. qwen3-vl:8b-instruct가 약 6.5GB를 썼다(2026-12-17 측정, 최대 7,323MiB − 기본 758MiB). 여유를 조금 더한다
+pub const RECOMMEND_MIN_FREE_MIB: u64 = 6_800;
+
 /// 남은 VRAM이 `min` 이상이면 작업을 가져가도 된다. 읽을 수 없으면(None) 안전하게 쉰다
 pub fn can_work(free: Option<u64>, min: u64) -> bool {
     // is_some_and: Some이고 조건도 맞을 때만 true. None이면 조건을 보지 않고 false
