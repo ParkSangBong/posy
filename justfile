@@ -59,6 +59,11 @@ delete-preview id reason:
 stats *days:
     cargo run -q -p db --bin stats -- "$@"
 
+# 추천 평가: 고정 질문 20개를 Ollama 모델에 묻고 채점한다(데스크톱 Ollama SSH 터널 필요). 결과표는 target/recommend-eval/. 예: just recommend-eval qwen3-vl:8b-instruct
+[positional-arguments]
+recommend-eval *models:
+    cargo run -q -p api --bin recommend_eval -- "$@"
+
 # 꽃 재료 일괄 생성 (데스크톱 ComfyUI 터널 필요). 예: just assets --only tulip/yellow --variants 1, just assets --dry-run
 assets *args:
     cargo run -q --release -p assets --bin generate_assets -- {{args}}

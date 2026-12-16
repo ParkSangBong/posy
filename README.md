@@ -107,6 +107,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 27 | 예상 가격 범위: 꽃 도매가(aT 양재 2026년 평균)에 꽃집 몫과 포장비를 더해 결과 화면에 어림값 표시 ✅ ([ADR-0016](docs/adr/0016-price-range.md)) |
 | 28 | 고르는 화면에서 바로 보이는 예상 가격: 고른 값이 바뀌면 0.3초 뒤 API에 물어 아래 바에 표시 ✅ ([ADR-0017](docs/adr/0017-live-price.md)) |
 | 29 | 운영자용 사용 통계: `just stats`로 날짜별 미리보기 수, 사진 성공·실패, 대기 시간 ✅ ([ADR-0018](docs/adr/0018-usage-stats.md)) |
+| 30 | 한 문장 추천 평가(오프라인): 오픈 LLM(Ollama)에 카탈로그를 주고 JSON 스키마로 받아 검사, 고정 질문 20개로 모델 비교 ✅ ([ADR-0019](docs/adr/0019-llm-recommend.md)) |
 | 다음 | [backlog](docs/backlog.md): 사진 질감 다듬기 |
 
 ## 기술 스택
@@ -148,6 +149,7 @@ just assets --dry-run     # 꽃 재료 생성 계획 보기 (실제 생성은 �
 cargo run -q --release -p bouquet-core --example layout_svg   # 레이아웃 디버그 그림 (target/layout-debug.svg)
 just web                  # 웹 개발 서버 (http://localhost:3000). /api/*는 just api로 켠 API로 넘어간다
 just stats                # 최근 14일의 날짜별 사용 통계 (just stats 30처럼 일수를 바꾼다)
+just recommend-eval qwen3:8b   # 한 문장 추천 평가: 고정 질문 20개를 Ollama 모델에 묻고 채점 (데스크톱 Ollama SSH 터널 필요, 결과표는 target/recommend-eval/)
 ```
 
 ## 운영
