@@ -84,6 +84,21 @@ impl OllamaClient {
         }
     }
 
+    /// Ollama가 켜져 있고 답하는가 (`GET /api/version`이 200). 워커는 꺼져 있으면 추천 작업을 가져가지 않는다
+    /// (ComfyUI의 is_up과 같은 방식)
+    pub async fn is_up(&self) -> bool {
+        // 연결이 안 되거나(Err) 200이 아니면 꺼진 것으로 본다
+        match self
+            .http
+            .get(format!("{}/api/version", self.base_url))
+            .send()
+            .await
+        {
+            Ok(response) => response.status().is_success(),
+            Err(_) => false,
+        }
+    }
+
     /// 대화 한 번: 메시지 목록(시스템 지시문, 사용자 문장, 앞의 답…) → 모델의 답 글. `format`은 답이 따를 JSON 스키마
     pub async fn chat(
         &self,
@@ -273,5 +288,34 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, OllamaError::Http(_)), "{err:?}");
+    }
+
+    #[tokio::test]
+    async fn is_up_when_the_version_answers_200() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/version"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "version": "0.40.19" })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        assert!(client(&server, Duration::from_secs(1)).is_up().await);
+    }
+
+    #[tokio::test]
+    async fn is_not_up_when_it_errors_or_is_unreachable() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/version"))
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&server)
+            .await;
+        assert!(!client(&server, Duration::from_secs(1)).is_up().await);
+        // 9번 포트에는 아무도 없다
+        assert!(
+            !OllamaClient::new("http://127.0.0.1:9", Duration::from_secs(1))
+                .is_up()
+                .await
+        );
     }
 }
