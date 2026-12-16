@@ -9,6 +9,7 @@ pub mod fix;
 pub mod ollama;
 pub mod parse;
 pub mod prompt;
+pub mod queue;
 pub mod score;
 
 use bouquet_core::catalog::Catalog;
