@@ -1,5 +1,5 @@
 //! Ollama 대화 클라이언트. 데스크톱 GPU의 Ollama(SSH 터널로 맥의 127.0.0.1:11434)에 묻는다.
-//! 평가 명령이 쓰고, 운영에는 아직 쓰지 않는다(Phase 30은 오프라인 평가만).
+//! 평가 명령과, 운영에서는 데스크톱 워커(같은 PC의 Ollama)가 쓴다(Phase 32).
 
 use std::time::Duration;
 
@@ -81,6 +81,21 @@ impl OllamaClient {
                 .build()
                 .expect("HTTP 클라이언트 만들기"),
             base_url: base_url.trim_end_matches('/').to_string(),
+        }
+    }
+
+    /// Ollama가 켜져 있고 답하는가 (`GET /api/version`이 200). 워커는 꺼져 있으면 추천 작업을 가져가지 않는다
+    /// (ComfyUI의 is_up과 같은 방식)
+    pub async fn is_up(&self) -> bool {
+        // 연결이 안 되거나(Err) 200이 아니면 꺼진 것으로 본다
+        match self
+            .http
+            .get(format!("{}/api/version", self.base_url))
+            .send()
+            .await
+        {
+            Ok(response) => response.status().is_success(),
+            Err(_) => false,
         }
     }
 
@@ -273,5 +288,34 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, OllamaError::Http(_)), "{err:?}");
+    }
+
+    #[tokio::test]
+    async fn is_up_when_the_version_answers_200() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/version"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "version": "0.40.19" })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        assert!(client(&server, Duration::from_secs(1)).is_up().await);
+    }
+
+    #[tokio::test]
+    async fn is_not_up_when_it_errors_or_is_unreachable() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/version"))
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&server)
+            .await;
+        assert!(!client(&server, Duration::from_secs(1)).is_up().await);
+        // 9번 포트에는 아무도 없다
+        assert!(
+            !OllamaClient::new("http://127.0.0.1:9", Duration::from_secs(1))
+                .is_up()
+                .await
+        );
     }
 }

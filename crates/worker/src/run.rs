@@ -6,9 +6,11 @@ use std::time::Duration;
 use tokio::sync::watch;
 
 use crate::api::ApiClient;
-use crate::gpu::{MIN_FREE_MIB, can_work};
+use crate::gpu::{MIN_FREE_MIB, RECOMMEND_MIN_FREE_MIB, can_work};
 use crate::process::{Outcome, PhotoOptions, process_job};
 use crate::pubsub::Signal;
+use crate::recommend::{RecommendOutcome, process_recommend};
+use recommend::ollama::OllamaClient;
 
 #[derive(Debug, Clone)]
 pub struct LoopOptions {
@@ -83,6 +85,12 @@ pub enum VramCheck {
     Read(Option<u64>),
 }
 
+/// 추천 작업을 처리할 Ollama와 모델 (Phase 32)
+pub struct Recommender {
+    pub ollama: OllamaClient,
+    pub model: String,
+}
+
 /// 한 바퀴의 결과
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tick {
@@ -95,17 +103,43 @@ pub enum Tick {
     /// 할 일이 없다
     Idle,
     Processed(Outcome),
+    /// 추천 작업을 하나 처리했다
+    Recommended(RecommendOutcome),
     /// API에 닿지 않았다
     ApiDown(String),
 }
 
-/// 한 바퀴: VRAM 확인 → ComfyUI 확인 → 작업 가져오기 → 처리
+/// 한 바퀴: 추천 작업 먼저(추천이 켜져 있고, VRAM이 넉넉하고, Ollama가 켜져 있으면) →
+/// VRAM 확인 → ComfyUI 확인 → 사진 작업 가져오기 → 처리.
+/// 추천은 사람이 화면 앞에서 기다리는 짧은 일이라 사진보다 먼저 한다
 pub async fn tick(
     api: &ApiClient,
     comfy: &comfy::Client,
     photo: &PhotoOptions,
+    recommender: Option<&Recommender>,
     vram: VramCheck,
 ) -> Tick {
+    let vram_for_recommend = match vram {
+        VramCheck::Off => true,
+        VramCheck::Read(free) => can_work(free, RECOMMEND_MIN_FREE_MIB),
+    };
+    if let Some(r) = recommender
+        && vram_for_recommend
+        && r.ollama.is_up().await
+    {
+        match api.claim_recommend().await {
+            Ok(Some(job)) => {
+                tracing::info!(recommend = %job.id, attempt = job.attempt, "추천 시작");
+                return match process_recommend(api, &r.ollama, &r.model, &job).await {
+                    Ok(outcome) => Tick::Recommended(outcome),
+                    Err(e) => Tick::ApiDown(e.to_string()),
+                };
+            }
+            // 추천 작업이 없으면 사진 작업을 본다
+            Ok(None) => {}
+            Err(e) => return Tick::ApiDown(e.to_string()),
+        }
+    }
     // if let: 값이 이 모양(Read)일 때만 안으로 들어가고, 안의 값(free)을 꺼내 쓴다
     if let VramCheck::Read(free) = vram
         && !can_work(free, MIN_FREE_MIB)
@@ -137,6 +171,7 @@ pub async fn tick(
 pub async fn run(
     api: &ApiClient,
     comfy: &comfy::Client,
+    recommender: Option<&Recommender>,
     options: &LoopOptions,
     mut stop: watch::Receiver<bool>,
 ) {
@@ -155,11 +190,16 @@ pub async fn run(
         } else {
             VramCheck::Off
         };
-        let tick = tick(api, comfy, &options.photo, vram).await;
+        let tick = tick(api, comfy, &options.photo, recommender, vram).await;
         let wait = match &tick {
             // 하나 끝냈으면 쉬지 않고 다음 작업을 본다
             Tick::Processed(outcome) => {
                 tracing::info!(?outcome, "작업 끝");
+                idle.reset();
+                Duration::ZERO
+            }
+            Tick::Recommended(outcome) => {
+                tracing::info!(?outcome, "추천 끝");
                 idle.reset();
                 Duration::ZERO
             }
@@ -359,6 +399,7 @@ mod tests {
             &ApiClient::new(api.uri(), "t"),
             &comfy_down(),
             &fast().photo,
+            None,
             VramCheck::Off,
         )
         .await;
@@ -374,6 +415,7 @@ mod tests {
             &ApiClient::new(api.uri(), "t"),
             &comfy::Client::new(comfy.uri()),
             &fast().photo,
+            None,
             VramCheck::Off,
         )
         .await;
@@ -389,6 +431,7 @@ mod tests {
             &ApiClient::new(api.uri(), "t"),
             &comfy::Client::new(comfy.uri()),
             &fast().photo,
+            None,
             VramCheck::Off,
         )
         .await;
@@ -402,6 +445,7 @@ mod tests {
             &ApiClient::new("http://127.0.0.1:9", "t"),
             &comfy::Client::new(comfy.uri()),
             &fast().photo,
+            None,
             VramCheck::Off,
         )
         .await;
@@ -416,6 +460,7 @@ mod tests {
         run(
             &ApiClient::new(api.uri(), "t"),
             &comfy::Client::new(comfy.uri()),
+            None,
             &fast(),
             stop,
         )
@@ -432,7 +477,7 @@ mod tests {
         let api_client = ApiClient::new(api.uri(), "t");
         let comfy_client = comfy::Client::new(comfy.uri());
         let options = fast();
-        let running = run(&api_client, &comfy_client, &options, stop);
+        let running = run(&api_client, &comfy_client, None, &options, stop);
         let stopper = async {
             tokio::time::sleep(Duration::from_millis(300)).await;
             send.send(true).unwrap();
@@ -456,6 +501,7 @@ mod tests {
             &ApiClient::new(api.uri(), "t"),
             &comfy::Client::new(comfy.uri()),
             &fast().photo,
+            None,
             VramCheck::Read(Some(2899)),
         )
         .await;
@@ -470,6 +516,7 @@ mod tests {
             &ApiClient::new(api.uri(), "t"),
             &comfy::Client::new(comfy.uri()),
             &fast().photo,
+            None,
             VramCheck::Read(None),
         )
         .await;
@@ -484,6 +531,7 @@ mod tests {
             &ApiClient::new(api.uri(), "t"),
             &comfy::Client::new(comfy.uri()),
             &fast().photo,
+            None,
             VramCheck::Read(Some(7467)),
         )
         .await;
@@ -499,6 +547,7 @@ mod tests {
             &ApiClient::new(api.uri(), "t"),
             &comfy::Client::new(comfy.uri()),
             &fast().photo,
+            None,
             VramCheck::Off,
         )
         .await;
@@ -541,12 +590,152 @@ mod tests {
         let comfy_client = comfy_up().await;
         let comfy_client = comfy::Client::new(comfy_client.uri());
 
-        let running = run(&api_client, &comfy_client, &options, stop);
+        let running = run(&api_client, &comfy_client, None, &options, stop);
         let stopper = async {
             tokio::time::sleep(Duration::from_secs(1)).await;
             send.send(true).unwrap();
         };
         tokio::join!(running, stopper);
         // fake_api의 claim mock은 expect(2..): 서버가 사라질 때 2번 이상 불렸는지 확인한다
+    }
+
+    // ---- 추천 작업 (Phase 32) ----
+
+    async fn mount_recommend_claim(api: &MockServer, claim: ResponseTemplate, expected: u64) {
+        Mock::given(method("POST"))
+            .and(path("/api/worker/recommend/claim"))
+            .respond_with(claim)
+            .expect(expected)
+            .mount(api)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex("^/api/worker/recommend/.+/complete$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "status": "done" })))
+            .mount(api)
+            .await;
+    }
+
+    fn a_recommend_job() -> ResponseTemplate {
+        ResponseTemplate::new(200).set_body_json(json!({
+            "id": "Rc3dE6gH9k", "request": "장미", "attempt": 1, "system": "sys",
+            "budget": null, "month": 12,
+            "catalog": serde_json::to_value(recommend::fixtures::catalog()).unwrap()
+        }))
+    }
+
+    // 켜져 있고 장미 5송이를 답하는 가짜 Ollama
+    async fn ollama_up() -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/api/version"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "version": "x" })))
+            .mount(&server)
+            .await;
+        Mock::given(method("POST")).and(path("/api/chat"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "message": { "role": "assistant", "content":
+                    r#"{"shape":"round","size":"s","wrapping":"kraft","items":[{"flower":"rose","color":"red","stems":5}],"reason":"r"}"# },
+                "total_duration": 1_000_000_000u64
+            })))
+            .mount(&server).await;
+        server
+    }
+
+    fn recommender(uri: &str) -> Recommender {
+        Recommender {
+            ollama: OllamaClient::new(uri, Duration::from_secs(5)),
+            model: "m".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_recommend_job_comes_before_a_photo_job() {
+        let api = fake_api(a_job(), 0).await; // 사진 작업은 묻지도 않는다
+        mount_recommend_claim(&api, a_recommend_job(), 1).await;
+        let llm = ollama_up().await;
+        let comfy = comfy_up().await;
+        let tick = tick(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &fast().photo,
+            Some(&recommender(&llm.uri())),
+            VramCheck::Off,
+        )
+        .await;
+        assert_eq!(
+            tick,
+            Tick::Recommended(RecommendOutcome::Done { answer_no: 1 })
+        );
+    }
+
+    #[tokio::test]
+    async fn with_no_recommend_job_the_photo_job_is_done() {
+        let api = fake_api(a_job(), 1).await;
+        mount_recommend_claim(&api, ResponseTemplate::new(204), 1).await;
+        let llm = ollama_up().await;
+        let comfy = comfy_up().await;
+        let tick = tick(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &fast().photo,
+            Some(&recommender(&llm.uri())),
+            VramCheck::Off,
+        )
+        .await;
+        assert_eq!(tick, Tick::Processed(Outcome::Done { photo_seed: 7 }));
+    }
+
+    #[tokio::test]
+    async fn with_ollama_down_recommend_jobs_wait_and_photos_go_on() {
+        let api = fake_api(a_job(), 1).await;
+        mount_recommend_claim(&api, a_recommend_job(), 0).await; // 가져가면 시도 횟수만 쓴다
+        let comfy = comfy_up().await;
+        let tick = tick(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &fast().photo,
+            Some(&recommender("http://127.0.0.1:9")),
+            VramCheck::Off,
+        )
+        .await;
+        assert_eq!(tick, Tick::Processed(Outcome::Done { photo_seed: 7 }));
+    }
+
+    #[tokio::test]
+    async fn with_vram_enough_for_a_photo_but_not_for_a_recommend_only_photos_go_on() {
+        // 6,500MiB: 사진(6,144) 기준은 넘고 추천(6,800) 기준은 못 넘는다
+        let api = fake_api(a_job(), 1).await;
+        mount_recommend_claim(&api, a_recommend_job(), 0).await;
+        let llm = ollama_up().await;
+        let comfy = comfy_up().await;
+        let tick = tick(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &fast().photo,
+            Some(&recommender(&llm.uri())),
+            VramCheck::Read(Some(6_500)),
+        )
+        .await;
+        assert_eq!(tick, Tick::Processed(Outcome::Done { photo_seed: 7 }));
+    }
+
+    #[tokio::test]
+    async fn with_enough_vram_a_recommend_job_is_taken() {
+        let api = fake_api(a_job(), 0).await;
+        mount_recommend_claim(&api, a_recommend_job(), 1).await;
+        let llm = ollama_up().await;
+        let comfy = comfy_up().await;
+        let tick = tick(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &fast().photo,
+            Some(&recommender(&llm.uri())),
+            VramCheck::Read(Some(7_400)),
+        )
+        .await;
+        assert_eq!(
+            tick,
+            Tick::Recommended(RecommendOutcome::Done { answer_no: 1 })
+        );
     }
 }

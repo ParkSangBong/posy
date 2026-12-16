@@ -61,6 +61,15 @@ pub fn router(state: AppState) -> Router {
         .route("/api/previews/{id}", get(get_preview))
         .route("/api/previews/{id}/guide.png", get(get_guide))
         .route("/api/previews/{id}/photo", get(get_photo))
+        // 한 문장 추천(Phase 32): 요청을 쌓고, 데스크톱 워커가 답을 올리면 웹이 물어 간다
+        .route(
+            "/api/recommend",
+            post(crate::recommend::http::post_recommend),
+        )
+        .route(
+            "/api/recommend/{id}",
+            get(crate::recommend::http::get_recommend),
+        )
         // 운영 상태: 매시간 GitHub Actions가 사이트 주소로 부른다(Phase 21)
         .route("/api/ops/status", get(crate::ops::get_status))
         // route_layer는 위에 적은 경로에만 걸린다. 그래서 아래 health와 워커 경로는 비밀 헤더 검사를 받지 않는다
@@ -329,13 +338,13 @@ async fn get_guide(
 }
 
 /// 제철 검사에 쓰는 이번 달(1~12). 사용자는 한국에 있으므로 한국 시간(UTC+9) 기준
-fn month_in_korea(now: OffsetDateTime) -> u8 {
+pub(crate) fn month_in_korea(now: OffsetDateTime) -> u8 {
     let korea = UtcOffset::from_hms(9, 0, 0).expect("+9시간은 올바른 시차다");
     u8::from(now.to_offset(korea).month())
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::jobs::{claim_job, complete_job, complete_left_job, fail_job};
     use crate::preview::{DAILY_PREVIEW_LIMIT, IP_PREVIEW_LIMIT};
@@ -375,7 +384,7 @@ mod tests {
         post_at(state, "/api/previews", body).await
     }
 
-    async fn post_at(state: &AppState, uri: &str, body: String) -> (StatusCode, Value) {
+    pub(crate) async fn post_at(state: &AppState, uri: &str, body: String) -> (StatusCode, Value) {
         let request = Request::post(uri)
             .header("content-type", "application/json")
             .body(Body::from(body))
@@ -406,7 +415,7 @@ mod tests {
 
     // 가짜 메타데이터 서버(토큰)와 가짜 Pub/Sub을 한 서버에 띄우고, 발행이 `publish`로 답하게 한다.
     // expect(n): 서버가 사라질 때(drop) 발행이 정확히 n번 불렸는지 확인한다
-    async fn fake_pubsub(publish: ResponseTemplate, expected: u64) -> MockServer {
+    pub(crate) async fn fake_pubsub(publish: ResponseTemplate, expected: u64) -> MockServer {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
             .and(path(
@@ -428,7 +437,7 @@ mod tests {
 
     // test_state에 가짜 Pub/Sub을 가리키는 Waker를 붙인다.
     // `..test_state(...)`: 적은 필드(waker)만 바꾸고 나머지는 뒤의 값에서 가져온다(JS의 { ...base, waker })
-    async fn state_with_waker(pool: PgPool, server: &MockServer) -> AppState {
+    pub(crate) async fn state_with_waker(pool: PgPool, server: &MockServer) -> AppState {
         AppState {
             waker: Some(Arc::new(Waker::new(
                 server.uri(),
@@ -571,12 +580,12 @@ mod tests {
 
     // ---- GET /api/previews/{id}, guide.png ----
 
-    async fn get(state: &AppState, uri: &str) -> axum::response::Response {
+    pub(crate) async fn get(state: &AppState, uri: &str) -> axum::response::Response {
         let request = Request::get(uri).body(Body::empty()).unwrap();
         router(state.clone()).oneshot(request).await.unwrap()
     }
 
-    async fn json_of(response: axum::response::Response) -> Value {
+    pub(crate) async fn json_of(response: axum::response::Response) -> Value {
         let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         serde_json::from_slice(&bytes).unwrap()
     }

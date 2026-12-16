@@ -4,6 +4,8 @@
 use bouquet_core::price::PriceRange;
 use serde::Deserialize;
 
+use ::recommend::won;
+
 use super::score::{Expect, Score};
 
 // 질문 파일을 실행 파일 안에 넣는다(include_str!: 컴파일할 때 파일 내용을 문자열로 읽어 둔다)
@@ -184,20 +186,6 @@ fn mark(result: Option<bool>) -> &'static str {
         Some(false) => "✗",
         None => "-",
     }
-}
-
-// 17000 → "17,000"
-// pub(crate): 이 크레이트 안(프롬프트의 가격 줄)에서만 같이 쓴다
-pub(crate) fn won(n: u32) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
 }
 
 #[cfg(test)]

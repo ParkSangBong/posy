@@ -10,6 +10,8 @@ publish = false
 csv = "1.4.0"
 # 검사·레이아웃과 그 입력·카탈로그 타입
 bouquet-core = { path = "../bouquet-core" }
+# 추천의 LLM 부분(Ollama 대화, 파싱, 고쳐 묻기). 워커와 함께 쓴다(Phase 32)
+recommend = { path = "../recommend" }
 # axum: tokio 위에서 도는 웹 프레임워크. 경로별 함수(핸들러)와 요청 꺼내기(추출기)
 axum = "0.8.9"
 # render: 장면 → 밑그림 PNG
@@ -43,6 +45,8 @@ ts-rs = "12.0.1"
 db = { path = "../db" }
 
 [dev-dependencies]
+# 추천 테스트용 카탈로그·답을 같이 쓴다
+recommend = { path = "../recommend", features = ["test-fixtures"] }
 # time의 datetime! 매크로로 테스트 시각을 적는다
 time = { version = "0.3.55", features = ["macros"] }
 # wiremock: 가짜 메타데이터 서버·Pub/Sub. GCP 없이(CI 포함) 발행을 테스트한다

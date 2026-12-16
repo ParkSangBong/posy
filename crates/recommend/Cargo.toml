@@ -1,0 +1,27 @@
+[package]
+name = "recommend"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# 테스트용 카탈로그·답(fixtures 모듈)을 다른 크레이트의 테스트에 내놓는다. api가 dev-dependency로 켠다
+test-fixtures = []
+
+[dependencies]
+# 카탈로그·입력 타입, 검사(validate)와 예상 가격
+bouquet-core = { path = "../bouquet-core" }
+# reqwest: Ollama에 HTTP로 묻는다. Ollama는 127.0.0.1(터널 또는 같은 PC)이라 TLS는 끄고 json만 켠다
+reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
+# serde / serde_json: Ollama 요청·응답과 답 JSON
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+# thiserror: 에러 enum에 메시지를 붙인다
+thiserror = "2.0.21"
+
+[dev-dependencies]
+# 테스트에서 #[tokio::test]로 async 테스트를 돌린다
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+# wiremock: 가짜 Ollama 서버. 데스크톱 없이(CI 포함) 대화를 테스트한다
+wiremock = "0.6.5"

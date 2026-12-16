@@ -2,13 +2,13 @@
 //! 꽃집·지역·시기마다 값이 달라서 한 값이 아니라 범위로 내놓는다. 배율·손질비·포장비는
 //! 공식 자료가 없는 가정이다(ADR-0016).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::input::{BouquetInput, Shape, Size};
 
 /// 꽃 한 종류의 도매가 (DB `flower_prices`)
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FlowerPrice {
     pub flower: String,
     /// 한 단(속)의 평균 경매가(원)

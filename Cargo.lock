@@ -33,6 +33,7 @@ dependencies = [
  "db",
  "image",
  "rand",
+ "recommend",
  "render",
  "reqwest",
  "serde",
@@ -1730,6 +1731,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "recommend"
+version = "0.1.0"
+dependencies = [
+ "bouquet-core",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "wiremock",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3232,6 +3246,7 @@ dependencies = [
  "bouquet-core",
  "comfy",
  "image",
+ "recommend",
  "reqwest",
  "serde",
  "serde_json",
