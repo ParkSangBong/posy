@@ -48,7 +48,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let view = load_catalog_view(&pool).await?;
     let catalog = load_catalog(&pool).await?;
     let questions = parse_questions(QUESTIONS)?;
-    let system = system_prompt(&view);
+    let system = system_prompt(&view, &catalog.prices);
     let schema = answer_schema();
     let client = OllamaClient::new(&ollama_url, TIMEOUT);
     std::fs::create_dir_all("target/recommend-eval")?;

@@ -168,7 +168,8 @@ fn mark(result: Option<bool>) -> &'static str {
 }
 
 // 17000 → "17,000"
-fn won(n: u32) -> String {
+// pub(crate): 이 크레이트 안(프롬프트의 가격 줄)에서만 같이 쓴다
+pub(crate) fn won(n: u32) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
