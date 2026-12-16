@@ -59,10 +59,16 @@ delete-preview id reason:
 stats *days:
     cargo run -q -p db --bin stats -- "$@"
 
-# 추천 평가: 고정 질문 20개를 Ollama 모델에 묻고 채점한다(데스크톱 Ollama SSH 터널 필요). 결과표는 target/recommend-eval/. 예: just recommend-eval qwen3-vl:8b-instruct
+# 추천 평가용 DB(posy_eval)를 새로 만들고 레포 시드만 넣는다. 로컬 DB(posy)에 실험으로 들어간 꽃이 평가에 섞이지 않게 한다
+eval-db: db-up
+    docker compose exec -T db psql -q -U posy -d posy -c "DROP DATABASE IF EXISTS posy_eval" -c "CREATE DATABASE posy_eval"
+    DATABASE_URL=postgres://posy:posy@127.0.0.1:5433/posy_eval cargo run -q -p db --bin seed
+
+# 추천 평가: 질문 20개를 Ollama 모델에 묻고 채점한다(데스크톱 Ollama SSH 터널 필요). 평가용 DB를 새로 만들어 쓴다. 결과표는 target/recommend-eval/.
+# 예: just recommend-eval qwen3-vl:8b-instruct, 처음 보는 질문으로: just recommend-eval --holdout qwen3-vl:8b-instruct
 [positional-arguments]
-recommend-eval *models:
-    cargo run -q -p api --bin recommend_eval -- "$@"
+recommend-eval *args: eval-db
+    DATABASE_URL=postgres://posy:posy@127.0.0.1:5433/posy_eval cargo run -q -p api --bin recommend_eval -- "$@"
 
 # 꽃 재료 일괄 생성 (데스크톱 ComfyUI 터널 필요). 예: just assets --only tulip/yellow --variants 1, just assets --dry-run
 assets *args:

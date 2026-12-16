@@ -1,12 +1,14 @@
 //! 추천 평가(Phase 30): 고정 질문 20개를 Ollama 모델에 묻고 채점한다. 답에 고칠 점이 있으면 다시 묻는다(Phase 31).
 //! `just recommend-eval <모델> [모델…]`로 실행한다. Ollama는 데스크톱 GPU에서 켜고 SSH 터널로 맥의 11434에 잇는다.
-//! 카탈로그는 DATABASE_URL(기본 로컬 DB)에서 읽는다. 결과표는 target/recommend-eval/<모델>.md에 쓴다.
+//! 카탈로그는 DATABASE_URL에서 읽는다(`just recommend-eval`은 레포 시드만 넣은 평가용 DB posy_eval을 쓴다). 결과표는 target/recommend-eval/<모델>.md에 쓴다.
 
 use std::process::ExitCode;
 use std::time::Duration;
 
 use api::catalog::{load_catalog, load_catalog_view};
-use api::recommend::eval::{Row, parse_questions, render_report, summarize};
+use api::recommend::eval::{
+    HOLDOUT_QUESTIONS, QUESTIONS, Row, parse_questions, render_report, summarize,
+};
 use api::recommend::ollama::OllamaClient;
 use api::recommend::parse::{ParseError, Recommendation};
 use api::recommend::prompt::system_prompt;
@@ -16,14 +18,11 @@ use bouquet_core::input::BouquetInput;
 use bouquet_core::price::price_range;
 use sqlx::PgPool;
 
-// 질문 파일을 실행 파일 안에 넣는다(include_str!: 컴파일할 때 파일 내용을 문자열로 읽어 둔다)
-const QUESTIONS: &str = include_str!("../../eval/recommend_questions.csv");
 /// 질문 하나를 기다리는 최대 시간. 8GB GPU에서 모델을 처음 올릴 때 오래 걸린다
 const TIMEOUT: Duration = Duration::from_secs(180);
 /// validate의 제철 검사에 넘기는 달. 제철은 점수에 쓰지 않아서 고정해 둔다(같은 입력이면 같은 결과)
 const MONTH: u8 = 12;
-const USAGE: &str =
-    "사용법: just recommend-eval <모델> [모델…] (예: just recommend-eval qwen3-vl:8b-instruct)";
+const USAGE: &str = "사용법: just recommend-eval [--holdout] <모델> [모델…] (예: just recommend-eval qwen3-vl:8b-instruct)";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -37,7 +36,12 @@ async fn main() -> ExitCode {
 }
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let models: Vec<String> = std::env::args().skip(1).collect();
+    let mut models: Vec<String> = std::env::args().skip(1).collect();
+    // --holdout: 처음 보는 질문으로 돌린다. 결과 파일 이름 뒤에 -holdout을 붙인다
+    let holdout = models.first().is_some_and(|a| a == "--holdout");
+    if holdout {
+        models.remove(0);
+    }
     if models.is_empty() {
         return Err(USAGE.into());
     }
@@ -48,7 +52,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let pool = PgPool::connect(&db_url).await?;
     let view = load_catalog_view(&pool).await?;
     let catalog = load_catalog(&pool).await?;
-    let questions = parse_questions(QUESTIONS)?;
+    let questions = parse_questions(if holdout {
+        HOLDOUT_QUESTIONS
+    } else {
+        QUESTIONS
+    })?;
     let system = system_prompt(&view, &catalog.prices);
     let client = OllamaClient::new(&ollama_url, TIMEOUT);
     std::fs::create_dir_all("target/recommend-eval")?;
@@ -97,8 +105,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         let report = render_report(model, &rows, &summarize(&scores));
         // 모델 이름의 ':'와 '/'는 파일 이름에 쓰지 않는다
         let path = format!(
-            "target/recommend-eval/{}.md",
-            model.replace([':', '/'], "_")
+            "target/recommend-eval/{}{}.md",
+            model.replace([':', '/'], "_"),
+            if holdout { "-holdout" } else { "" }
         );
         std::fs::write(&path, &report)?;
         // 결과표 앞부분(합계 다섯 줄)만 화면에 보여 준다

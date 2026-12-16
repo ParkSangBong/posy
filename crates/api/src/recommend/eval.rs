@@ -6,6 +6,12 @@ use serde::Deserialize;
 
 use super::score::{Expect, Score};
 
+// 질문 파일을 실행 파일 안에 넣는다(include_str!: 컴파일할 때 파일 내용을 문자열로 읽어 둔다)
+/// 고정 질문 20개. 프롬프트를 고칠 때 보는 질문이다
+pub const QUESTIONS: &str = include_str!("../../eval/recommend_questions.csv");
+/// 처음 보는 질문 20개(Phase 31). 고정 질문에만 맞춘 것이 아닌지 확인할 때만 쓰고, 이 질문을 보고 프롬프트를 고치지 않는다
+pub const HOLDOUT_QUESTIONS: &str = include_str!("../../eval/recommend_questions_holdout.csv");
+
 /// 고정 질문 하나 (`crates/api/eval/recommend_questions.csv`의 한 줄)
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Question {
@@ -262,6 +268,21 @@ mod tests {
         assert_eq!(summary.valid, Tally { pass: 2, total: 3 });
         assert_eq!(summary.in_budget, Tally { pass: 1, total: 2 });
         assert_eq!(summary.no_caution, Tally { pass: 0, total: 0 });
+    }
+
+    #[test]
+    fn both_question_files_have_20_questions_with_distinct_ids() {
+        let fixed = parse_questions(QUESTIONS).unwrap();
+        let holdout = parse_questions(HOLDOUT_QUESTIONS).unwrap();
+        assert_eq!(fixed.len(), 20);
+        assert_eq!(holdout.len(), 20);
+        // 두 묶음을 합쳐도 id가 겹치지 않는다(결과표에서 헷갈리지 않게)
+        let ids: std::collections::HashSet<&str> = fixed
+            .iter()
+            .chain(&holdout)
+            .map(|q| q.id.as_str())
+            .collect();
+        assert_eq!(ids.len(), 40);
     }
 
     #[test]
