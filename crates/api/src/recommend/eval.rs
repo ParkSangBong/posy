@@ -24,6 +24,8 @@ pub struct Row {
     pub bouquet: String,
     pub price: Option<PriceRange>,
     pub duration_ms: Option<u64>,
+    /// 몇 번째 답으로 끝났나 (고쳐 묻기). Ollama에 묻지 못했으면 None
+    pub attempts: Option<u8>,
     /// 고른 이유, 또는 실패 이유
     pub note: String,
 }
@@ -127,9 +129,15 @@ pub fn render_report(model: &str, rows: &[Row], summary: &Summary) -> String {
     ] {
         out.push_str(&format!("- {name} {}/{}\n", t.pass, t.total));
     }
+    // 두 번째 이후의 답으로 끝난 질문 수 / 전체 질문 수
+    let retried = rows
+        .iter()
+        .filter(|r| r.attempts.is_some_and(|n| n > 1))
+        .count();
+    out.push_str(&format!("- 다시 물음 {retried}/{}\n", rows.len()));
     out.push_str(
-        "\n| id | 요청 | 형식 | 검사 | 예산 | 주의 | 색 | 꽃다발 | 예상 가격 | 시간 | 이유·오류 |\n\
-         |---|---|---|---|---|---|---|---|---|---|---|\n",
+        "\n| id | 요청 | 형식 | 검사 | 예산 | 주의 | 색 | 꽃다발 | 예상 가격 | 시간 | 답 | 이유·오류 |\n\
+         |---|---|---|---|---|---|---|---|---|---|---|---|\n",
     );
     for r in rows {
         let price = r
@@ -140,8 +148,12 @@ pub fn render_report(model: &str, rows: &[Row], summary: &Summary) -> String {
             .duration_ms
             .map(|ms| format!("{:.1}초", ms as f64 / 1000.0))
             .unwrap_or_default();
+        let attempts = r
+            .attempts
+            .map(|n| format!("{n}번째 답"))
+            .unwrap_or_default();
         out.push_str(&format!(
-            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
             r.id,
             r.request,
             mark(Some(r.score.parsed)),
@@ -152,6 +164,7 @@ pub fn render_report(model: &str, rows: &[Row], summary: &Summary) -> String {
             r.bouquet,
             price,
             time,
+            attempts,
             // 표가 깨지지 않게 줄바꿈과 | 를 바꾼다
             r.note.replace('\n', " ").replace('|', "/"),
         ));
@@ -253,6 +266,7 @@ mod tests {
 
     #[test]
     fn the_report_shows_marks_and_the_summary() {
+        let attempts = [Some(1), Some(3), None];
         let rows: Vec<Row> = scores()
             .into_iter()
             .enumerate()
@@ -266,6 +280,7 @@ mod tests {
                     max_won: 29_000,
                 }),
                 duration_ms: Some(1_500),
+                attempts: attempts[i],
                 note: "이유".into(),
             })
             .collect();
@@ -278,6 +293,9 @@ mod tests {
             "형식 3/3",
             "예산 1/2",
             "17,000~29,000원",
+            "다시 물음 1/3",
+            "3번째 답",
+            "1번째 답",
         ] {
             assert!(report.contains(text), "{text} 없음:\n{report}");
         }

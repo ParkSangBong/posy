@@ -1,4 +1,4 @@
-//! 추천 평가(Phase 30): 고정 질문 20개를 Ollama 모델에 묻고 채점한다.
+//! 추천 평가(Phase 30): 고정 질문 20개를 Ollama 모델에 묻고 채점한다. 답에 고칠 점이 있으면 다시 묻는다(Phase 31).
 //! `just recommend-eval <모델> [모델…]`로 실행한다. Ollama는 데스크톱 GPU에서 켜고 SSH 터널로 맥의 11434에 잇는다.
 //! 카탈로그는 DATABASE_URL(기본 로컬 DB)에서 읽는다. 결과표는 target/recommend-eval/<모델>.md에 쓴다.
 
@@ -7,9 +7,10 @@ use std::time::Duration;
 
 use api::catalog::{load_catalog, load_catalog_view};
 use api::recommend::eval::{Row, parse_questions, render_report, summarize};
-use api::recommend::ollama::{Message, OllamaClient};
-use api::recommend::parse::{ParseError, Recommendation, answer_schema, parse_answer};
+use api::recommend::ollama::OllamaClient;
+use api::recommend::parse::{ParseError, Recommendation};
 use api::recommend::prompt::system_prompt;
+use api::recommend::recommend;
 use api::recommend::score::score;
 use bouquet_core::input::BouquetInput;
 use bouquet_core::price::price_range;
@@ -49,7 +50,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let catalog = load_catalog(&pool).await?;
     let questions = parse_questions(QUESTIONS)?;
     let system = system_prompt(&view, &catalog.prices);
-    let schema = answer_schema();
     let client = OllamaClient::new(&ollama_url, TIMEOUT);
     std::fs::create_dir_all("target/recommend-eval")?;
 
@@ -59,16 +59,19 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         for q in &questions {
             // 묻지 못한 것(연결 실패, 시간 초과)도 그 질문의 형식 실패로 치고 다음 질문으로 넘어간다
             // 이유 칸에는 묻지 못한 이유를 그대로 쓴다(JSON 모양 오류와 헷갈리지 않게)
-            let (answer, duration_ms, failure) = match client
-                .chat(
-                    model,
-                    &[Message::system(&system), Message::user(&q.request)],
-                    &schema,
-                )
-                .await
+            let (answer, duration_ms, attempts, failure) = match recommend(
+                &client,
+                model,
+                &system,
+                &q.request,
+                q.expect.budget_won,
+                &catalog,
+                MONTH,
+            )
+            .await
             {
-                Ok(chat) => (parse_answer(&chat.content), Some(chat.duration_ms), None),
-                Err(e) => (Err(ParseError::NoJson), None, Some(e.to_string())),
+                Ok(o) => (o.answer, Some(o.duration_ms), Some(o.attempts), None),
+                Err(e) => (Err(ParseError::NoJson), None, None, Some(e.to_string())),
             };
             let s = score(&answer, &q.expect, &catalog, MONTH);
             let row = Row {
@@ -84,6 +87,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     .ok()
                     .and_then(|r| price_range(&r.input, &catalog.prices)),
                 duration_ms,
+                attempts,
                 note: failure.unwrap_or_else(|| note(&answer)),
             };
             println!("{} {}", row.id, row.note);
