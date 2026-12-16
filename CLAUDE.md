@@ -11,6 +11,7 @@
 crates/bouquet-core   순수 Rust 도메인 로직 (유효성 검사, 레이아웃, 예상 가격). I/O 없음
 crates/db             마이그레이션(sqlx), 시드 CSV(seed/)와 적재. `just seed`로 로컬 DB에 넣는다
 crates/comfy          ComfyUI HTTP 클라이언트 (재료 생성, Phase 6 워커가 재사용)
+crates/recommend      한 문장 추천의 LLM 부분: Ollama 대화, 답 파싱, 고쳐 묻기 (API와 AI 워커가 함께 쓰도록 나눴다)
 crates/assets         꽃 재료 일괄 생성 도구. `just assets`(데스크톱 ComfyUI 터널 필요)
 crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성). `just guide`로 눈으로 확인 (ADR-0003)
 crates/api            Axum + sqlx + PostgreSQL. `just api`로 실행. 미리보기·사진은 DB에, 작업 대기열은 photo_jobs (ADR-0004)

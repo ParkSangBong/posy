@@ -5,7 +5,7 @@ use bouquet_core::input::{Shape, Size};
 use bouquet_core::price::{FlowerPrice, stem_price, wrapping_fee};
 
 use crate::catalog::{CatalogView, ColorView, FlowerView, MeaningView, SizeView};
-use crate::recommend::eval::won;
+use ::recommend::won;
 
 /// 시스템 지시문. 지시는 영어(작은 모델이 영어 지시를 더 잘 따른다고 가정, 평가로 비교할 수 있다),
 /// 꽃 이름과 꽃말은 사용자가 쓰는 한국어로 둔다. 끝에 꽃별 가격(price_section)을 붙인다

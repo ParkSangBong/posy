@@ -281,6 +281,7 @@ API를 먼저 배포하고(main 머지), 워커는 그다음 `just deploy-worker
 crates/bouquet-core   순수 Rust 도메인 로직: 유효성 검사, 레이아웃 (I/O 없음)
 crates/db             마이그레이션, 시드 CSV와 적재 (seed/에서 꽃 데이터를 검수)
 crates/comfy          ComfyUI HTTP 클라이언트 (재료 생성과 AI 워커가 함께 쓴다)
+crates/recommend      한 문장 추천의 LLM 부분: Ollama 대화, 답 파싱, 고쳐 묻기 (API와 AI 워커가 함께 쓰도록 나눴다)
 crates/assets         꽃 재료 일괄 생성 도구 (프롬프트, 배경 제거, 색 검사, 목록 파일)
 crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성, 포장지·리본)
 crates/api            Axum API 서버: 카탈로그, 미리보기, 사진화 작업 대기열과 워커 API, 새 작업 신호 발행

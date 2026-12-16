@@ -5,8 +5,8 @@ use bouquet_core::catalog::Catalog;
 use bouquet_core::price::price_range;
 use bouquet_core::validate::validate;
 
-use super::eval::won;
-use super::parse::Recommendation;
+use crate::parse::Recommendation;
+use crate::won;
 
 /// 고칠 점 목록. 비면 고칠 것이 없다
 pub fn problems(
@@ -49,8 +49,8 @@ pub fn fix_message(problems: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::recommend::parse::ParseError;
-    use crate::recommend::score::tests::{answer, catalog};
+    use crate::fixtures::{answer, catalog};
+    use crate::parse::ParseError;
 
     fn problems_of(rec: &Result<Recommendation, ParseError>, budget: Option<u32>) -> Vec<String> {
         problems(rec.as_ref().unwrap(), budget, &catalog(), 12)

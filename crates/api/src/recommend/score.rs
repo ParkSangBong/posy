@@ -5,7 +5,7 @@ use bouquet_core::catalog::{Catalog, Culture};
 use bouquet_core::price::price_range;
 use bouquet_core::validate::{Warning, validate};
 
-use super::parse::{ParseError, Recommendation};
+use ::recommend::parse::{ParseError, Recommendation};
 
 /// 질문마다 기대하는 조건 (질문 CSV에서 읽는다)
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -87,80 +87,9 @@ pub fn score(
 
 // pub(crate): 고칠 점 찾기(fix) 테스트도 같은 작은 카탈로그를 쓴다
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
-    use bouquet_core::catalog::{ColorSpec, FlowerSpec, Role, SizeCode, SizeSpec};
-    use bouquet_core::input::{BouquetInput, ItemInput, Shape, Size};
-    use bouquet_core::price::FlowerPrice;
-
-    // 장미(빨강, 노랑=한국 주의)와 안개꽃, S 크기, 크라프트 포장지, 둘 다 꽃값 있음
-    pub(crate) fn catalog() -> Catalog {
-        let color = |slug: &str, caution_in: Vec<Culture>| ColorSpec {
-            slug: slug.into(),
-            caution_in,
-        };
-        Catalog {
-            flowers: vec![
-                FlowerSpec {
-                    slug: "rose".into(),
-                    role: Role::Main,
-                    head_size_mm: 70,
-                    available_months: (1..=12).collect(),
-                    colors: vec![color("red", vec![]), color("yellow", vec![Culture::Kr])],
-                    caution_in: vec![],
-                },
-                FlowerSpec {
-                    slug: "gypsophila".into(),
-                    role: Role::Filler,
-                    head_size_mm: 45,
-                    available_months: (1..=12).collect(),
-                    colors: vec![color("white", vec![])],
-                    caution_in: vec![],
-                },
-            ],
-            wrappings: vec!["kraft".into()],
-            sizes: vec![SizeSpec {
-                code: SizeCode::S,
-                stems_hard_min: 3,
-                stems_recommended_min: 5,
-                stems_recommended_max: 10,
-                stems_hard_max: 15,
-            }],
-            prices: vec![
-                FlowerPrice {
-                    flower: "rose".into(),
-                    won_per_bunch: 10_000,
-                    stems_per_bunch: 10,
-                },
-                FlowerPrice {
-                    flower: "gypsophila".into(),
-                    won_per_bunch: 8_000,
-                    stems_per_bunch: 10,
-                },
-            ],
-        }
-    }
-
-    // 꽃 한 종류로 만든 S 크기 둥근 꽃다발 추천
-    pub(crate) fn answer(
-        flower: &str,
-        color: &str,
-        stems: u16,
-    ) -> Result<Recommendation, ParseError> {
-        Ok(Recommendation {
-            input: BouquetInput {
-                shape: Shape::Round,
-                size: Some(Size::S),
-                wrapping: "kraft".into(),
-                items: vec![ItemInput {
-                    flower: flower.into(),
-                    color: color.into(),
-                    stems,
-                }],
-            },
-            reason: String::new(),
-        })
-    }
+    use ::recommend::fixtures::{answer, catalog};
 
     fn score_of(answer: &Result<Recommendation, ParseError>, expect: &Expect) -> Score {
         score(answer, expect, &catalog(), 12)
