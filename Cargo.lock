@@ -29,6 +29,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bouquet-core",
+ "csv",
  "db",
  "image",
  "rand",

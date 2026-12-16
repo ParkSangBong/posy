@@ -1,0 +1,284 @@
+//! 추천 평가: 고정 질문을 읽고, 점수를 모으고, 사람이 볼 결과표를 만든다.
+//! LLM을 부르는 일은 실행 파일(`bin/recommend_eval.rs`)이 하고, 여기는 순수 함수만 둔다.
+
+use bouquet_core::price::PriceRange;
+use serde::Deserialize;
+
+use super::score::{Expect, Score};
+
+/// 고정 질문 하나 (`crates/api/eval/recommend_questions.csv`의 한 줄)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Question {
+    pub id: String,
+    pub request: String,
+    pub expect: Expect,
+}
+
+/// 결과표의 한 줄
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    pub id: String,
+    pub request: String,
+    pub score: Score,
+    /// 고른 꽃다발을 짧게 쓴 글 (예: "round s kraft: rose/red×5"). 파싱 실패면 빈 글
+    pub bouquet: String,
+    pub price: Option<PriceRange>,
+    pub duration_ms: Option<u64>,
+    /// 고른 이유, 또는 실패 이유
+    pub note: String,
+}
+
+/// 항목 하나의 "통과 수 / 해당 질문 수"
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Tally {
+    pub pass: u32,
+    pub total: u32,
+}
+
+/// 다섯 항목의 합계
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Summary {
+    pub parsed: Tally,
+    pub valid: Tally,
+    pub in_budget: Tally,
+    pub no_caution: Tally,
+    pub color_match: Tally,
+}
+
+/// 질문 CSV를 읽는다. 예산 빈칸은 없음, 색은 공백으로 나눈다. 잘못된 줄은 질문 id와 함께 알린다
+pub fn parse_questions(csv: &str) -> Result<Vec<Question>, String> {
+    let mut reader = csv::Reader::from_reader(csv.as_bytes());
+    let mut questions = Vec::new();
+    for record in reader.deserialize::<QuestionRow>() {
+        let row = record.map_err(|e| format!("질문 파일을 읽지 못했다: {e}"))?;
+        let budget_won = match row.budget_won.trim() {
+            "" => None,
+            won => Some(
+                won.parse()
+                    .map_err(|_| format!("{}: 예산 '{won}'을 숫자로 읽지 못했다", row.id))?,
+            ),
+        };
+        let celebration = match row.celebration.trim() {
+            "true" => true,
+            "false" => false,
+            other => {
+                return Err(format!(
+                    "{}: celebration '{other}'은 true나 false여야 한다",
+                    row.id
+                ));
+            }
+        };
+        questions.push(Question {
+            id: row.id,
+            request: row.request,
+            expect: Expect {
+                budget_won,
+                celebration,
+                // split_whitespace: 공백 여러 개나 빈 글도 알아서 나눈다(빈 글이면 빈 목록)
+                colors: row.colors.split_whitespace().map(String::from).collect(),
+            },
+        });
+    }
+    Ok(questions)
+}
+
+// CSV 한 줄 그대로. 칸을 글로 받아서 위에서 직접 바꾼다(어느 질문이 틀렸는지 id로 알리려고)
+#[derive(Deserialize)]
+struct QuestionRow {
+    id: String,
+    request: String,
+    budget_won: String,
+    celebration: String,
+    colors: String,
+}
+
+/// 항목마다 통과 수와 해당 질문 수를 센다
+pub fn summarize(scores: &[Score]) -> Summary {
+    let mut summary = Summary::default();
+    for s in scores {
+        add(&mut summary.parsed, Some(s.parsed));
+        add(&mut summary.valid, Some(s.valid));
+        add(&mut summary.in_budget, s.in_budget);
+        add(&mut summary.no_caution, s.no_caution);
+        add(&mut summary.color_match, s.color_match);
+    }
+    summary
+}
+
+// &mut Tally: 빌려 온 값을 고친다. 해당 없음(None)은 세지 않는다
+fn add(tally: &mut Tally, result: Option<bool>) {
+    if let Some(pass) = result {
+        tally.total += 1;
+        if pass {
+            tally.pass += 1;
+        }
+    }
+}
+
+/// 사람이 볼 마크다운 결과표
+pub fn render_report(model: &str, rows: &[Row], summary: &Summary) -> String {
+    let mut out = format!("# 추천 평가: {model}\n\n");
+    for (name, t) in [
+        ("형식", summary.parsed),
+        ("검사", summary.valid),
+        ("예산", summary.in_budget),
+        ("주의 꽃말", summary.no_caution),
+        ("색", summary.color_match),
+    ] {
+        out.push_str(&format!("- {name} {}/{}\n", t.pass, t.total));
+    }
+    out.push_str(
+        "\n| id | 요청 | 형식 | 검사 | 예산 | 주의 | 색 | 꽃다발 | 예상 가격 | 시간 | 이유·오류 |\n\
+         |---|---|---|---|---|---|---|---|---|---|---|\n",
+    );
+    for r in rows {
+        let price = r
+            .price
+            .map(|p| format!("{}~{}원", won(p.min_won), won(p.max_won)))
+            .unwrap_or_default();
+        let time = r
+            .duration_ms
+            .map(|ms| format!("{:.1}초", ms as f64 / 1000.0))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            r.id,
+            r.request,
+            mark(Some(r.score.parsed)),
+            mark(Some(r.score.valid)),
+            mark(r.score.in_budget),
+            mark(r.score.no_caution),
+            mark(r.score.color_match),
+            r.bouquet,
+            price,
+            time,
+            // 표가 깨지지 않게 줄바꿈과 | 를 바꾼다
+            r.note.replace('\n', " ").replace('|', "/"),
+        ));
+    }
+    out
+}
+
+fn mark(result: Option<bool>) -> &'static str {
+    match result {
+        Some(true) => "✓",
+        Some(false) => "✗",
+        None => "-",
+    }
+}
+
+// 17000 → "17,000"
+fn won(n: u32) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn score(parsed: bool, valid: bool, in_budget: Option<bool>) -> Score {
+        Score {
+            parsed,
+            valid,
+            in_budget,
+            no_caution: None,
+            color_match: None,
+        }
+    }
+
+    // 점수 3개: 예산 질문 2개 중 1개 통과, 나머지 1개는 예산을 말하지 않았다
+    fn scores() -> Vec<Score> {
+        vec![
+            score(true, true, Some(true)),
+            score(true, false, Some(false)),
+            score(true, true, None),
+        ]
+    }
+
+    #[test]
+    fn questions_are_read_with_optional_budget_and_colors() {
+        let csv = "id,request,budget_won,celebration,colors\n\
+                   q01,\"엄마 생신, 따뜻하게\",30000,true,\n\
+                   q02,분홍 꽃,,false,light_pink hot_pink\n";
+        let questions = parse_questions(csv).unwrap();
+        assert_eq!(
+            questions,
+            vec![
+                Question {
+                    id: "q01".into(),
+                    request: "엄마 생신, 따뜻하게".into(),
+                    expect: Expect {
+                        budget_won: Some(30_000),
+                        celebration: true,
+                        colors: vec![],
+                    },
+                },
+                Question {
+                    id: "q02".into(),
+                    request: "분홍 꽃".into(),
+                    expect: Expect {
+                        budget_won: None,
+                        celebration: false,
+                        colors: vec!["light_pink".into(), "hot_pink".into()],
+                    },
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_bad_budget_names_the_row() {
+        let csv = "id,request,budget_won,celebration,colors\nq07,꽃,삼만,true,\n";
+        let err = parse_questions(csv).unwrap_err();
+        assert!(err.contains("q07"), "{err}");
+    }
+
+    #[test]
+    fn the_summary_counts_passes_over_questions_that_apply() {
+        let summary = summarize(&scores());
+        assert_eq!(summary.parsed, Tally { pass: 3, total: 3 });
+        assert_eq!(summary.valid, Tally { pass: 2, total: 3 });
+        assert_eq!(summary.in_budget, Tally { pass: 1, total: 2 });
+        assert_eq!(summary.no_caution, Tally { pass: 0, total: 0 });
+    }
+
+    #[test]
+    fn the_report_shows_marks_and_the_summary() {
+        let rows: Vec<Row> = scores()
+            .into_iter()
+            .enumerate()
+            .map(|(i, score)| Row {
+                id: format!("q0{}", i + 1),
+                request: "꽃".into(),
+                score,
+                bouquet: "round s kraft: rose/red×5".into(),
+                price: Some(PriceRange {
+                    min_won: 17_000,
+                    max_won: 29_000,
+                }),
+                duration_ms: Some(1_500),
+                note: "이유".into(),
+            })
+            .collect();
+        let report = render_report("qwen-test", &rows, &summarize(&scores()));
+        for text in [
+            "qwen-test",
+            "✓",
+            "✗",
+            "-",
+            "형식 3/3",
+            "예산 1/2",
+            "17,000~29,000원",
+        ] {
+            assert!(report.contains(text), "{text} 없음:\n{report}");
+        }
+    }
+}

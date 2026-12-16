@@ -6,6 +6,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# csv: 추천 평가 질문 파일 읽기(Phase 30). 질문 문장에 쉼표가 있어 따옴표 처리를 맡긴다. db와 같은 버전
+csv = "1.4.0"
 # 검사·레이아웃과 그 입력·카탈로그 타입
 bouquet-core = { path = "../bouquet-core" }
 # axum: tokio 위에서 도는 웹 프레임워크. 경로별 함수(핸들러)와 요청 꺼내기(추출기)
