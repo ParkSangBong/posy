@@ -4,7 +4,7 @@
 
 **써 보기: [posy.quitelog.com](https://posy.quitelog.com)** (휴대폰에서 보기 좋게 만들었어요)
 
-> Phase 26(삭제 요청 처리와 삭제 기록)까지 마쳤어요. 꽃다발을 고르면 밑그림이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 1~3분 걸리고, 2분쯤 뒤 왼쪽·오른쪽에서 본 사진도 붙어요. 데스크톱이 꺼져 있거나 GPU를 다른 일에 쓰고 있으면 더 늦어요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(배포는 [ADR-0007](docs/adr/0007-deployment.md), 새 작업 알림은 [ADR-0008](docs/adr/0008-instant-wake-pubsub.md), 각도 사진은 [ADR-0009](docs/adr/0009-angle-photos.md), 보안 헤더는 [ADR-0010](docs/adr/0010-security-headers.md), 직접 호출 막기는 [ADR-0011](docs/adr/0011-proxy-guard.md), AI 이미지 표시는 [ADR-0012](docs/adr/0012-ai-image-label.md), 운영 알림은 [ADR-0013](docs/adr/0013-ops-alerts.md), DB 백업은 [ADR-0014](docs/adr/0014-db-backup.md), 삭제 요청 처리는 [ADR-0015](docs/adr/0015-deletion-log.md)), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
+> Phase 33(고르는 화면의 한 문장 추천)까지 마쳤어요. 꽃다발을 고르거나 한 문장으로 추천받으면 밑그림과 예상 가격이 바로 나오고, 집 데스크톱 GPU가 사진으로 바꿔요. 사진은 보통 1~3분 걸리고, 2분쯤 뒤 왼쪽·오른쪽에서 본 사진도 붙어요. 추천은 보통 20초쯤 걸려요. 데스크톱이 꺼져 있거나 GPU를 다른 일에 쓰고 있으면 사진은 더 늦고, 추천은 2분 뒤 직접 골라 달라고 안내해요. 결과 화면 링크로 저장·공유할 수 있어요. 기술 결정은 [docs/adr](docs/adr)(ADR-0001~0020), 다음에 할 일은 [backlog](docs/backlog.md)에 있어요.
 
 ## 어떤 서비스인가요?
 
