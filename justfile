@@ -27,7 +27,7 @@ seed *dir: db-up
 
 # API 서버 실행 (http://127.0.0.1:8080). 시드를 먼저 넣는다. 주소를 바꾸려면 API_ADDR=0.0.0.0:9000 just api
 api: seed
-    cargo run -q -p api
+    cargo run -q -p api --bin api
 
 # 웹 개발 서버 실행 (http://localhost:3000). /api/*는 just api로 켠 API 서버로 넘어간다
 web:
