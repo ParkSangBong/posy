@@ -8,15 +8,18 @@ import { createPreview, estimatePrice } from "@/api/client";
 import { DAILY_LIMIT_MESSAGE, IP_LIMIT_MESSAGE, errorMessage } from "@/api/messages";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PriceRange } from "@/api/types/PriceRange";
+import type { RecommendationView } from "@/api/types/RecommendationView";
 import { BottomBar } from "./BottomBar";
 import { FlowerList } from "./FlowerList";
 import { ShapePicker, SizePicker, WrappingPicker } from "./Pickers";
+import { RecommendBox } from "./RecommendBox";
 import {
   type RangeStatus,
   type Selection,
   rangeStatus,
   sizeRange,
   stemTotal,
+  fromInput,
   toInput,
 } from "./selection";
 
@@ -57,6 +60,19 @@ export function Builder({
   // 바꿀 필드만 넘기면 나머지는 그대로 둔 새 값으로 바꾼다
   const update = (patch: Partial<Selection>) =>
     setSelection((current) => ({ ...current, ...patch }));
+  // 한 문장 추천: 받은 이유와, 되돌릴 때 쓸 추천받기 전 고른 값. 되돌리면 둘 다 비운다
+  const [recommended, setRecommended] = useState<{ reason: string; before: Selection } | null>(
+    null,
+  );
+  function applyRecommendation(rec: RecommendationView) {
+    // 목록에서 내린 꽃은 fromInput이 걸러 낸다
+    setRecommended({ reason: rec.reason, before: recommended?.before ?? selection });
+    setSelection(fromInput(rec.input, catalog));
+  }
+  function undoRecommendation() {
+    if (recommended) setSelection(recommended.before);
+    setRecommended(null);
+  }
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -134,6 +150,19 @@ export function Builder({
         </div>
       </header>
       <main className="flex flex-col gap-3 px-4 pt-4 pb-4">
+        <RecommendBox onRecommended={applyRecommendation} />
+        {recommended && (
+          <div className="flex flex-col gap-2 rounded-2xl bg-[#eef4f0] px-4 py-3">
+            <p className="text-[13px] leading-relaxed">추천: {recommended.reason}</p>
+            <button
+              type="button"
+              onClick={undoRecommendation}
+              className="self-start text-[13px] font-bold text-accent"
+            >
+              추천 전으로 되돌리기
+            </button>
+          </div>
+        )}
         <ShapePicker value={selection.shape} onChange={(shape) => update({ shape })} />
         {/* 한 송이 모양은 크기를 고르지 않는다. 고른 크기는 selection에 남아 있다 */}
         {selection.shape !== "single" && (

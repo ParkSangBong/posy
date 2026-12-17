@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { BouquetInput } from "@/api/types/BouquetInput";
 import type { CatalogView } from "@/api/types/CatalogView";
 import { Builder } from "./Builder";
 
@@ -506,5 +507,91 @@ describe("Builder: AI 사전 안내", () => {
     expect(
       screen.getByText("사진은 AI가 만들어요. 실제 꽃다발과 다를 수 있어요."),
     ).toBeDefined();
+  });
+});
+
+describe("Builder: 한 문장 추천", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  // 추천은 바로 done, 가격은 늘 같은 값으로 답하는 가짜 API
+  function stubApi(input: BouquetInput) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/recommend") return Response.json({ id: "Rc3dE6gH9k" }, { status: 201 });
+        if (url.startsWith("/api/recommend/"))
+          return Response.json({
+            id: "Rc3dE6gH9k",
+            status: "done",
+            recommendation: { input, reason: "따뜻한 튤립으로 골랐어요", price: null },
+          });
+        return Response.json({ price: { min_won: 30000, max_won: 50000 } });
+      }),
+    );
+  }
+  async function recommend() {
+    fireEvent.change(screen.getByRole("textbox", { name: "한 문장으로 추천받기" }), {
+      target: { value: "엄마 생신" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "추천받기" }));
+    await wait(0);
+    await wait(2000);
+  }
+  const tulips: BouquetInput = {
+    shape: "natural",
+    size: "m",
+    wrapping: "pink",
+    items: [{ flower: "tulip", color: "white", stems: 9 }],
+  };
+
+  test("추천 칸이 모양보다 먼저 나온다", () => {
+    render(<Builder catalog={catalog} />);
+    const box = screen.getByRole("textbox", { name: "한 문장으로 추천받기" });
+    const shapes = screen.getByRole("group", { name: "모양" });
+    // compareDocumentPosition: 뒤에 오면 FOLLOWING 비트가 켜진다
+    expect(box.compareDocumentPosition(shapes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("추천이 오면 모양·크기·꽃·포장지를 그 꽃다발로 채우고 고른 이유를 보여 준다", async () => {
+    stubApi(tulips);
+    render(<Builder catalog={catalog} />);
+    await recommend();
+
+    expect(pressed("모양")).toEqual(["내추럴"]);
+    expect(pressed("크기")).toEqual([expect.stringContaining("M")]);
+    expect(screen.getByLabelText("튤립 화이트 송이 수").textContent).toBe("9");
+    expect(pressed("포장지")).toEqual([expect.stringContaining("파스텔 핑크")]);
+    expect(screen.getByText("추천: 따뜻한 튤립으로 골랐어요")).toBeDefined();
+  });
+
+  test("되돌리기를 누르면 추천받기 전 고른 값으로 돌아가고 이유를 숨긴다", async () => {
+    stubApi(tulips);
+    render(<Builder catalog={catalog} />);
+    fireEvent.click(screen.getByRole("button", { name: "+ 주인공 꽃 더하기" }));
+    fireEvent.click(screen.getByRole("button", { name: "장미 빨강 더하기" }));
+    await recommend();
+
+    fireEvent.click(screen.getByRole("button", { name: "추천 전으로 되돌리기" }));
+    expect(pressed("모양")).toEqual(["라운드"]);
+    expect(screen.getByLabelText("장미 빨강 송이 수").textContent).toBe("1");
+    expect(screen.queryByLabelText("튤립 화이트 송이 수")).toBeNull();
+    expect(screen.queryByText(/추천: /)).toBeNull();
+    expect(screen.queryByRole("button", { name: "추천 전으로 되돌리기" })).toBeNull();
+  });
+
+  test("목록에서 내린 꽃은 빼고 채운다", async () => {
+    stubApi({ ...tulips, items: [...tulips.items, { flower: "peony", color: "pink", stems: 3 }] });
+    render(<Builder catalog={catalog} />);
+    await recommend();
+
+    expect(screen.getByLabelText("튤립 화이트 송이 수").textContent).toBe("9");
+    expect(screen.queryByLabelText(/작약/)).toBeNull();
   });
 });
