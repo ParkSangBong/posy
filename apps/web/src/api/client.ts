@@ -6,6 +6,8 @@ import type { PreviewCreated } from "./types/PreviewCreated";
 import type { PreviewView } from "./types/PreviewView";
 import type { BouquetInput } from "./types/BouquetInput";
 import type { PriceEstimate } from "./types/PriceEstimate";
+import type { RecommendCreated } from "./types/RecommendCreated";
+import type { RecommendView } from "./types/RecommendView";
 import type { Report } from "./types/Report";
 import { PROXY_SECRET_HEADER } from "./proxyHeaders";
 
@@ -99,4 +101,18 @@ export function estimatePrice(
     body: JSON.stringify({ input }),
     signal,
   });
+}
+
+/** 한 문장 추천 요청. 201이면 작업 id. 하루 30번을 넘으면 ip_limit */
+export function createRecommend(text: string): Promise<ApiResult<RecommendCreated>> {
+  return request("", "/api/recommend", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ request: text }),
+  });
+}
+
+/** 추천 작업 상태와 결과. queued·running이면 조금 뒤 다시 묻는다 */
+export function getRecommend(id: string): Promise<ApiResult<RecommendView>> {
+  return request("", `/api/recommend/${encodeURIComponent(id)}`);
 }
