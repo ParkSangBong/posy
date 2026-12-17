@@ -19,7 +19,7 @@ test("법에서 정한 항목을 모두 소제목으로 둔다", () => {
     "3. 제3자 제공",
     "4. 처리 위탁과 국외 이전",
     "5. 쿠키",
-    "6. AI 사진 만들기",
+    "6. AI 사진과 추천",
     "7. 이용자의 권리",
     "8. 안전성 확보 조치",
     "9. 개인정보 보호책임자",
@@ -71,4 +71,27 @@ test("지워 달라고 하면 지우되, 백업에는 최대 30일 남고 지운
   expect(item).toContain("최대 30일");
   expect(item).toContain("지웠다는 기록");
   expect(item).toContain("사본");
+});
+
+test("한 문장 추천 문장은 7일 뒤 지우고, 이름이나 연락처는 쓰지 말라고 적는다", () => {
+  render(<PrivacyPage />);
+  const items = screen.getAllByRole("listitem").map((li) => li.textContent ?? "");
+
+  expect(items.some((t) => t.includes("한 문장 추천에 쓴 문장") && t.includes("7일"))).toBe(true);
+  expect(items.some((t) => t.includes("한 문장 추천에 쓴 문장") && t.includes("이름이나 연락처"))).toBe(true);
+});
+
+test("추천 문장도 개인 컴퓨터로 보내되 IP는 보내지 않는다고 적는다", () => {
+  render(<PrivacyPage />);
+  const text = document.body.textContent ?? "";
+
+  expect(text).toContain("고른 꽃다발 정보와 추천 문장만 보내고 IP 주소는 보내지 않습니다");
+});
+
+test("위탁 표의 Neon 줄에 추천 문장과 7일이 있다", () => {
+  render(<PrivacyPage />);
+  const neon = screen.getAllByRole("row").map((r) => r.textContent ?? "").find((r) => r.includes("Neon"));
+
+  expect(neon).toContain("추천 문장");
+  expect(neon).toContain("7일");
 });
