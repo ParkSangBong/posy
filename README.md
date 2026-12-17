@@ -23,6 +23,8 @@ posy에서는 이걸 고르면
 - 예상 가격 범위 (꽃 도매가로 어림한 참고값)
 - 꽃말 (한국 꽃말 / 서양 꽃말)
 
+무엇을 고를지 모르겠으면 "엄마 생신, 3만 원 안쪽, 따뜻한 느낌"처럼 한 문장을 쓰면 AI가 꽃다발을 골라 고르는 화면을 채워 줘요. 채워진 값은 고쳐서 쓰면 돼요.
+
 결과는 이미지로 저장하거나 링크로 공유해서 꽃집에 보여줄 수 있어요. 로그인은 필요 없어요.
 
 > 실제 꽃다발은 꽃집과 시즌에 따라 모양·색·가격이 달라질 수 있어요.
@@ -72,7 +74,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | `GET /api/previews/{id}` | 웹(공유 링크) | 입력, seed, 사진화 상태(queued·running·done·failed), 각도 사진 상태(`views`) |
 | `GET /api/previews/{id}/guide.png`, `photo` | 웹 | 밑그림(PNG), 사진(끝났을 때, JPEG 또는 PNG). 각도 사진은 `photo?view=left`, `right` |
 | `POST /api/worker/jobs/claim`, `{id}/complete`, `{id}/fail` | 데스크톱 워커 | 작업 가져가기(`?angles=true`면 각도 작업도), 사진 올리기, 실패 알리기(`?view=`, 없으면 정면) (`Authorization: Bearer` 토큰) |
-| `POST /api/recommend`, `GET /api/recommend/{id}` | 웹(Phase 33부터) | 한 문장(200자까지) → 추천 작업 id. 결과는 상태(queued·running·done·failed)와 꽃다발·고른 이유·예상 가격 |
+| `POST /api/recommend`, `GET /api/recommend/{id}` | 웹(고르는 화면) | 한 문장(200자까지) → 추천 작업 id. 결과는 상태(queued·running·done·failed)와 꽃다발·고른 이유·예상 가격 |
 | `POST /api/worker/recommend/claim`, `{id}/complete`, `{id}/fail` | 데스크톱 워커 | 추천 작업 가져가기(프롬프트·예산·이번 달·카탈로그를 함께 준다), 답 올리기(다시 검사해 걸리면 422), 실패 알리기 |
 | `POST /api/worker/pubsub-token` | 데스크톱 워커 | 새 작업 신호를 받을 Pub/Sub 구독 토큰(1시간)을 대신 받아 주기. DB를 건드리지 않아요 |
 
@@ -113,6 +115,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 30 | 한 문장 추천 평가(오프라인): 오픈 LLM(Ollama)에 카탈로그를 주고 JSON 스키마로 받아 검사, 고정 질문 20개로 모델 비교 ✅ ([ADR-0019](docs/adr/0019-llm-recommend.md)) |
 | 31 | 한 문장 추천에 꽃별 가격과 고쳐 묻기(검사·예산에 걸리면 최대 2번 다시 묻기), 처음 보는 질문 20개로 확인 ✅ ([devlog](docs/devlog/phase-31.md)) |
 | 32 | 한 문장 추천 API와 워커: 추천 작업 대기열, 문장에서 예산 꺼내기, 데스크톱 워커가 사진보다 먼저 Ollama로 답하기 ✅ ([ADR-0020](docs/adr/0020-recommend-queue.md)) |
+| 33 | 고르는 화면의 한 문장 추천 칸: 2초마다 물어 끝나면 화면을 채우고 되돌리기, 개인정보처리방침·이용 안내에 추천 문장 7일 보관 ✅ ([devlog](docs/devlog/phase-33.md)) |
 | 다음 | [backlog](docs/backlog.md): 사진 질감 다듬기 |
 
 ## 기술 스택
@@ -293,7 +296,7 @@ crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성, 포�
 crates/api            Axum API 서버: 카탈로그, 미리보기, 사진화 작업 대기열과 워커 API, 새 작업 신호 발행
 crates/worker         AI 워커: 신호를 기다리다 작업을 가져와 데스크톱 ComfyUI(Qwen)로 사진화하고, 추천 작업은 먼저 Ollama로 답해 결과를 올린다
 assets/               꽃 재료 목록(manifest.json)과 재료 PNG(flowers/, 배포 이미지에 들어간다)
-apps/web              Next.js 웹 앱: 꽃다발 만들기(/), 결과·공유 화면(/p/{id}). API 타입은 src/api/types(ts-rs 생성)
+apps/web              Next.js 웹 앱: 꽃다발 만들기(/, 한 문장 추천 칸 포함), 결과·공유 화면(/p/{id}). API 타입은 src/api/types(ts-rs 생성)
 docs/adr              기술 결정 기록 (ADR)
 docs/backlog.md       배포 뒤 개선 목록
 docs/devlog           Phase별 회고와 학습 노트

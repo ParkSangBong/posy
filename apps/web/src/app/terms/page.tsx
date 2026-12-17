@@ -5,7 +5,7 @@ import Link from "next/link";
 export const metadata: Metadata = { title: "이용 안내" };
 
 const CONTACT_EMAIL = "privacy@quitelog.com";
-const EFFECTIVE_DATE = "2026년 12월 16일";
+const EFFECTIVE_DATE = "2026년 12월 17일";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -37,41 +37,49 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="3. 만든 이미지 쓰기">
+      <Section title="3. 한 문장 추천">
+        <p>
+          한 문장을 쓰면 AI(Qwen3-VL)가 카탈로그에서 꽃다발을 골라 고르는 화면을 채웁니다. 문장과 다른 꽃다발이
+          나오거나 예산을 넘을 수 있으니, 채워진 값을 보고 고쳐서 쓰세요. 하루에 받을 수 있는 추천 수에는 한도가
+          있습니다.
+        </p>
+      </Section>
+
+      <Section title="4. 만든 이미지 쓰기">
         <p>
           꽃집에 보여 주기, 선물 상의하기처럼 개인적으로 자유롭게 쓰셔도 됩니다. AI 생성 표시는 지우지 말아 주세요.
         </p>
       </Section>
 
-      <Section title="4. 공유 링크">
+      <Section title="5. 공유 링크">
         <p>
           만든 꽃다발은 공유 링크를 아는 사람이면 누구나 볼 수 있습니다. 지우고 싶으면 문의 메일로 링크를 보내
           주세요.
         </p>
       </Section>
 
-      <Section title="5. 하지 말아 주세요">
+      <Section title="6. 하지 말아 주세요">
         <p>
           프로그램으로 미리보기를 대량으로 만들기, 서비스를 방해하거나 우회하는 행동은 하지 말아 주세요. 하루에
           만들 수 있는 개수에는 한도가 있습니다.
         </p>
       </Section>
 
-      <Section title="6. 서비스가 멈출 수 있어요">
+      <Section title="7. 서비스가 멈출 수 있어요">
         <p>
-          사진은 운영자의 개인 컴퓨터에서 만들기 때문에 시간이 걸리거나 나오지 않을 수 있습니다. 운영 사정으로
+          사진과 추천은 운영자의 개인 컴퓨터에서 만들기 때문에 시간이 걸리거나 나오지 않을 수 있습니다. 운영 사정으로
           서비스가 예고 없이 바뀌거나 멈출 수 있습니다.
         </p>
       </Section>
 
-      <Section title="7. 책임의 범위">
+      <Section title="8. 책임의 범위">
         <p>
           미리보기는 참고용입니다. 고르는 화면과 결과 화면의 예상 가격도 꽃 도매가 평균에 꽃집 몫을 더해 어림한 값이라 실제 가격과
           다를 수 있습니다. 실제 꽃다발의 모양, 가격, 구할 수 있는 꽃은 꽃집과 상의해 주세요.
         </p>
       </Section>
 
-      <Section title="8. 문의">
+      <Section title="9. 문의">
         <p>
           <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium text-accent">
             {CONTACT_EMAIL}
@@ -84,11 +92,12 @@ export default function TermsPage() {
         </p>
       </Section>
 
-      <Section title="9. 시행일과 변경">
+      <Section title="10. 시행일과 변경">
         <p>이 안내는 {EFFECTIVE_DATE}부터 적용합니다. 바뀌면 이 페이지에 변경 내용을 적습니다.</p>
         <ul className="list-disc pl-5">
-          <li>2026년 12월 16일: 7. 책임의 범위의 예상 가격 안내를 고르는 화면까지 넓혔습니다.</li>
-          <li>2026년 12월 15일: 7. 책임의 범위에 예상 가격 안내를 더했습니다.</li>
+          <li>2026년 12월 17일: 3. 한 문장 추천을 더했습니다.</li>
+          <li>2026년 12월 16일: 책임의 범위의 예상 가격 안내를 고르는 화면까지 넓혔습니다.</li>
+          <li>2026년 12월 15일: 책임의 범위에 예상 가격 안내를 더했습니다.</li>
           <li>2026년 12월 11일: 처음 시행했습니다.</li>
         </ul>
       </Section>

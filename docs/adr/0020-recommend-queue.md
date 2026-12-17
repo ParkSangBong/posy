@@ -55,8 +55,8 @@
 - 코드: 마이그레이션 `0017_create_recommend_jobs.sql`(`recommend_jobs`, `recommend_requests`), api의 `recommend::queue`·`recommend::http`,
   `crates/recommend`(옮긴 코드 + `budget`, `OllamaClient::is_up`), 워커의 `recommend.rs`와 `run.rs`의 추천 먼저 반복.
 - 워커 설정: `OLLAMA_URL`(기본 `http://127.0.0.1:11434`), `RECOMMEND_MODEL`(기본 `qwen3-vl:8b-instruct`), 답 하나 최대 60초.
-- 아직 하지 않은 것
-  - 화면과 개인정보처리방침 문구(Phase 33). 화면이 없으면 웹이 이 경로를 부르지 않아 요청 문장을 받지 않으므로, 방침은 화면과 함께 고친다.
 - 배포(2026-12-17): 데스크톱 Ollama는 예약 작업 `posy-ollama`(`infra/desktop-worker/start-ollama.ps1`)로 로그인할 때 `OLLAMA_KEEP_ALIVE=0`으로 켜진다.
   운영에 요청 하나를 보내 18초 만에 답을 받았고(워커가 신호로 깨어나 약 13초 처리), 답이 끝난 뒤 Ollama에 올라간 모델이 없었다.
-- 다음에 볼 것: 고칠 점에 주의 꽃말·말한 색 넣기, "다른 추천 보기"(temperature), 데스크톱이 꺼져 있을 때 화면에서 어떻게 알릴지.
+- 화면(Phase 33): 고르는 화면 맨 위의 한 문장 추천 칸. 웹은 2초마다 묻고 2분이 지나면 멈춘다(서버의 10분보다 짧게).
+  개인정보처리방침과 이용 안내는 이때 함께 고쳤다(웹이 요청 문장을 받기 시작하므로).
+- 다음에 볼 것: 고칠 점에 주의 꽃말·말한 색 넣기, "다른 추천 보기"(temperature).

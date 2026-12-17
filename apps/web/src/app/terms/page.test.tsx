@@ -16,13 +16,14 @@ test("필요한 항목을 소제목으로 둔다", () => {
   expect(headings).toEqual([
     "1. posy는 어떤 서비스인가요",
     "2. AI로 만든 사진",
-    "3. 만든 이미지 쓰기",
-    "4. 공유 링크",
-    "5. 하지 말아 주세요",
-    "6. 서비스가 멈출 수 있어요",
-    "7. 책임의 범위",
-    "8. 문의",
-    "9. 시행일과 변경",
+    "3. 한 문장 추천",
+    "4. 만든 이미지 쓰기",
+    "5. 공유 링크",
+    "6. 하지 말아 주세요",
+    "7. 서비스가 멈출 수 있어요",
+    "8. 책임의 범위",
+    "9. 문의",
+    "10. 시행일과 변경",
   ]);
 });
 
@@ -48,4 +49,12 @@ test("개인정보처리방침과 문의 메일로 이어진다", () => {
 
   expect(screen.getByRole("link", { name: "개인정보처리방침" }).getAttribute("href")).toBe("/privacy");
   expect(screen.getByRole("link", { name: /@/ }).getAttribute("href")).toMatch(/^mailto:.+@.+/);
+});
+
+test("한 문장 추천은 AI가 고르고 문장과 다르거나 예산을 넘을 수 있다고 알린다", () => {
+  render(<TermsPage />);
+  const text = document.body.textContent ?? "";
+
+  expect(text).toContain("AI(Qwen3-VL)가 카탈로그에서 꽃다발을 골라");
+  expect(text).toContain("문장과 다른 꽃다발이 나오거나 예산을 넘을 수 있으니");
 });

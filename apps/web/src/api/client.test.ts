@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { createPreview, estimatePrice, fetchCatalog, getPreview } from "./client";
+import {
+  createPreview,
+  createRecommend,
+  estimatePrice,
+  fetchCatalog,
+  getPreview,
+  getRecommend,
+} from "./client";
 import type { BouquetInput } from "./types/BouquetInput";
 import type { CatalogView } from "./types/CatalogView";
 import type { PreviewCreated } from "./types/PreviewCreated";
 import type { PreviewView } from "./types/PreviewView";
+import type { RecommendView } from "./types/RecommendView";
 import type { Report } from "./types/Report";
 
 // fetch를 가짜로 바꿔 정해 둔 응답을 돌려주고, 어떻게 불렸는지 기록한다
@@ -258,5 +266,52 @@ test("서버에 닿지 않으면(fetch 실패) network를 돌려준다", async (
   await expect(fetchCatalog()).resolves.toEqual({
     ok: false,
     error: { kind: "network" },
+  });
+});
+
+const recommendView: RecommendView = {
+  id: "Rc3dE6gH9k",
+  status: "done",
+  recommendation: { input, reason: "빨간 장미로 골랐어요", price: { min_won: 17000, max_won: 29000 } },
+};
+
+describe("createRecommend", () => {
+  test("문장을 JSON으로 POST하고 작업 id를 돌려준다", async () => {
+    const fetchMock = stubFetch(201, { id: "Rc3dE6gH9k" });
+
+    await expect(createRecommend("엄마 생신, 3만 원 안쪽")).resolves.toEqual({
+      ok: true,
+      data: { id: "Rc3dE6gH9k" },
+    });
+    expect(fetchMock).toHaveBeenCalledWith("/api/recommend", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request: "엄마 생신, 3만 원 안쪽" }),
+    });
+  });
+
+  test("429 ip_limit이면 하루 한도에 걸렸다", async () => {
+    stubFetch(429, { error: "ip_limit" });
+
+    await expect(createRecommend("장미")).resolves.toEqual({
+      ok: false,
+      error: { kind: "ip_limit" },
+    });
+  });
+});
+
+describe("getRecommend", () => {
+  test("200이면 상태와 추천을 돌려준다", async () => {
+    const fetchMock = stubFetch(200, recommendView);
+
+    await expect(getRecommend("Rc3dE6gH9k")).resolves.toEqual({ ok: true, data: recommendView });
+    expect(fetchMock).toHaveBeenCalledWith("/api/recommend/Rc3dE6gH9k", undefined);
+  });
+
+  test("id에 경로 문자가 있어도 인코딩한다", async () => {
+    const fetchMock = stubFetch(404, { error: "not_found" });
+
+    await expect(getRecommend("a/b?c")).resolves.toEqual({ ok: false, error: { kind: "not_found" } });
+    expect(fetchMock).toHaveBeenCalledWith("/api/recommend/a%2Fb%3Fc", undefined);
   });
 });
