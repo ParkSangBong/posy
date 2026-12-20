@@ -383,6 +383,22 @@ pub fn row_scale(row: Row) -> f64 {
     }
 }
 
+/// 두 줄이 섞이는 가운데 띠의 절반 높이(영역 높이의 비율).
+/// 뒷줄은 중심에서 이만큼 아래까지, 앞줄은 이만큼 위까지 올 수 있다.
+/// 위아래로 딱 나누면 꽃이 흩어져 포장지가 많이 보였다(Phase 34 실험)
+pub const ROW_BAND: f64 = 0.15;
+
+/// 그 줄의 꽃이 높이 y(아래로 갈수록 큼)에 설 수 있는가. 뒷줄은 위쪽, 앞줄은 아래쪽
+pub fn row_allows(row: Row, region: &Region, y: f64) -> bool {
+    let (_, top, _, bottom) = region.bounding_box();
+    let band = (bottom - top) * ROW_BAND;
+    match row {
+        Row::Free => true,
+        Row::Back | Row::BackSide => y <= band,
+        Row::Front => y >= -band,
+    }
+}
+
 /// 라운드·원사이드·한 송이는 주인공 꽃을 영역의 0.88배 안쪽에 둔다(가장자리는 필러·잎 몫).
 /// 내추럴은 성기게 퍼지도록 영역 끝까지 쓴다 (시안과 같은 값)
 pub const MAIN_INNER: f64 = 0.88;
@@ -1782,6 +1798,28 @@ mod tests {
         assert_eq!(row_scale(Row::Front), FRONT_SCALE);
         // const 블록: 상수끼리의 비교라 컴파일할 때 검사한다
         const { assert!(BACK_SIDE_SCALE < BACK_SCALE && BACK_SCALE < 1.0 && 1.0 < FRONT_SCALE) };
+    }
+
+    #[test]
+    fn back_row_stays_up_and_front_row_stays_down_except_in_the_middle_band() {
+        let region = region_for(Shape::Round, 10);
+        // let-else: 타원이면 ry를 꺼내고, 아니면 여기 올 수 없다
+        let Region::Ellipse { ry, .. } = region else {
+            unreachable!()
+        };
+        let band = 2.0 * ry * ROW_BAND; // 영역 높이 × 15%
+        for row in [Row::Back, Row::BackSide] {
+            assert!(row_allows(row, &region, -ry)); // 맨 위
+            assert!(row_allows(row, &region, band)); // 띠 아래 끝까지는 된다
+            assert!(!row_allows(row, &region, band + 1.0));
+            assert!(!row_allows(row, &region, ry)); // 맨 아래
+        }
+        assert!(row_allows(Row::Front, &region, ry));
+        assert!(row_allows(Row::Front, &region, -band));
+        assert!(!row_allows(Row::Front, &region, -band - 1.0));
+        for y in [-ry, 0.0, ry] {
+            assert!(row_allows(Row::Free, &region, y)); // 줄 없음은 어디든
+        }
     }
 }
 
