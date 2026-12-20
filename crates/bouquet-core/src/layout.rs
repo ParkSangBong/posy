@@ -366,6 +366,23 @@ pub fn assign_rows(order: &[&Stem]) -> Vec<Row> {
     rows
 }
 
+/// 뒷줄 꽃 크기 배율. 멀리 있는 꽃이 작아 보이는 원근감
+pub const BACK_SCALE: f64 = 0.9;
+/// 뒷줄로 보낸 옆모습 꽃(카라·튤립) 배율. 한 송이가 떡하니 튀지 않게 더 작게
+pub const BACK_SIDE_SCALE: f64 = 0.8;
+/// 앞줄 꽃 크기 배율
+pub const FRONT_SCALE: f64 = 1.05;
+
+/// 줄에 따라 꽃 지름에 곱하는 배율
+pub fn row_scale(row: Row) -> f64 {
+    match row {
+        Row::Free => 1.0,
+        Row::Back => BACK_SCALE,
+        Row::BackSide => BACK_SIDE_SCALE,
+        Row::Front => FRONT_SCALE,
+    }
+}
+
 /// 라운드·원사이드·한 송이는 주인공 꽃을 영역의 0.88배 안쪽에 둔다(가장자리는 필러·잎 몫).
 /// 내추럴은 성기게 퍼지도록 영역 끝까지 쓴다 (시안과 같은 값)
 pub const MAIN_INNER: f64 = 0.88;
@@ -1755,6 +1772,16 @@ mod tests {
             rows_of(&mains(&["tulip"; 7])),
             vec![Back, Back, Back, Front, Front, Front, Front]
         );
+    }
+
+    #[test]
+    fn back_rows_are_drawn_smaller_and_the_front_row_larger() {
+        assert_eq!(row_scale(Row::Free), 1.0);
+        assert_eq!(row_scale(Row::Back), BACK_SCALE);
+        assert_eq!(row_scale(Row::BackSide), BACK_SIDE_SCALE);
+        assert_eq!(row_scale(Row::Front), FRONT_SCALE);
+        // const 블록: 상수끼리의 비교라 컴파일할 때 검사한다
+        const { assert!(BACK_SIDE_SCALE < BACK_SCALE && BACK_SCALE < 1.0 && 1.0 < FRONT_SCALE) };
     }
 }
 
