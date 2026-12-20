@@ -108,10 +108,11 @@ pub fn expand_stems(input: &BouquetInput, catalog: &Catalog) -> Vec<Stem> {
 pub const MAIN_TRIES: usize = 12;
 /// 그 안에 심하게 포개지지 않는 자리가 없으면 이만큼까지 더 뽑아 본다
 pub const MAX_MAIN_TRIES: usize = 200;
-/// 꽃 중심끼리 반지름 합의 이 비율보다 가까우면 "심하게 포개짐". AI가 가려진 꽃을 빼먹기 쉽다
-pub const MIN_GAP_RATIO: f64 = 0.5;
-/// 주인공 꽃 지름을 흔드는 폭 (±8%)
-pub const SIZE_JITTER: f64 = 0.08;
+/// 꽃 중심끼리 반지름 합의 이 비율보다 가까우면 "심하게 포개짐". AI가 가려진 꽃을 빼먹기 쉽다.
+/// 0.5에서 0.35로 낮춰 꽃끼리 조금 더 붙을 수 있게 했다(Phase 34 실험 L1)
+pub const MIN_GAP_RATIO: f64 = 0.35;
+/// 주인공 꽃 지름을 흔드는 폭 (±15%). 크기가 고르면 꽃다발이 찍어 낸 듯 보인다(Phase 34)
+pub const SIZE_JITTER: f64 = 0.15;
 /// 어떤 꽃과도 심하게 포개지지 않는가
 fn is_clear(radius: f64, (x, y): (f64, f64), placed: &[PlacedFlower]) -> bool {
     placed.iter().all(|q| {
@@ -123,8 +124,8 @@ fn is_clear(radius: f64, (x, y): (f64, f64), placed: &[PlacedFlower]) -> bool {
 // 원사이드 원근감: 꼭짓점의 꽃은 0.82배, 밑변의 꽃은 1.08배 (시안과 같은 값)
 pub const PERSPECTIVE_APEX: f64 = 0.82;
 pub const PERSPECTIVE_BASE: f64 = 1.08;
-/// 꽃 회전 범위 (±20도). 옆모습 꽃(튤립·카라)을 거꾸로 돌리지 않을 만큼만
-pub const MAX_ROTATION_DEG: f64 = 20.0;
+/// 꽃 회전 범위 (±28도). 옆모습 꽃(튤립·카라)을 거꾸로 돌리지 않을 만큼만
+pub const MAX_ROTATION_DEG: f64 = 28.0;
 
 /// 주인공 꽃을 한 송이씩 놓는다. 순서를 섞은 뒤, 송이마다 후보 자리를 최소 MAIN_TRIES개 뽑아
 /// "이미 놓인 꽃과 많이 겹치거나, 같은 꽃·색이 바로 옆인" 정도(비용)가 가장 낮은 자리를 고른다.
@@ -176,14 +177,14 @@ pub fn place_mains(
     placed
 }
 
-// 자리 비용: 이미 놓인 꽃과 반지름 합의 80%보다 가까우면 겹친 만큼, 같은 꽃·색이
-// 반지름 합의 1.35배 안에 있으면 조금 더한다 (시안과 같은 값)
+// 자리 비용: 이미 놓인 꽃과 반지름 합의 60%보다 가까우면 겹친 만큼, 같은 꽃·색이
+// 반지름 합의 1.35배 안에 있으면 조금 더한다 (60%는 Phase 34에서 80%를 낮춘 값)
 fn placement_cost(stem: &Stem, radius: f64, (x, y): (f64, f64), placed: &[PlacedFlower]) -> f64 {
     let mut cost = 0.0;
     for q in placed {
         let d = (q.x_mm - x).hypot(q.y_mm - y);
         let touch = q.diameter_mm / 2.0 + radius;
-        let allowed = touch * 0.8;
+        let allowed = touch * 0.6;
         if d < allowed {
             cost += (allowed - d) / allowed * 3.0;
         }
@@ -1088,7 +1089,7 @@ mod tests {
 
     #[test]
     fn spreads_flowers_so_none_sits_on_top_of_another() {
-        // 자리 비용 덕분에 꽃 중심끼리 반지름 합의 절반보다 가까이 붙지 않아야 한다
+        // 자리 비용 덕분에 꽃 중심끼리 반지름 합의 MIN_GAP_RATIO(35%)보다 가까이 붙지 않아야 한다
         // (AI가 가려진 꽃을 빼먹는 문제를 줄이는 첫 단계). 여러 seed에서 확인한다
         let region = region_for(Shape::Round, 10);
         let stems = vec![main_stem("red"); 10];
@@ -1097,7 +1098,10 @@ mod tests {
             for (i, a) in placed.iter().enumerate() {
                 for b in &placed[i + 1..] {
                     let touch = (a.diameter_mm + b.diameter_mm) / 2.0;
-                    assert!(distance(a, b) > touch * 0.5, "seed {seed}: {a:?} / {b:?}");
+                    assert!(
+                        distance(a, b) > touch * MIN_GAP_RATIO,
+                        "seed {seed}: {a:?} / {b:?}"
+                    );
                 }
             }
         }
