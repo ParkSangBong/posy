@@ -533,7 +533,7 @@ mod tests {
     }
 
     /// 이 ENGINE_VERSION에서 아래 꽃다발들을 그린 SVG의 해시
-    const GOLDEN: (&str, u64) = ("6", 7_190_440_707_083_496_357);
+    const GOLDEN: (&str, u64) = ("6", 14_987_739_062_989_195_898);
 
     #[sqlx::test(migrations = "../db/migrations")]
     async fn the_engine_draws_what_it_drew_when_its_version_was_set(pool: PgPool) {

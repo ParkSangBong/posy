@@ -332,6 +332,9 @@ pub enum Row {
     Back,
     /// 뒷줄로 먼저 보낸 옆모습 꽃(카라·튤립): 더 작게
     BackSide,
+    /// 뒷줄로 먼저 보낸 꽃대 꽃(스토크·델피니움): 띠보다 위에만 선다.
+    /// render가 꽃을 계산보다 크게 그려서, 가운데에 두면 앞줄 꽃에 가려졌다
+    BackSpike,
     /// 앞줄: 아래쪽에 조금 크게
     Front,
 }
@@ -360,7 +363,11 @@ pub fn assign_rows(order: &[&Stem]) -> Vec<Row> {
     if mixed {
         for (row, s) in rows.iter_mut().zip(order) {
             if early(s) {
-                *row = if side(s) { Row::BackSide } else { Row::Back };
+                *row = if side(s) {
+                    Row::BackSide
+                } else {
+                    Row::BackSpike
+                };
                 backs += 1;
             }
         }
@@ -389,7 +396,7 @@ pub const FRONT_SCALE: f64 = 1.05;
 pub fn row_scale(row: Row) -> f64 {
     match row {
         Row::Free => 1.0,
-        Row::Back => BACK_SCALE,
+        Row::Back | Row::BackSpike => BACK_SCALE,
         Row::BackSide => BACK_SIDE_SCALE,
         Row::Front => FRONT_SCALE,
     }
@@ -407,6 +414,7 @@ pub fn row_allows(row: Row, region: &Region, y: f64) -> bool {
     match row {
         Row::Free => true,
         Row::Back | Row::BackSide => y <= band,
+        Row::BackSpike => y <= -band,
         Row::Front => y >= -band,
     }
 }
@@ -414,9 +422,9 @@ pub fn row_allows(row: Row, region: &Region, y: f64) -> bool {
 /// 다른 줄 꽃과 겹칠 때 비용에 곱하는 값. 앞줄이 뒷줄을 조금 가려야 층이 생긴다
 pub const CROSS_ROW_WEIGHT: f64 = 0.5;
 
-// 같은 줄인가 (뒷줄의 두 종류는 같은 줄로 본다)
+// 같은 줄인가 (뒷줄의 세 종류는 같은 줄로 본다)
 fn same_row(a: Row, b: Row) -> bool {
-    let back = |r| matches!(r, Row::Back | Row::BackSide);
+    let back = |r| matches!(r, Row::Back | Row::BackSide | Row::BackSpike);
     a == b || (back(a) && back(b))
 }
 
@@ -1348,6 +1356,39 @@ mod tests {
     }
 
     #[test]
+    fn spike_row_stays_above_the_middle_band() {
+        // 꽃대 꽃은 띠보다 위(y ≤ −띠)에만 선다. 가운데에 두면 크게 그려지는 앞줄 꽃에 가려졌다
+        let region = region_for(Shape::Round, 5);
+        let (_, top, _, bottom) = region.bounding_box();
+        let band = (bottom - top) * ROW_BAND;
+        assert!(row_allows(Row::BackSpike, &region, -band - 1.0));
+        assert!(row_allows(Row::BackSpike, &region, -band));
+        assert!(!row_allows(Row::BackSpike, &region, 0.0));
+        assert!(!row_allows(Row::BackSpike, &region, band));
+    }
+
+    #[test]
+    fn spike_flower_goes_above_the_band_among_other_flowers() {
+        // b1 구성: 델피니움은 어느 seed에서도 띠보다 위에 놓인다
+        let stems = vec![
+            stem("calla", Role::Main, 60.0),
+            stem("carnation", Role::Main, 60.0),
+            stem("carnation", Role::Main, 60.0),
+            stem("carnation", Role::Main, 60.0),
+            stem("delphinium", Role::Main, 40.0),
+        ];
+        let region = region_for(Shape::Round, 5);
+        for seed in 0..20 {
+            let placed = place_mains(&stems, &region, 0.88, &mut Rng::new(seed));
+            let spike = placed.iter().find(|p| p.flower == "delphinium").unwrap();
+            assert!(
+                row_allows(Row::BackSpike, &region, spike.y_mm),
+                "{seed}: {spike:?}"
+            );
+        }
+    }
+
+    #[test]
     fn two_flowers_keep_their_size() {
         // 두 송이는 줄을 나누지 않으니 크기 배율도 1이다
         let region = region_for(Shape::Round, 2);
@@ -1940,7 +1981,10 @@ mod tests {
         // b1(카라 1, 카네이션 3, 델피니움 1): 카라와 델피니움이 뒷줄 두 자리를 먼저 차지한다
         use Row::*;
         let stems = mains(&["carnation", "carnation", "calla", "carnation", "delphinium"]);
-        assert_eq!(rows_of(&stems), vec![Front, Front, BackSide, Front, Back]);
+        assert_eq!(
+            rows_of(&stems),
+            vec![Front, Front, BackSide, Front, BackSpike]
+        );
     }
 
     #[test]
@@ -1966,6 +2010,7 @@ mod tests {
         assert_eq!(row_scale(Row::Free), 1.0);
         assert_eq!(row_scale(Row::Back), BACK_SCALE);
         assert_eq!(row_scale(Row::BackSide), BACK_SIDE_SCALE);
+        assert_eq!(row_scale(Row::BackSpike), BACK_SCALE);
         assert_eq!(row_scale(Row::Front), FRONT_SCALE);
         // const 블록: 상수끼리의 비교라 컴파일할 때 검사한다
         const { assert!(BACK_SIDE_SCALE < BACK_SCALE && BACK_SCALE < 1.0 && 1.0 < FRONT_SCALE) };
