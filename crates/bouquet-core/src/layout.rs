@@ -399,6 +399,42 @@ pub fn row_allows(row: Row, region: &Region, y: f64) -> bool {
     }
 }
 
+/// 다른 줄 꽃과 겹칠 때 비용에 곱하는 값. 앞줄이 뒷줄을 조금 가려야 층이 생긴다
+pub const CROSS_ROW_WEIGHT: f64 = 0.5;
+
+// 같은 줄인가 (뒷줄의 두 종류는 같은 줄로 본다)
+fn same_row(a: Row, b: Row) -> bool {
+    let back = |r| matches!(r, Row::Back | Row::BackSide);
+    a == b || (back(a) && back(b))
+}
+
+/// 줄을 따지는 자리 비용. `placed`와 `rows`는 같은 순서로 짝을 이룬다.
+/// 다른 줄 꽃과의 겹침은 CROSS_ROW_WEIGHT만 센다. 줄이 없거나(Free) 꽃대 꽃이면 전부 센다:
+/// 꽃대 꽃이 반쯤 가려지면 AI가 가려진 조각을 다른 꽃으로 그렸다
+pub fn row_cost(
+    stem: &Stem,
+    row: Row,
+    radius: f64,
+    pos: (f64, f64),
+    placed: &[PlacedFlower],
+    rows: &[Row],
+) -> f64 {
+    placed
+        .iter()
+        .zip(rows)
+        .map(|(q, &q_row)| {
+            let full = row == Row::Free
+                || q_row == Row::Free
+                || same_row(row, q_row)
+                || is_spike(q)
+                || SPIKE_FLOWERS.contains(&stem.flower.as_str());
+            let weight = if full { 1.0 } else { CROSS_ROW_WEIGHT };
+            // slice::from_ref: 꽃 하나를 복사 없이 길이 1짜리 목록처럼 빌려 준다
+            weight * placement_cost(stem, radius, pos, std::slice::from_ref(q))
+        })
+        .sum()
+}
+
 /// 라운드·원사이드·한 송이는 주인공 꽃을 영역의 0.88배 안쪽에 둔다(가장자리는 필러·잎 몫).
 /// 내추럴은 성기게 퍼지도록 영역 끝까지 쓴다 (시안과 같은 값)
 pub const MAIN_INNER: f64 = 0.88;
@@ -1820,6 +1856,42 @@ mod tests {
         for y in [-ry, 0.0, ry] {
             assert!(row_allows(Row::Free, &region, y)); // 줄 없음은 어디든
         }
+    }
+
+    #[test]
+    fn overlapping_the_other_row_costs_half_unless_it_is_a_spike() {
+        let placed = |flower: &str| PlacedFlower {
+            flower: flower.into(),
+            color: "red".into(),
+            role: Role::Main,
+            x_mm: 0.0,
+            y_mm: 0.0,
+            diameter_mm: 60.0,
+            rotation_deg: 0.0,
+        };
+        let carnation = stem("carnation", Role::Main, 60.0);
+        let pos = (10.0, 0.0); // 이미 놓인 꽃과 많이 겹치는 자리
+        let cost = |row, q: &PlacedFlower| {
+            row_cost(
+                &carnation,
+                row,
+                30.0,
+                pos,
+                std::slice::from_ref(q),
+                &[Row::Back],
+            )
+        };
+
+        let rose = placed("rose");
+        let same = cost(Row::Back, &rose);
+        assert!(same > 0.0);
+        assert_eq!(cost(Row::BackSide, &rose), same); // 뒷줄끼리는 같은 줄
+        assert_eq!(cost(Row::Front, &rose), same * CROSS_ROW_WEIGHT); // 다른 줄은 절반
+        assert_eq!(cost(Row::Free, &rose), same);
+
+        // 꽃대 꽃은 앞줄이 가리지 못하게 전부 센다
+        let delphinium = placed("delphinium");
+        assert_eq!(cost(Row::Front, &delphinium), cost(Row::Back, &delphinium));
     }
 }
 
