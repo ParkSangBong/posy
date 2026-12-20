@@ -108,10 +108,11 @@ pub fn expand_stems(input: &BouquetInput, catalog: &Catalog) -> Vec<Stem> {
 pub const MAIN_TRIES: usize = 12;
 /// 그 안에 심하게 포개지지 않는 자리가 없으면 이만큼까지 더 뽑아 본다
 pub const MAX_MAIN_TRIES: usize = 200;
-/// 꽃 중심끼리 반지름 합의 이 비율보다 가까우면 "심하게 포개짐". AI가 가려진 꽃을 빼먹기 쉽다
-pub const MIN_GAP_RATIO: f64 = 0.5;
-/// 주인공 꽃 지름을 흔드는 폭 (±8%)
-pub const SIZE_JITTER: f64 = 0.08;
+/// 꽃 중심끼리 반지름 합의 이 비율보다 가까우면 "심하게 포개짐". AI가 가려진 꽃을 빼먹기 쉽다.
+/// 0.5에서 0.35로 낮춰 꽃끼리 조금 더 붙을 수 있게 했다(Phase 34 실험 L1)
+pub const MIN_GAP_RATIO: f64 = 0.35;
+/// 주인공 꽃 지름을 흔드는 폭 (±15%). 크기가 고르면 꽃다발이 찍어 낸 듯 보인다(Phase 34)
+pub const SIZE_JITTER: f64 = 0.15;
 /// 어떤 꽃과도 심하게 포개지지 않는가
 fn is_clear(radius: f64, (x, y): (f64, f64), placed: &[PlacedFlower]) -> bool {
     placed.iter().all(|q| {
@@ -123,8 +124,8 @@ fn is_clear(radius: f64, (x, y): (f64, f64), placed: &[PlacedFlower]) -> bool {
 // 원사이드 원근감: 꼭짓점의 꽃은 0.82배, 밑변의 꽃은 1.08배 (시안과 같은 값)
 pub const PERSPECTIVE_APEX: f64 = 0.82;
 pub const PERSPECTIVE_BASE: f64 = 1.08;
-/// 꽃 회전 범위 (±20도). 옆모습 꽃(튤립·카라)을 거꾸로 돌리지 않을 만큼만
-pub const MAX_ROTATION_DEG: f64 = 20.0;
+/// 꽃 회전 범위 (±28도). 옆모습 꽃(튤립·카라)을 거꾸로 돌리지 않을 만큼만
+pub const MAX_ROTATION_DEG: f64 = 28.0;
 
 /// 주인공 꽃을 한 송이씩 놓는다. 순서를 섞은 뒤, 송이마다 후보 자리를 최소 MAIN_TRIES개 뽑아
 /// "이미 놓인 꽃과 많이 겹치거나, 같은 꽃·색이 바로 옆인" 정도(비용)가 가장 낮은 자리를 고른다.
@@ -140,19 +141,31 @@ pub fn place_mains(
     // 같은 색이 입력 순서대로 몰려 놓이지 않게 순서를 섞는다
     let mut order: Vec<&Stem> = stems.iter().collect();
     shuffle(&mut order, rng);
+    // 앞뒤 줄을 정한다 (rows[i]가 order[i]의 줄)
+    let rows = assign_rows(&order);
 
     let mut placed: Vec<PlacedFlower> = Vec::with_capacity(stems.len());
-    for stem in order {
-        let radius = stem.head_size_mm / 2.0 * rng.range(1.0 - SIZE_JITTER, 1.0 + SIZE_JITTER);
+    // zip: 꽃과 그 줄을 짝지어 하나씩 꺼낸다
+    for (stem, &row) in order.into_iter().zip(&rows) {
+        let radius = stem.head_size_mm / 2.0
+            * rng.range(1.0 - SIZE_JITTER, 1.0 + SIZE_JITTER)
+            * row_scale(row);
 
         let mut best = (0.0, 0.0);
         let mut best_cost = f64::INFINITY;
         for attempt in 1..=MAX_MAIN_TRIES {
             // 안쪽 영역(inner배)에서 고르게 뽑는다. 시안은 중심 쪽으로 몰아 뽑아서
             // 꽃이 많으면 가운데에서 심하게 포개졌다(10송이 배치의 81%)
-            let (x, y) = region.sample(rng);
-            let candidate = (x * inner, y * inner);
-            let cost = placement_cost(stem, radius, candidate, &placed);
+            // 그 줄이 설 수 없는 높이면 다시 뽑는다(시도 횟수에 세지 않는다).
+            // loop는 break에 준 값을 돌려주는 식이다
+            let candidate = loop {
+                let (x, y) = region.sample(rng);
+                let c = (x * inner, y * inner);
+                if row_allows(row, region, c.1) {
+                    break c;
+                }
+            };
+            let cost = row_cost(stem, row, radius, candidate, &placed, &rows);
             if cost < best_cost {
                 best_cost = cost;
                 best = candidate;
@@ -176,14 +189,14 @@ pub fn place_mains(
     placed
 }
 
-// 자리 비용: 이미 놓인 꽃과 반지름 합의 80%보다 가까우면 겹친 만큼, 같은 꽃·색이
-// 반지름 합의 1.35배 안에 있으면 조금 더한다 (시안과 같은 값)
+// 자리 비용: 이미 놓인 꽃과 반지름 합의 60%보다 가까우면 겹친 만큼, 같은 꽃·색이
+// 반지름 합의 1.35배 안에 있으면 조금 더한다 (60%는 Phase 34에서 80%를 낮춘 값)
 fn placement_cost(stem: &Stem, radius: f64, (x, y): (f64, f64), placed: &[PlacedFlower]) -> f64 {
     let mut cost = 0.0;
     for q in placed {
         let d = (q.x_mm - x).hypot(q.y_mm - y);
         let touch = q.diameter_mm / 2.0 + radius;
-        let allowed = touch * 0.8;
+        let allowed = touch * 0.6;
         if d < allowed {
             cost += (allowed - d) / allowed * 3.0;
         }
@@ -307,6 +320,139 @@ pub const SPIKE_FLOWERS: &[&str] = &["stock", "delphinium"];
 
 fn is_spike(f: &PlacedFlower) -> bool {
     SPIKE_FLOWERS.contains(&f.flower.as_str())
+}
+
+/// 앞뒤 깊이 배치에서 주인공 꽃 한 송이가 설 줄 (Phase 34).
+/// 꽃집 꽃다발처럼 뒷줄은 위쪽에 조금 작게, 앞줄은 아래쪽에 조금 크게 둔다
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Row {
+    /// 줄을 나누지 않는다(주인공 꽃이 MIN_STEMS_FOR_ROWS송이 미만). 지금까지와 같다
+    Free,
+    /// 뒷줄: 위쪽에 조금 작게
+    Back,
+    /// 뒷줄로 먼저 보낸 옆모습 꽃(카라·튤립): 더 작게
+    BackSide,
+    /// 뒷줄로 먼저 보낸 꽃대 꽃(스토크·델피니움): 띠보다 위에만 선다.
+    /// render가 꽃을 계산보다 크게 그려서, 가운데에 두면 앞줄 꽃에 가려졌다
+    BackSpike,
+    /// 앞줄: 아래쪽에 조금 크게
+    Front,
+}
+
+/// 옆모습이 예쁜 꽃. 앞에 정면으로 크게 두면 꽃다발에서 떡하니 튀어서 뒷줄로 보낸다
+pub const SIDE_VIEW_FLOWERS: &[&str] = &["calla", "tulip"];
+/// 주인공 꽃이 이만큼 이상일 때만 앞뒤 줄로 나눈다 (한 송이·두 송이는 나눌 깊이가 없다)
+pub const MIN_STEMS_FOR_ROWS: usize = 3;
+
+/// 놓을 순서대로 받은 주인공 꽃의 줄을 정한다(돌려주는 순서 = 받은 순서).
+/// 절반(내림)을 뒷줄로 보내되, 다른 꽃과 섞여 있으면 옆모습 꽃과 꽃대 꽃을 먼저 보낸다.
+/// 먼저 보낼 꽃이 절반보다 많으면 그 꽃들은 모두 뒷줄이다
+pub fn assign_rows(order: &[&Stem]) -> Vec<Row> {
+    let n = order.len();
+    if n < MIN_STEMS_FOR_ROWS {
+        return vec![Row::Free; n];
+    }
+    let side = |s: &Stem| SIDE_VIEW_FLOWERS.contains(&s.flower.as_str());
+    let early = |s: &Stem| side(s) || SPIKE_FLOWERS.contains(&s.flower.as_str());
+    let early_count = order.iter().filter(|s| early(s)).count();
+    // 모두 먼저 보낼 꽃이면(튤립만 7송이 등) 가릴 것이 없으니 보통처럼 나눈다
+    let mixed = early_count < n;
+
+    let mut rows = vec![Row::Front; n];
+    let mut backs = 0;
+    if mixed {
+        for (row, s) in rows.iter_mut().zip(order) {
+            if early(s) {
+                *row = if side(s) {
+                    Row::BackSide
+                } else {
+                    Row::BackSpike
+                };
+                backs += 1;
+            }
+        }
+    }
+    // 남은 뒷줄 자리는 앞에서부터 채운다
+    for (row, s) in rows.iter_mut().zip(order) {
+        if backs >= n / 2 {
+            break;
+        }
+        if !(mixed && early(s)) {
+            *row = Row::Back;
+            backs += 1;
+        }
+    }
+    rows
+}
+
+/// 뒷줄 꽃 크기 배율. 멀리 있는 꽃이 작아 보이는 원근감
+pub const BACK_SCALE: f64 = 0.9;
+/// 뒷줄로 보낸 옆모습 꽃(카라·튤립) 배율. 한 송이가 떡하니 튀지 않게 더 작게
+pub const BACK_SIDE_SCALE: f64 = 0.8;
+/// 앞줄 꽃 크기 배율
+pub const FRONT_SCALE: f64 = 1.05;
+
+/// 줄에 따라 꽃 지름에 곱하는 배율
+pub fn row_scale(row: Row) -> f64 {
+    match row {
+        Row::Free => 1.0,
+        Row::Back | Row::BackSpike => BACK_SCALE,
+        Row::BackSide => BACK_SIDE_SCALE,
+        Row::Front => FRONT_SCALE,
+    }
+}
+
+/// 두 줄이 섞이는 가운데 띠의 절반 높이(영역 높이의 비율).
+/// 뒷줄은 중심에서 이만큼 아래까지, 앞줄은 이만큼 위까지 올 수 있다.
+/// 위아래로 딱 나누면 꽃이 흩어져 포장지가 많이 보였다(Phase 34 실험)
+pub const ROW_BAND: f64 = 0.15;
+
+/// 그 줄의 꽃이 높이 y(아래로 갈수록 큼)에 설 수 있는가. 뒷줄은 위쪽, 앞줄은 아래쪽
+pub fn row_allows(row: Row, region: &Region, y: f64) -> bool {
+    let (_, top, _, bottom) = region.bounding_box();
+    let band = (bottom - top) * ROW_BAND;
+    match row {
+        Row::Free => true,
+        Row::Back | Row::BackSide => y <= band,
+        Row::BackSpike => y <= -band,
+        Row::Front => y >= -band,
+    }
+}
+
+/// 다른 줄 꽃과 겹칠 때 비용에 곱하는 값. 앞줄이 뒷줄을 조금 가려야 층이 생긴다
+pub const CROSS_ROW_WEIGHT: f64 = 0.5;
+
+// 같은 줄인가 (뒷줄의 세 종류는 같은 줄로 본다)
+fn same_row(a: Row, b: Row) -> bool {
+    let back = |r| matches!(r, Row::Back | Row::BackSide | Row::BackSpike);
+    a == b || (back(a) && back(b))
+}
+
+/// 줄을 따지는 자리 비용. `placed`와 `rows`는 같은 순서로 짝을 이룬다.
+/// 다른 줄 꽃과의 겹침은 CROSS_ROW_WEIGHT만 센다. 줄이 없거나(Free) 꽃대 꽃이면 전부 센다:
+/// 꽃대 꽃이 반쯤 가려지면 AI가 가려진 조각을 다른 꽃으로 그렸다
+pub fn row_cost(
+    stem: &Stem,
+    row: Row,
+    radius: f64,
+    pos: (f64, f64),
+    placed: &[PlacedFlower],
+    rows: &[Row],
+) -> f64 {
+    placed
+        .iter()
+        .zip(rows)
+        .map(|(q, &q_row)| {
+            let full = row == Row::Free
+                || q_row == Row::Free
+                || same_row(row, q_row)
+                || is_spike(q)
+                || SPIKE_FLOWERS.contains(&stem.flower.as_str());
+            let weight = if full { 1.0 } else { CROSS_ROW_WEIGHT };
+            // slice::from_ref: 꽃 하나를 복사 없이 길이 1짜리 목록처럼 빌려 준다
+            weight * placement_cost(stem, radius, pos, std::slice::from_ref(q))
+        })
+        .sum()
 }
 
 /// 라운드·원사이드·한 송이는 주인공 꽃을 영역의 0.88배 안쪽에 둔다(가장자리는 필러·잎 몫).
@@ -691,6 +837,9 @@ mod tests {
             flowers: vec![
                 flower("rose", Role::Main, 70),
                 flower("stock", Role::Main, 40),
+                flower("calla", Role::Main, 60),
+                flower("carnation", Role::Main, 60),
+                flower("delphinium", Role::Main, 40),
                 flower("gypsophila", Role::Filler, 8),
                 flower("eucalyptus", Role::Greenery, 40),
             ],
@@ -1059,7 +1208,7 @@ mod tests {
                         "{shape:?} 안쪽 영역 밖: {p:?}"
                     );
                     assert!(p.rotation_deg.abs() <= MAX_ROTATION_DEG, "{p:?}");
-                    // 지름 = 70mm × 흔들기(±8%) × 원근감(원사이드만 0.82~1.08)
+                    // 지름 = 70mm × 흔들기(±15%) × 원근감(원사이드만 0.82~1.08) × 줄 배율(0.8~1.05)
                     let (lo, hi) = if shape == Shape::OneSide {
                         (PERSPECTIVE_APEX, PERSPECTIVE_BASE)
                     } else {
@@ -1067,8 +1216,8 @@ mod tests {
                     };
                     let ratio = p.diameter_mm / 70.0;
                     assert!(
-                        ratio >= lo * (1.0 - SIZE_JITTER) - 1e-9
-                            && ratio <= hi * (1.0 + SIZE_JITTER) + 1e-9,
+                        ratio >= lo * BACK_SIDE_SCALE * (1.0 - SIZE_JITTER) - 1e-9
+                            && ratio <= hi * FRONT_SCALE * (1.0 + SIZE_JITTER) + 1e-9,
                         "{shape:?} {ratio}"
                     );
                 }
@@ -1088,7 +1237,7 @@ mod tests {
 
     #[test]
     fn spreads_flowers_so_none_sits_on_top_of_another() {
-        // 자리 비용 덕분에 꽃 중심끼리 반지름 합의 절반보다 가까이 붙지 않아야 한다
+        // 자리 비용 덕분에 꽃 중심끼리 반지름 합의 MIN_GAP_RATIO(35%)보다 가까이 붙지 않아야 한다
         // (AI가 가려진 꽃을 빼먹는 문제를 줄이는 첫 단계). 여러 seed에서 확인한다
         let region = region_for(Shape::Round, 10);
         let stems = vec![main_stem("red"); 10];
@@ -1097,7 +1246,10 @@ mod tests {
             for (i, a) in placed.iter().enumerate() {
                 for b in &placed[i + 1..] {
                     let touch = (a.diameter_mm + b.diameter_mm) / 2.0;
-                    assert!(distance(a, b) > touch * 0.5, "seed {seed}: {a:?} / {b:?}");
+                    assert!(
+                        distance(a, b) > touch * MIN_GAP_RATIO,
+                        "seed {seed}: {a:?} / {b:?}"
+                    );
                 }
             }
         }
@@ -1125,6 +1277,131 @@ mod tests {
             mean(&top),
             mean(&bottom)
         );
+    }
+
+    // 흔들기(±15%) 안에 드는 배율인가
+    fn within_jitter(ratio: f64) -> bool {
+        (1.0 - SIZE_JITTER - 1e-9..=1.0 + SIZE_JITTER + 1e-9).contains(&ratio)
+    }
+
+    #[test]
+    fn back_half_stays_up_and_front_half_stays_down() {
+        // 같은 장미만 있으면 놓는 순서의 앞 절반이 뒷줄이다
+        for shape in [Shape::Round, Shape::OneSide, Shape::Natural] {
+            let region = region_for(shape, 10);
+            for seed in 0..20 {
+                let placed = place_mains(
+                    &vec![main_stem("red"); 10],
+                    &region,
+                    0.88,
+                    &mut Rng::new(seed),
+                );
+                for p in &placed[..5] {
+                    assert!(
+                        row_allows(Row::Back, &region, p.y_mm),
+                        "{shape:?} {seed}: {p:?}"
+                    );
+                }
+                for p in &placed[5..] {
+                    assert!(
+                        row_allows(Row::Front, &region, p.y_mm),
+                        "{shape:?} {seed}: {p:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn back_half_is_drawn_smaller_than_the_front_half() {
+        // 둥근 모양(원근감 없음): 뒷줄은 0.9배, 앞줄은 1.05배를 기준으로 ±15% 흔들린다
+        let region = region_for(Shape::Round, 10);
+        for seed in 0..20 {
+            let placed = place_mains(
+                &vec![main_stem("red"); 10],
+                &region,
+                0.88,
+                &mut Rng::new(seed),
+            );
+            for (i, p) in placed.iter().enumerate() {
+                let scale = if i < 5 { BACK_SCALE } else { FRONT_SCALE };
+                assert!(within_jitter(p.diameter_mm / 70.0 / scale), "{seed}: {p:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn side_view_flower_goes_up_and_smaller_among_other_flowers() {
+        // b1 구성(카라 1 + 카네이션 3 + 델피니움 1): 카라는 어느 seed에서도 뒷줄 높이에 0.8배로 놓인다
+        let stems = vec![
+            stem("calla", Role::Main, 60.0),
+            stem("carnation", Role::Main, 60.0),
+            stem("carnation", Role::Main, 60.0),
+            stem("carnation", Role::Main, 60.0),
+            stem("delphinium", Role::Main, 40.0),
+        ];
+        let region = region_for(Shape::Round, 5);
+        for seed in 0..20 {
+            let placed = place_mains(&stems, &region, 0.88, &mut Rng::new(seed));
+            let calla = placed.iter().find(|p| p.flower == "calla").unwrap();
+            assert!(
+                row_allows(Row::BackSide, &region, calla.y_mm),
+                "{seed}: {calla:?}"
+            );
+            assert!(
+                within_jitter(calla.diameter_mm / 60.0 / BACK_SIDE_SCALE),
+                "{seed}: {calla:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn spike_row_stays_above_the_middle_band() {
+        // 꽃대 꽃은 띠보다 위(y ≤ −띠)에만 선다. 가운데에 두면 크게 그려지는 앞줄 꽃에 가려졌다
+        let region = region_for(Shape::Round, 5);
+        let (_, top, _, bottom) = region.bounding_box();
+        let band = (bottom - top) * ROW_BAND;
+        assert!(row_allows(Row::BackSpike, &region, -band - 1.0));
+        assert!(row_allows(Row::BackSpike, &region, -band));
+        assert!(!row_allows(Row::BackSpike, &region, 0.0));
+        assert!(!row_allows(Row::BackSpike, &region, band));
+    }
+
+    #[test]
+    fn spike_flower_goes_above_the_band_among_other_flowers() {
+        // b1 구성: 델피니움은 어느 seed에서도 띠보다 위에 놓인다
+        let stems = vec![
+            stem("calla", Role::Main, 60.0),
+            stem("carnation", Role::Main, 60.0),
+            stem("carnation", Role::Main, 60.0),
+            stem("carnation", Role::Main, 60.0),
+            stem("delphinium", Role::Main, 40.0),
+        ];
+        let region = region_for(Shape::Round, 5);
+        for seed in 0..20 {
+            let placed = place_mains(&stems, &region, 0.88, &mut Rng::new(seed));
+            let spike = placed.iter().find(|p| p.flower == "delphinium").unwrap();
+            assert!(
+                row_allows(Row::BackSpike, &region, spike.y_mm),
+                "{seed}: {spike:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn two_flowers_keep_their_size() {
+        // 두 송이는 줄을 나누지 않으니 크기 배율도 1이다
+        let region = region_for(Shape::Round, 2);
+        for seed in 0..20 {
+            for p in place_mains(
+                &vec![main_stem("red"); 2],
+                &region,
+                0.88,
+                &mut Rng::new(seed),
+            ) {
+                assert!(within_jitter(p.diameter_mm / 70.0), "{seed}: {p:?}");
+            }
+        }
     }
 
     // ---- place_fillers ----
@@ -1335,6 +1612,25 @@ mod tests {
                 item("rose", "cream", 3),
                 item("gypsophila", "white", 6),
                 item("eucalyptus", "sage_green", 5),
+            ],
+        }
+    }
+
+    // Phase 24 시험 꽃다발 b1: 카라 1 + 카네이션 3 + 델피니움 1
+    fn b1() -> BouquetInput {
+        let item = |flower: &str, color: &str, stems| ItemInput {
+            flower: flower.into(),
+            color: color.into(),
+            stems,
+        };
+        BouquetInput {
+            shape: Shape::Round,
+            size: Some(Size::S),
+            wrapping: "kraft".into(),
+            items: vec![
+                item("calla", "yellow", 1),
+                item("carnation", "white", 3),
+                item("delphinium", "light_blue", 1),
             ],
         }
     }
@@ -1631,6 +1927,15 @@ mod tests {
     }
 
     #[test]
+    fn chosen_b1_scene_hides_no_main_flower() {
+        // 꽃대 꽃(델피니움)은 다른 줄 꽃과의 겹침도 전부 세므로, 고른 장면에서 가려지지 않는다
+        for seed in 0..10 {
+            let s = score(&layout(&b1(), &catalog(), seed));
+            assert!(s.min_visibility >= MIN_VISIBILITY, "seed {seed}: {s:?}");
+        }
+    }
+
+    #[test]
     fn choosing_beats_a_single_candidate_on_average() {
         // 1위를 고른 장면의 평균 점수가 후보 하나를 그냥 쓴 것보다 높다
         let input = t1(Shape::Round);
@@ -1640,6 +1945,133 @@ mod tests {
             single += score(&place_candidate(&input, &catalog(), &mut Rng::new(seed))).total;
         }
         assert!(chosen > single, "고른 것 {chosen} / 하나 {single}");
+    }
+
+    // 줄 나누기 테스트용: 이름만 다른 주인공 꽃
+    fn mains(names: &[&str]) -> Vec<Stem> {
+        names.iter().map(|n| stem(n, Role::Main, 60.0)).collect()
+    }
+
+    // iter().collect(): Vec<Stem>을 빌린 참조 목록 Vec<&Stem>으로 바꾼다
+    fn rows_of(stems: &[Stem]) -> Vec<Row> {
+        assign_rows(&stems.iter().collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn fewer_than_three_mains_are_not_split_into_rows() {
+        assert_eq!(
+            rows_of(&mains(&["rose", "rose"])),
+            vec![Row::Free, Row::Free]
+        );
+        assert_eq!(rows_of(&mains(&["rose"])), vec![Row::Free]);
+    }
+
+    #[test]
+    fn sends_the_first_half_to_the_back_row() {
+        // 5송이 → 절반(내림) 2송이가 뒷줄
+        use Row::*;
+        assert_eq!(
+            rows_of(&mains(&["rose"; 5])),
+            vec![Back, Back, Front, Front, Front]
+        );
+    }
+
+    #[test]
+    fn side_view_and_spike_flowers_go_back_first_when_mixed() {
+        // b1(카라 1, 카네이션 3, 델피니움 1): 카라와 델피니움이 뒷줄 두 자리를 먼저 차지한다
+        use Row::*;
+        let stems = mains(&["carnation", "carnation", "calla", "carnation", "delphinium"]);
+        assert_eq!(
+            rows_of(&stems),
+            vec![Front, Front, BackSide, Front, BackSpike]
+        );
+    }
+
+    #[test]
+    fn early_flowers_fill_the_back_even_past_half() {
+        // 카라 3송이 + 장미 1송이: 카라는 모두 뒷줄, 장미는 앞줄
+        use Row::*;
+        let stems = mains(&["calla", "calla", "calla", "rose"]);
+        assert_eq!(rows_of(&stems), vec![BackSide, BackSide, BackSide, Front]);
+    }
+
+    #[test]
+    fn a_bouquet_of_only_side_view_flowers_splits_normally() {
+        // 튤립만 7송이(b5): 먼저 보낼 꽃을 가리지 않고 3송이만 뒷줄, 작게 그리지도 않는다
+        use Row::*;
+        assert_eq!(
+            rows_of(&mains(&["tulip"; 7])),
+            vec![Back, Back, Back, Front, Front, Front, Front]
+        );
+    }
+
+    #[test]
+    fn back_rows_are_drawn_smaller_and_the_front_row_larger() {
+        assert_eq!(row_scale(Row::Free), 1.0);
+        assert_eq!(row_scale(Row::Back), BACK_SCALE);
+        assert_eq!(row_scale(Row::BackSide), BACK_SIDE_SCALE);
+        assert_eq!(row_scale(Row::BackSpike), BACK_SCALE);
+        assert_eq!(row_scale(Row::Front), FRONT_SCALE);
+        // const 블록: 상수끼리의 비교라 컴파일할 때 검사한다
+        const { assert!(BACK_SIDE_SCALE < BACK_SCALE && BACK_SCALE < 1.0 && 1.0 < FRONT_SCALE) };
+    }
+
+    #[test]
+    fn back_row_stays_up_and_front_row_stays_down_except_in_the_middle_band() {
+        let region = region_for(Shape::Round, 10);
+        // let-else: 타원이면 ry를 꺼내고, 아니면 여기 올 수 없다
+        let Region::Ellipse { ry, .. } = region else {
+            unreachable!()
+        };
+        let band = 2.0 * ry * ROW_BAND; // 영역 높이 × 15%
+        for row in [Row::Back, Row::BackSide] {
+            assert!(row_allows(row, &region, -ry)); // 맨 위
+            assert!(row_allows(row, &region, band)); // 띠 아래 끝까지는 된다
+            assert!(!row_allows(row, &region, band + 1.0));
+            assert!(!row_allows(row, &region, ry)); // 맨 아래
+        }
+        assert!(row_allows(Row::Front, &region, ry));
+        assert!(row_allows(Row::Front, &region, -band));
+        assert!(!row_allows(Row::Front, &region, -band - 1.0));
+        for y in [-ry, 0.0, ry] {
+            assert!(row_allows(Row::Free, &region, y)); // 줄 없음은 어디든
+        }
+    }
+
+    #[test]
+    fn overlapping_the_other_row_costs_half_unless_it_is_a_spike() {
+        let placed = |flower: &str| PlacedFlower {
+            flower: flower.into(),
+            color: "red".into(),
+            role: Role::Main,
+            x_mm: 0.0,
+            y_mm: 0.0,
+            diameter_mm: 60.0,
+            rotation_deg: 0.0,
+        };
+        let carnation = stem("carnation", Role::Main, 60.0);
+        let pos = (10.0, 0.0); // 이미 놓인 꽃과 많이 겹치는 자리
+        let cost = |row, q: &PlacedFlower| {
+            row_cost(
+                &carnation,
+                row,
+                30.0,
+                pos,
+                std::slice::from_ref(q),
+                &[Row::Back],
+            )
+        };
+
+        let rose = placed("rose");
+        let same = cost(Row::Back, &rose);
+        assert!(same > 0.0);
+        assert_eq!(cost(Row::BackSide, &rose), same); // 뒷줄끼리는 같은 줄
+        assert_eq!(cost(Row::Front, &rose), same * CROSS_ROW_WEIGHT); // 다른 줄은 절반
+        assert_eq!(cost(Row::Free, &rose), same);
+
+        // 꽃대 꽃은 앞줄이 가리지 못하게 전부 센다
+        let delphinium = placed("delphinium");
+        assert_eq!(cost(Row::Front, &delphinium), cost(Row::Back, &delphinium));
     }
 }
 
