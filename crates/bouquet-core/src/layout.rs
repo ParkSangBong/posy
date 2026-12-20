@@ -310,6 +310,62 @@ fn is_spike(f: &PlacedFlower) -> bool {
     SPIKE_FLOWERS.contains(&f.flower.as_str())
 }
 
+/// 앞뒤 깊이 배치에서 주인공 꽃 한 송이가 설 줄 (Phase 34).
+/// 꽃집 꽃다발처럼 뒷줄은 위쪽에 조금 작게, 앞줄은 아래쪽에 조금 크게 둔다
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Row {
+    /// 줄을 나누지 않는다(주인공 꽃이 MIN_STEMS_FOR_ROWS송이 미만). 지금까지와 같다
+    Free,
+    /// 뒷줄: 위쪽에 조금 작게
+    Back,
+    /// 뒷줄로 먼저 보낸 옆모습 꽃(카라·튤립): 더 작게
+    BackSide,
+    /// 앞줄: 아래쪽에 조금 크게
+    Front,
+}
+
+/// 옆모습이 예쁜 꽃. 앞에 정면으로 크게 두면 꽃다발에서 떡하니 튀어서 뒷줄로 보낸다
+pub const SIDE_VIEW_FLOWERS: &[&str] = &["calla", "tulip"];
+/// 주인공 꽃이 이만큼 이상일 때만 앞뒤 줄로 나눈다 (한 송이·두 송이는 나눌 깊이가 없다)
+pub const MIN_STEMS_FOR_ROWS: usize = 3;
+
+/// 놓을 순서대로 받은 주인공 꽃의 줄을 정한다(돌려주는 순서 = 받은 순서).
+/// 절반(내림)을 뒷줄로 보내되, 다른 꽃과 섞여 있으면 옆모습 꽃과 꽃대 꽃을 먼저 보낸다.
+/// 먼저 보낼 꽃이 절반보다 많으면 그 꽃들은 모두 뒷줄이다
+pub fn assign_rows(order: &[&Stem]) -> Vec<Row> {
+    let n = order.len();
+    if n < MIN_STEMS_FOR_ROWS {
+        return vec![Row::Free; n];
+    }
+    let side = |s: &Stem| SIDE_VIEW_FLOWERS.contains(&s.flower.as_str());
+    let early = |s: &Stem| side(s) || SPIKE_FLOWERS.contains(&s.flower.as_str());
+    let early_count = order.iter().filter(|s| early(s)).count();
+    // 모두 먼저 보낼 꽃이면(튤립만 7송이 등) 가릴 것이 없으니 보통처럼 나눈다
+    let mixed = early_count < n;
+
+    let mut rows = vec![Row::Front; n];
+    let mut backs = 0;
+    if mixed {
+        for (row, s) in rows.iter_mut().zip(order) {
+            if early(s) {
+                *row = if side(s) { Row::BackSide } else { Row::Back };
+                backs += 1;
+            }
+        }
+    }
+    // 남은 뒷줄 자리는 앞에서부터 채운다
+    for (row, s) in rows.iter_mut().zip(order) {
+        if backs >= n / 2 {
+            break;
+        }
+        if !(mixed && early(s)) {
+            *row = Row::Back;
+            backs += 1;
+        }
+    }
+    rows
+}
+
 /// 라운드·원사이드·한 송이는 주인공 꽃을 영역의 0.88배 안쪽에 둔다(가장자리는 필러·잎 몫).
 /// 내추럴은 성기게 퍼지도록 영역 끝까지 쓴다 (시안과 같은 값)
 pub const MAIN_INNER: f64 = 0.88;
@@ -1644,6 +1700,61 @@ mod tests {
             single += score(&place_candidate(&input, &catalog(), &mut Rng::new(seed))).total;
         }
         assert!(chosen > single, "고른 것 {chosen} / 하나 {single}");
+    }
+
+    // 줄 나누기 테스트용: 이름만 다른 주인공 꽃
+    fn mains(names: &[&str]) -> Vec<Stem> {
+        names.iter().map(|n| stem(n, Role::Main, 60.0)).collect()
+    }
+
+    // iter().collect(): Vec<Stem>을 빌린 참조 목록 Vec<&Stem>으로 바꾼다
+    fn rows_of(stems: &[Stem]) -> Vec<Row> {
+        assign_rows(&stems.iter().collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn fewer_than_three_mains_are_not_split_into_rows() {
+        assert_eq!(
+            rows_of(&mains(&["rose", "rose"])),
+            vec![Row::Free, Row::Free]
+        );
+        assert_eq!(rows_of(&mains(&["rose"])), vec![Row::Free]);
+    }
+
+    #[test]
+    fn sends_the_first_half_to_the_back_row() {
+        // 5송이 → 절반(내림) 2송이가 뒷줄
+        use Row::*;
+        assert_eq!(
+            rows_of(&mains(&["rose"; 5])),
+            vec![Back, Back, Front, Front, Front]
+        );
+    }
+
+    #[test]
+    fn side_view_and_spike_flowers_go_back_first_when_mixed() {
+        // b1(카라 1, 카네이션 3, 델피니움 1): 카라와 델피니움이 뒷줄 두 자리를 먼저 차지한다
+        use Row::*;
+        let stems = mains(&["carnation", "carnation", "calla", "carnation", "delphinium"]);
+        assert_eq!(rows_of(&stems), vec![Front, Front, BackSide, Front, Back]);
+    }
+
+    #[test]
+    fn early_flowers_fill_the_back_even_past_half() {
+        // 카라 3송이 + 장미 1송이: 카라는 모두 뒷줄, 장미는 앞줄
+        use Row::*;
+        let stems = mains(&["calla", "calla", "calla", "rose"]);
+        assert_eq!(rows_of(&stems), vec![BackSide, BackSide, BackSide, Front]);
+    }
+
+    #[test]
+    fn a_bouquet_of_only_side_view_flowers_splits_normally() {
+        // 튤립만 7송이(b5): 먼저 보낼 꽃을 가리지 않고 3송이만 뒷줄, 작게 그리지도 않는다
+        use Row::*;
+        assert_eq!(
+            rows_of(&mains(&["tulip"; 7])),
+            vec![Back, Back, Back, Front, Front, Front, Front]
+        );
     }
 }
 
