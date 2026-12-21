@@ -7,12 +7,12 @@ use crate::job::{Job, JobFlower};
 
 /// 작업 하나의 사진화 프롬프트(영어)
 pub fn photo_prompt(job: &Job) -> String {
-    let subject = if job.input.shape == Shape::Single {
-        "a single-stem flower gift"
-    } else {
-        "a florist bouquet"
-    };
     let keep = keep_sentence(job);
+    // Phase 35: 자세한 문장은 한 송이에 꽃을 더 그렸다(seed 12에서 장미 1 → 4송이). 한 송이는 예전 문장(photo-3)
+    if job.input.shape == Shape::Single {
+        return single_prompt(&keep, &job.wrapping_en);
+    }
+    let subject = "a florist bouquet";
     // "do not add any other flowers": Phase 4 사진화에서 틀린 경우는 대부분 AI가 빈자리에 꽃을 더한 것이었다.
     // 초록 잎 금지: 잎을 고르지 않아도 AI가 고사리·잎을 채워 넣어 나뭇잎 묶음처럼 보였다(Phase 10)
     // Phase 35(photo-4): 포장·꽃 질감·빛·배경을 자세히 적어 실제 사진처럼. 시점은 밑그림 그대로 둔다.
@@ -30,6 +30,16 @@ pub fn photo_prompt(job: &Job) -> String {
          in the background. Looks like a real smartphone photo, not a 3D render or studio product shot. \
          Do not add any green leaves, ferns, eucalyptus or other foliage.",
         wrapping = job.wrapping_en
+    )
+}
+
+/// 한 송이 사진화 프롬프트(photo-3 문장 그대로)
+fn single_prompt(keep: &str, wrapping: &str) -> String {
+    format!(
+        "Turn this into a realistic professional photo of a single-stem flower gift wrapped in {wrapping} with a ribbon. \
+         {keep} Do not change the flower types, colors or count, and do not add any other flowers. \
+         Do not add any green leaves, ferns, eucalyptus or other foliage: fill the gaps between the blooms only with the flowers listed above. \
+         The arrangement may be adjusted slightly to look more natural. Soft natural light, plain background."
     )
 }
 
@@ -245,7 +255,8 @@ mod tests {
     }
 
     #[test]
-    fn a_single_stem_is_a_gift_not_a_bouquet() {
+    fn a_single_stem_keeps_the_older_plain_prompt() {
+        // Phase 35: 자세한 문장(F1)은 한 송이에서 장미를 3송이 더 그렸다(seed 12). 한 송이는 예전 문장 A 그대로
         let prompt = photo_prompt(&job(
             Shape::Single,
             vec![
@@ -253,15 +264,13 @@ mod tests {
                 flower("rose", "red", "main", 1),
             ],
         ));
-        assert!(
-            prompt.starts_with(
-                "Turn this into a realistic photo of a single-stem flower gift, as made by a skilled florist"
-            ),
-            "{prompt}"
-        );
-        assert!(
-            prompt.contains("Keep exactly 1 red rose, plus beige pampas grass."),
-            "{prompt}"
+        assert_eq!(
+            prompt,
+            "Turn this into a realistic professional photo of a single-stem flower gift wrapped in brown kraft paper \
+             with a ribbon. Keep exactly 1 red rose, plus beige pampas grass. Do not change the flower types, colors \
+             or count, and do not add any other flowers. Do not add any green leaves, ferns, eucalyptus \
+             or other foliage: fill the gaps between the blooms only with the flowers listed above. \
+             The arrangement may be adjusted slightly to look more natural. Soft natural light, plain background."
         );
     }
 
