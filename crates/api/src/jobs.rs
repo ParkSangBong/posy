@@ -313,6 +313,19 @@ mod tests {
             .unwrap()
     }
 
+    // 만든 시각을 minutes분 전으로 돌린다 (같은 시각이거나 시계가 흔들려도 순서가 정해지게)
+    async fn created_ago(pool: &PgPool, id: &str, minutes: i32) {
+        sqlx::query(
+            "UPDATE photo_jobs SET created_at = now() - make_interval(mins => $2)
+             WHERE preview_id = $1",
+        )
+        .bind(id)
+        .bind(minutes)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
     // 가져간 시각을 minutes분 전으로 돌린다 (워커가 그동안 소식이 없었던 것처럼)
     async fn claimed_ago(pool: &PgPool, id: &str, minutes: i32) {
         sqlx::query(
@@ -336,6 +349,7 @@ mod tests {
     async fn gives_the_oldest_waiting_job_once(pool: PgPool) {
         let state = test_state(pool.clone()).await;
         let first = preview(&state, 1).await;
+        created_ago(&pool, &first, 1).await;
         let second = preview(&state, 2).await;
 
         let job = claim_job(&pool, false).await.unwrap().unwrap();
