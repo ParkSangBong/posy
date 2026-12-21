@@ -8,6 +8,7 @@ pub mod jobs;
 pub mod ops;
 pub mod photo;
 pub mod preview;
+pub mod privacy;
 pub mod recommend;
 pub mod routes;
 pub mod wake;

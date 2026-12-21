@@ -7,6 +7,7 @@ use serde::Serialize;
 use sqlx::PgPool;
 
 use crate::error::ApiError;
+use crate::privacy::{Erased, erase_expired};
 use crate::routes::AppState;
 
 /// 이 시간 안에 실패한 사진 작업이 있으면 문제로 본다
@@ -61,9 +62,20 @@ pub async fn status(pool: &PgPool) -> Result<OpsStatus, sqlx::Error> {
     })
 }
 
-/// GET /api/ops/status
-pub async fn get_status(State(state): State<AppState>) -> Result<Json<OpsStatus>, ApiError> {
-    Ok(Json(status(&state.pool).await?))
+/// `GET /api/ops/status`의 응답: 상태와, 이번에 지운 기한 지난 개인정보 줄 수
+#[derive(Debug, Serialize)]
+pub struct OpsResponse {
+    // flatten: OpsStatus의 필드(ok, problems 등)를 따로 묶지 않고 이 JSON의 맨 위에 그대로 펼친다
+    #[serde(flatten)]
+    pub status: OpsStatus,
+    pub erased: Erased,
+}
+
+/// GET /api/ops/status. 매시간 불리므로 기한 지난 개인정보도 여기서 지운다(Phase 36)
+pub async fn get_status(State(state): State<AppState>) -> Result<Json<OpsResponse>, ApiError> {
+    let erased = erase_expired(&state.pool).await?;
+    let status = status(&state.pool).await?;
+    Ok(Json(OpsResponse { status, erased }))
 }
 
 #[cfg(test)]
@@ -163,5 +175,38 @@ mod tests {
         let s = status(&pool).await.unwrap();
         assert!(!s.ok);
         assert_eq!(s.problems.len(), 2, "{:?}", s.problems);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn the_hourly_check_erases_expired_records_and_reports_them(pool: PgPool) {
+        use axum::http::StatusCode;
+        use serde_json::json;
+
+        use crate::routes::tests::{get, json_of};
+        use crate::test_support::test_state;
+
+        // 며칠 동안 새 요청이 없어도 매시간 점검이 지운다
+        sqlx::query(
+            "INSERT INTO preview_requests (ip, created_at)
+             VALUES ('203.0.113.7', now() - interval '25 hours')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let state = test_state(pool.clone()).await;
+
+        let response = get(&state, "/api/ops/status").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = json_of(response).await;
+        assert_eq!(body["ok"], true);
+        assert_eq!(
+            body["erased"],
+            json!({ "preview_ips": 1, "recommend_ips": 0, "recommend_texts": 0 })
+        );
+        let left: i64 = sqlx::query_scalar("SELECT count(*) FROM preview_requests")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(left, 0);
     }
 }
