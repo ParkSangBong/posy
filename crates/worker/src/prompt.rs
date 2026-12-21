@@ -44,14 +44,16 @@ fn single_prompt(keep: &str, wrapping: &str) -> String {
 }
 
 /// 정면 사진을 다른 각도에서 다시 그리는 프롬프트(영어). Phase 11 실험의 프롬프트(각도 사진 10장 모두 송이 수 유지).
-/// Phase 35(angle-2): 정면 사진의 빛·배경(photo-4의 창가·천)을 그대로 따른다
+/// Phase 35(angle-3): 정면 사진(photo-4)이 실제 사진에 가까워지자 30도 문장으로는 카메라가 거의 돌지 않았다.
+/// 45도 + 돌았을 때 보일 모습 + "같은 사진이면 안 된다"로 33장 모두 돌았다. 빛·배경은 정면 그대로 따른다
 pub fn angle_prompt(job: &Job) -> String {
     format!(
-        "Show the exact same bouquet photographed from a different camera position: the camera is \
-         slightly higher than before and moved about 30 degrees to the {side} around the bouquet, \
-         looking down at about 20 degrees, the bouquet still standing upright. The camera orbits \
-         around the bouquet, so the flowers are seen from a new side and some flowers partly hide \
-         others. {keep} Do not change the flower types, colors or count, and do not add or remove any flowers. \
+        "Show the exact same bouquet photographed from a clearly different camera position. The camera has \
+         moved about 45 degrees around the bouquet to its {side} and is slightly higher, looking down at about \
+         20 degrees; the bouquet still stands upright in the same place. Because the camera moved, the bouquet \
+         is now seen from its {side} side: the wrapping and ribbon are seen at an angle, the flowers on the {side} \
+         edge come to the front, and some flowers partly hide others. It must not look like the same photo as \
+         before. {keep} Do not change the flower types, colors or count, and do not add or remove any flowers. \
          Keep the same {wrapping} and ribbon, the same light and the same background, realistic photo.",
         side = job.view.as_str(),
         keep = keep_sentence(job),
@@ -164,11 +166,12 @@ mod tests {
         job.view = View::Left;
         assert_eq!(
             angle_prompt(&job),
-            "Show the exact same bouquet photographed from a different camera position: the camera is \
-             slightly higher than before and moved about 30 degrees to the left around the bouquet, \
-             looking down at about 20 degrees, the bouquet still standing upright. The camera orbits \
-             around the bouquet, so the flowers are seen from a new side and some flowers partly hide \
-             others. Keep exactly 3 cream roses and 4 hot pink roses, plus white baby's breath. \
+            "Show the exact same bouquet photographed from a clearly different camera position. The camera has \
+             moved about 45 degrees around the bouquet to its left and is slightly higher, looking down at about \
+             20 degrees; the bouquet still stands upright in the same place. Because the camera moved, the bouquet \
+             is now seen from its left side: the wrapping and ribbon are seen at an angle, the flowers on the left \
+             edge come to the front, and some flowers partly hide others. It must not look like the same photo as \
+             before. Keep exactly 3 cream roses and 4 hot pink roses, plus white baby's breath. \
              Do not change the flower types, colors or count, and do not add or remove any flowers. \
              Keep the same brown kraft paper and ribbon, the same light and the same background, \
              realistic photo."
@@ -193,7 +196,11 @@ mod tests {
         let mut job = job(Shape::Round, vec![flower("tulip", "yellow", "main", 7)]);
         job.view = View::Right;
         let prompt = angle_prompt(&job);
-        assert!(prompt.contains("30 degrees to the right"), "{prompt}");
+        assert!(
+            prompt.contains("about 45 degrees around the bouquet to its right"),
+            "{prompt}"
+        );
+        assert!(prompt.contains("seen from its right side"), "{prompt}");
     }
 
     #[test]
