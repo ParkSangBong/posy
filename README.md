@@ -1,6 +1,6 @@
 # posy
 
-꽃 선물 초보를 위한 꽃다발 미리보기 서비스
+꽃집에 가기 전에, 내 꽃다발을 먼저 만나 보세요
 
 **써 보기: [posy.quitelog.com](https://posy.quitelog.com)** (휴대폰에서 보기 좋게 만들었어요)
 

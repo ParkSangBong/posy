@@ -12,13 +12,13 @@ export const metadata: Metadata = {
   // 공유 카드 이미지처럼 절대 주소가 필요한 값의 기준 주소. 배포 때는 SITE_URL로 바꾼다
   metadataBase: new URL(process.env.SITE_URL ?? "http://localhost:3000"),
   // 하위 화면이 title을 정하면 "제목 | posy"가 된다
-  title: { default: "posy · 꽃다발 미리보기", template: "%s | posy" },
+  title: { default: "posy · 주기 전에 먼저 보는 꽃다발", template: "%s | posy" },
   description:
     "꽃, 색, 송이 수를 고르면 어떤 꽃다발이 될지 사진처럼 미리 보여 드려요. 꽃 선물이 처음이어도 괜찮아요.",
   // 첫 화면 링크의 공유 카드. 실제 AI 사진을 가로 판(1200×630)에 놓았다(카카오는 카드를 가로로 자른다).
   // 결과 화면은 previewMetadata가 openGraph를 통째로 정해서 이 값을 덮어쓴다
   openGraph: {
-    title: "posy · 꽃다발 미리보기",
+    title: "posy · 주기 전에 먼저 보는 꽃다발",
     description: "꽃, 색, 송이 수를 고르면 어떤 꽃다발이 될지 사진처럼 미리 보여 드려요.",
     images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "크림 장미와 튤립 꽃다발 AI 사진" }],
   },
