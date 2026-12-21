@@ -5,10 +5,10 @@ use comfy::qwen::{IMAGE_NODE, edit_nodes};
 use serde_json::Value;
 
 /// 사진화 워크플로(모델·설정) 버전. 사진과 함께 저장한다. 모델·설정·프롬프트 틀을 바꾸면 올린다
-pub const WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/photo-3";
+pub const WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/photo-4";
 
 /// 각도 사진(정면 사진을 다른 각도로 다시 그리기) 버전. 워크플로는 같고 입력과 프롬프트가 다르다
-pub const ANGLE_WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/angle-1";
+pub const ANGLE_WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/angle-3";
 
 /// 사진을 저장하는 노드 번호. `wait_for_output`에 넘긴다
 pub const SAVE_NODE: &str = "16";
