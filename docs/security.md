@@ -119,6 +119,7 @@ CSP는 Next.js가 넣는 인라인 스크립트 때문에 잘못 걸면 사이�
 | Vercel 로그 | 웹 요청 | 1시간(Hobby) |
 | GitHub | 커밋·PR·머지, Actions 실행 기록 | 커밋은 계속, 실행 로그는 90일 |
 | DB `photo_jobs` | 사진 작업이 언제 만들어지고 끝났는지, 실패 이유 | 미리보기와 함께 |
+| DB `recommend_jobs` | 한 문장 추천 작업이 언제 만들어지고 끝났는지, 답·모델·걸린 시간, 실패 이유 | 계속. 사용자가 쓴 문장만 7일 뒤 지운다(새 추천 요청이 들어올 때, [ADR-0020](adr/0020-recommend-queue.md)) |
 | DB `deletions` | 운영자가 지운 미리보기 id·이유·시각 | 계속([ADR-0015](adr/0015-deletion-log.md)) |
 
 - 운영자가 운영 DB에서 직접 하는 일 중 삭제는 `just delete-preview`로만 해서 `deletions`에 남긴다.
