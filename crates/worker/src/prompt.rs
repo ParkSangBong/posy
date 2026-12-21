@@ -15,12 +15,21 @@ pub fn photo_prompt(job: &Job) -> String {
     let keep = keep_sentence(job);
     // "do not add any other flowers": Phase 4 사진화에서 틀린 경우는 대부분 AI가 빈자리에 꽃을 더한 것이었다.
     // 초록 잎 금지: 잎을 고르지 않아도 AI가 고사리·잎을 채워 넣어 나뭇잎 묶음처럼 보였다(Phase 10)
+    // Phase 35(photo-4): 포장·꽃 질감·빛·배경을 자세히 적어 실제 사진처럼. 시점은 밑그림 그대로 둔다.
+    // 카메라를 옮기라고 하면 AI가 꽃다발을 새로 그리며 꽃을 늘렸다
     format!(
-        "Turn this into a realistic professional photo of {subject} wrapped in {} with a ribbon. \
+        "Turn this into a realistic photo of {subject}, as made by a skilled florist and photographed by a customer. \
          {keep} Do not change the flower types, colors or count, and do not add any other flowers. \
-         Do not add any green leaves, ferns, eucalyptus or other foliage: fill the gaps between the blooms only with the flowers listed above. \
-         The arrangement may be adjusted slightly to look more natural. Soft natural light, plain background.",
-        job.wrapping_en
+         Wrapping: {wrapping} folded in several soft, loose layers that hug the flowers closely, with \
+         gentle ruffled edges and natural creases, matte paper texture. The flowers nestle inside the \
+         wrapping rather than sitting on top of it. A soft satin ribbon tied at the stems. \
+         Flowers: fresh cut flowers with natural petal texture, slight variation between blooms, soft \
+         muted natural colors, not glossy or waxy. \
+         Photo: keep the same camera angle, composition and framing as this image, with every flower in the same place. \
+         Soft daylight from a window, gentle shadows, shallow depth of field, light neutral fabric \
+         in the background. Looks like a real smartphone photo, not a 3D render or studio product shot. \
+         Do not add any green leaves, ferns, eucalyptus or other foliage.",
+        wrapping = job.wrapping_en
     )
 }
 
@@ -178,29 +187,47 @@ mod tests {
         ));
         assert_eq!(
             prompt,
-            "Turn this into a realistic professional photo of a florist bouquet wrapped in brown kraft paper \
-             with a ribbon. Keep exactly 3 cream roses, 3 hot pink roses and 4 light pink roses, \
+            "Turn this into a realistic photo of a florist bouquet, as made by a skilled florist and \
+             photographed by a customer. Keep exactly 3 cream roses, 3 hot pink roses and 4 light pink roses, \
              plus beige pampas grass and white baby's breath. Do not change the flower types, colors \
-             or count, and do not add any other flowers. Do not add any green leaves, ferns, eucalyptus \
-             or other foliage: fill the gaps between the blooms only with the flowers listed above. \
-             The arrangement may be adjusted slightly to look more natural. Soft natural light, plain background."
+             or count, and do not add any other flowers. Wrapping: brown kraft paper folded in several soft, \
+             loose layers that hug the flowers closely, with gentle ruffled edges and natural creases, matte \
+             paper texture. The flowers nestle inside the wrapping rather than sitting on top of it. A soft \
+             satin ribbon tied at the stems. Flowers: fresh cut flowers with natural petal texture, slight \
+             variation between blooms, soft muted natural colors, not glossy or waxy. Photo: keep the same \
+             camera angle, composition and framing as this image, with every flower in the same place. Soft \
+             daylight from a window, gentle shadows, shallow depth of field, light neutral fabric in the \
+             background. Looks like a real smartphone photo, not a 3D render or studio product shot. Do not \
+             add any green leaves, ferns, eucalyptus or other foliage."
         );
     }
 
     #[test]
     fn no_green_leaves_are_added_even_when_none_were_chosen() {
-        // 잎을 고르지 않아도 AI가 고사리·잎을 채워 넣었다(Phase 10 실험). 초록 잎은 넣지 않게
+        // 잎을 고르지 않아도 AI가 고사리·잎을 채워 넣었다(Phase 10 실험). 초록 잎은 넣지 않게.
+        // Phase 35: F1은 "빈자리는 고른 꽃으로만" 구절 없이 실험했고 송이 수를 지켰다
         let prompt = photo_prompt(&job(
             Shape::Round,
             vec![flower("tulip", "yellow", "main", 7)],
         ));
         assert!(
+            prompt.ends_with("Do not add any green leaves, ferns, eucalyptus or other foliage."),
+            "{prompt}"
+        );
+    }
+
+    #[test]
+    fn the_photo_keeps_the_composition_of_the_guide() {
+        // Phase 35: 카메라를 옮기라고 하면(F의 "three-quarter view") AI가 꽃다발을 새로 그리며 꽃을 늘렸다(장미 11 → 약 25)
+        let prompt = photo_prompt(&job(Shape::Round, vec![flower("rose", "red", "main", 11)]));
+        assert!(
             prompt.contains(
-                "Do not add any green leaves, ferns, eucalyptus or other foliage: \
-                 fill the gaps between the blooms only with the flowers listed above."
+                "Photo: keep the same camera angle, composition and framing as this image, \
+                 with every flower in the same place."
             ),
             "{prompt}"
         );
+        assert!(!prompt.contains("three-quarter"), "{prompt}");
     }
 
     #[test]
@@ -214,7 +241,7 @@ mod tests {
         ));
         assert!(
             prompt.starts_with(
-                "Turn this into a realistic professional photo of a single-stem flower gift"
+                "Turn this into a realistic photo of a single-stem flower gift, as made by a skilled florist"
             ),
             "{prompt}"
         );
