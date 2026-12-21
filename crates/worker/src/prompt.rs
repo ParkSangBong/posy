@@ -33,7 +33,8 @@ pub fn photo_prompt(job: &Job) -> String {
     )
 }
 
-/// 정면 사진을 다른 각도에서 다시 그리는 프롬프트(영어). Phase 11 실험의 프롬프트(각도 사진 10장 모두 송이 수 유지)
+/// 정면 사진을 다른 각도에서 다시 그리는 프롬프트(영어). Phase 11 실험의 프롬프트(각도 사진 10장 모두 송이 수 유지).
+/// Phase 35(angle-2): 정면 사진의 빛·배경(photo-4의 창가·천)을 그대로 따른다
 pub fn angle_prompt(job: &Job) -> String {
     format!(
         "Show the exact same bouquet photographed from a different camera position: the camera is \
@@ -41,7 +42,7 @@ pub fn angle_prompt(job: &Job) -> String {
          looking down at about 20 degrees, the bouquet still standing upright. The camera orbits \
          around the bouquet, so the flowers are seen from a new side and some flowers partly hide \
          others. {keep} Do not change the flower types, colors or count, and do not add or remove any flowers. \
-         Keep the same {wrapping} and ribbon. Same soft light, plain light gray background, realistic photo.",
+         Keep the same {wrapping} and ribbon, the same light and the same background, realistic photo.",
         side = job.view.as_str(),
         keep = keep_sentence(job),
         wrapping = job.wrapping_en,
@@ -159,9 +160,22 @@ mod tests {
              around the bouquet, so the flowers are seen from a new side and some flowers partly hide \
              others. Keep exactly 3 cream roses and 4 hot pink roses, plus white baby's breath. \
              Do not change the flower types, colors or count, and do not add or remove any flowers. \
-             Keep the same brown kraft paper and ribbon. Same soft light, plain light gray background, \
+             Keep the same brown kraft paper and ribbon, the same light and the same background, \
              realistic photo."
         );
+    }
+
+    #[test]
+    fn an_angle_photo_keeps_the_background_of_the_front_photo() {
+        // Phase 35: 정면 사진(photo-4)이 창가·천 배경이 되어, 각도 사진도 같은 배경을 따른다
+        let mut job = job(Shape::Round, vec![flower("tulip", "yellow", "main", 7)]);
+        job.view = View::Left;
+        let prompt = angle_prompt(&job);
+        assert!(
+            prompt.contains("the same light and the same background"),
+            "{prompt}"
+        );
+        assert!(!prompt.contains("plain light gray background"), "{prompt}");
     }
 
     #[test]
