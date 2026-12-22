@@ -119,6 +119,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 34 | 주인공 꽃을 앞뒤 두 줄로: 뒷줄은 위에 조금 작게, 앞줄은 아래에 조금 크게, 카라·튤립과 꽃대 꽃은 뒷줄로 ✅ ([ADR-0021](docs/adr/0021-depth-layout.md)) |
 | 35 | 사진 문장을 실제 꽃집 사진처럼: 포장지·꽃잎 질감·창가 빛·천 배경을 자세히, 시점은 밑그림 그대로. 각도 사진은 45도로 더 크게 돌리고, 한 송이는 예전 문장 그대로 ✅ ([ADR-0022](docs/adr/0022-photo-prompt-florist.md)) |
 | 36 | 기한 지난 IP(24시간)와 추천 문장(7일)을 매시간 운영 점검 때 지우기 ✅ ([ADR-0013](docs/adr/0013-ops-alerts.md)) |
+| 37 | 운영 점검을 정말 매시간: GitHub 예약 실행이 몇 시간씩 늦어 GCP Cloud Scheduler가 정시에 부르기 ✅ ([ADR-0013](docs/adr/0013-ops-alerts.md)) |
 | 다음 | [backlog](docs/backlog.md): 사진 질감 다듬기 |
 
 ## 기술 스택
@@ -179,6 +180,9 @@ just eval-db              # 레포 시드만 넣은 평가용 DB(posy_eval)를 �
 - 매일 오전 9시(KST) [Daily check](.github/workflows/daily-check.yml)가 공개 주소로 `just smoke`를 돌린다. 실패하면 GitHub 메일이 온다.
 - 매시 17분 [Ops check](.github/workflows/ops-check.yml)가 `/api/ops/status`를 본다. 지난 60분 안에 실패한 사진이 있거나 30분 넘게 끝나지 않은 사진이 있으면
   실패하고 GitHub 메일이 온다([ADR-0013](docs/adr/0013-ops-alerts.md)). 데스크톱이 오래 꺼져 있어도 온다.
+  GitHub 예약 실행은 실제로 몇 시간씩 늦게 돈다.
+- 매시 17분(KST) GCP Cloud Scheduler 작업 `posy-ops-status`(서울)가 같은 주소를 정시에 불러 기한 지난 IP·추천 문장을 지운다(Phase 37).
+  실패해도 메일은 없고 로그에만 남는다. 마지막 실행은 `gcloud scheduler jobs describe posy-ops-status --location asia-northeast3`로 본다.
 - 비밀 값(`DATABASE_URL`, `WORKER_TOKEN`, `PROXY_SECRET`)은 Secret Manager `posy-database-url`, `posy-worker-token`, `posy-proxy-secret`에 있다. 레포에는 없다.
 - API는 웹 서버가 붙인 비밀 헤더가 있는 요청만 받는다([ADR-0011](docs/adr/0011-proxy-guard.md)). 그래서 `posy-proxy-secret`과 같은 값을 Vercel 환경 변수 `POSY_PROXY_SECRET`(Production)에도 넣는다.
   Cloud Run 주소로 smoke를 돌릴 때는 `PROXY_SECRET="$(gcloud secrets versions access latest --secret=posy-proxy-secret)" scripts/smoke.sh <주소>`처럼 값을 넘긴다.

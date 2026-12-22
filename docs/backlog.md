@@ -109,6 +109,7 @@
   모델 라이선스는 Apache-2.0·MIT로 확인했다. GGUF 양자화 파일(unsloth, Apache-2.0)과 인공지능 기본법 조문 원문도 Phase 25에서 확인했다
   ([ADR-0012](adr/0012-ai-image-label.md)). 비상업 개인 서비스가 의무 대상인지는 조문만으로 판단하지 못했지만, 고지·표시는 이미 하고 있다.
 - **운영**: 사진이 실패하거나 30분 넘게 멈추면 매시간 메일로 알리는 것은 했다(Phase 21, [ADR-0013](adr/0013-ops-alerts.md)).
+  GitHub 예약 실행이 몇 시간씩 늦어, 기한 지난 개인정보 지우기 호출은 GCP Cloud Scheduler로 옮겼다(Phase 37). 알림은 아직 GitHub 시간대로 늦다.
   매일 DB 백업과 되살리기 연습도 했다(Phase 22, [ADR-0014](adr/0014-db-backup.md)).
   삭제 요청을 처리하는 명령과 삭제 기록도 했다(Phase 26, [ADR-0015](adr/0015-deletion-log.md)). 감사 기록 현황은 [security.md](security.md) 6절.
   날짜별 사용 통계(미리보기 수, 사진 성공·실패, 대기 시간)도 운영자 명령 `just stats`로 했다(Phase 29, [ADR-0018](adr/0018-usage-stats.md)).

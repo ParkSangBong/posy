@@ -33,7 +33,8 @@ API 서버 안 타이머(Cloud Run은 요청이 없으면 멈추거나 CPU를 �
 ## 확인
 
 - Red: privacy 테스트 3개(`todo!`), ops 테스트 1개(`erased` 없음) 실패. Green: privacy·ops 11개 통과. `just check` 통과.
-- 운영에서 실제로 지우는지는 배포 뒤 Ops check 실행 기록의 `erased`로 본다(아직 안 봄).
+- 운영에서 실제로 지우는지는 배포 뒤 Ops check 실행 기록의 `erased`로 본다.
+  배포 뒤 첫 호출(2026-12-21)에서 `recommend_ips: 4`가 지워졌다. 요청 때만 지우던 동안 실제로 오래 남은 줄이 있었다는 뜻이다(Phase 37 PR에서 적음).
 
 ## Rust 학습 노트
 
