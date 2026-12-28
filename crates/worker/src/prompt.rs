@@ -92,7 +92,7 @@ fn keep_sentence(job: &Job) -> String {
 }
 
 /// 꽃 이름의 복수형. 시드의 주인공 꽃 이름에 맞춘 규칙(자음 + y → ies, s로 끝나면 그대로, 나머지 + s)
-fn plural(name: &str) -> String {
+pub(crate) fn plural(name: &str) -> String {
     if name.ends_with('s') {
         // ranunculus, lisianthus
         return name.to_string();
@@ -107,7 +107,7 @@ fn plural(name: &str) -> String {
 }
 
 /// ["a", "b", "c"] → "a, b and c"
-fn join_and(items: &[String]) -> String {
+pub(crate) fn join_and(items: &[String]) -> String {
     match items {
         [] => String::new(),
         [one] => one.clone(),
@@ -150,6 +150,7 @@ mod tests {
             flowers,
             wrapping_en: "brown kraft paper".into(),
             view: View::Front,
+            areas: None,
         }
     }
 

@@ -1,0 +1,787 @@
+//! 정면 사진에 줄 글. 앞부분은 어떤 꽃다발인지 설명하는 문장이고, 뒤에는 꽃 한 송이마다의 자리 표가 붙는다.
+//! 문장 속 이름표(`<rose_1>`)와 자리 표의 id가 하나씩 이어져서, AI가 어느 꽃을 어디에 그릴지 안다.
+//! 문장은 데스크톱 시험에서 고른 것이다(ADR-0025). 낱말 하나로 송이 수가 달라지니 고치면 다시 시험한다.
+
+use std::collections::BTreeMap;
+
+use bouquet_core::areas::{Area, Areas};
+use bouquet_core::form::Form;
+use bouquet_core::rng::Rng;
+use serde_json::Value;
+
+use crate::job::{Job, JobFlower};
+use crate::prompt::{join_and, plural};
+
+/// 정면 사진에 줄 글 전체. `seed`는 꽃마다 조금씩 다른 모습(핀 정도, 보는 쪽)을 고르는 데 쓴다
+pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
+    let mut rng = Rng::new(u64::from(seed));
+    let (paper, ribbon) =
+        wrap(&job.input.wrapping).unwrap_or((job.wrapping_en.as_str(), "cream satin ribbon"));
+    let mut table = vec![entry(
+        "paper_1",
+        areas.paper,
+        &format!(
+            "{paper}, wrapped and folded by hand, with soft creases and slightly uneven edges"
+        ),
+    )];
+    if let Some(area) = areas.ribbon {
+        let desc = match areas.form {
+            Form::Leaning | Form::Wings => "thin natural twine wound around the stems".to_string(),
+            _ => format!("{}, tied by hand", with_article(ribbon)),
+        };
+        table.push(entry("ribbon_1", area, &desc));
+    }
+
+    // 자리 표의 꽃마다 작업의 꽃 줄(영어 이름·역할)을 찾아 짝짓는다
+    let named: Vec<(&JobFlower, &str, Area)> = areas
+        .flowers
+        .iter()
+        .map(|f| {
+            let lines = job.input.items.iter().zip(&job.flowers);
+            let (_, line) = lines
+                .into_iter()
+                .find(|(item, _)| item.flower == f.flower && item.color == f.color)
+                .expect("자리 표의 꽃은 같은 미리보기의 입력에서 나왔다");
+            (line, f.flower.as_str(), f.area)
+        })
+        .collect();
+    let middles: Vec<f64> = named
+        .iter()
+        .filter(|(line, ..)| line.role == "main")
+        .map(|(.., area)| middle(*area))
+        .collect();
+    let has_mains = !middles.is_empty();
+
+    // 같은 꽃·색끼리 묶어 문장에 적는다. 번호는 꽃 종류마다 이어서 센다(색이 달라도)
+    let mut groups: Vec<Group> = vec![];
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for (line, slug, area) in named {
+        let count = counts.entry(slug).or_default();
+        *count += 1;
+        let id = format!("{slug}_{count}");
+        let desc = if line.role == "main" {
+            bloom(slug, line, side(middle(area), &middles), &mut rng)
+        } else {
+            let behind = if has_mains {
+                ", partly behind the larger flowers"
+            } else {
+                ""
+            };
+            sprig_or_name(slug, line).1 + behind
+        };
+        table.push(entry(&id, area, &desc));
+        match groups.iter_mut().find(|g| std::ptr::eq(g.line, line)) {
+            Some(group) => group.ids.push(id),
+            None => groups.push(Group {
+                line,
+                slug,
+                ids: vec![id],
+            }),
+        }
+    }
+
+    let mut text = scene_text(areas.form, paper, ribbon, &flower_text(&groups, has_mains));
+    let bare: Vec<String> = (1..=areas.bare.len())
+        .map(|i| format!("bare_{i}"))
+        .collect();
+    for (id, area) in bare.iter().zip(&areas.bare) {
+        let desc = format!("only the smooth bare inner side of the {paper}, no flower here");
+        table.push(entry(id, *area, &desc));
+    }
+    match bare.len() {
+        0 => {}
+        1 => text += &format!(" The open place {} shows only bare paper.", labels(&bare)),
+        _ => text += &format!(" The open places {} show only bare paper.", labels(&bare)),
+    }
+    format!("{text} [{}]", table.join(", "))
+}
+
+/// 같은 꽃·색 한 묶음과 그 꽃들의 이름표
+struct Group<'a> {
+    line: &'a JobFlower,
+    slug: &'a str,
+    ids: Vec<String>,
+}
+
+// 자리 표 한 줄. 시험한 글과 같게 쉼표와 쌍점 뒤를 한 칸 띄운다
+fn entry(id: &str, [top, left, bottom, right]: Area, desc: &str) -> String {
+    // Value를 글로 바꾸면 따옴표를 두르고 특수 문자를 이스케이프한 JSON 문자열이 된다
+    let desc = Value::from(desc);
+    format!(r#"{{"id": "{id}", "bbox": [{top}, {left}, {bottom}, {right}], "desc": {desc}}}"#)
+}
+
+// ["rose_1", "rose_2"] → "<rose_1> <rose_2>"
+fn labels(ids: &[String]) -> String {
+    let labels: Vec<String> = ids.iter().map(|id| format!("<{id}>")).collect();
+    labels.join(" ")
+}
+
+// 꽃을 세어 적는 문장. 주인공 꽃이 없으면(안개꽃 다발) 줄기 수를 센다
+fn flower_text(groups: &[Group], has_mains: bool) -> String {
+    let (mains, others): (Vec<&Group>, Vec<&Group>) =
+        groups.iter().partition(|g| g.line.role == "main");
+    let mains: Vec<String> = mains
+        .iter()
+        .map(|g| {
+            let name = if g.ids.len() == 1 {
+                g.line.flower_en.clone()
+            } else {
+                plural(&g.line.flower_en)
+            };
+            let count = number(g.ids.len());
+            format!("{count} {} {name} {}", g.line.color_en, labels(&g.ids))
+        })
+        .collect();
+    let sprigs: Vec<String> = others
+        .iter()
+        .map(|g| {
+            let (name, _) = sprig_or_name(g.slug, g.line);
+            let sprigs = if g.ids.len() == 1 { "sprig" } else { "sprigs" };
+            format!(
+                "{} {sprigs} of {name} {}",
+                number(g.ids.len()),
+                labels(&g.ids)
+            )
+        })
+        .collect();
+    let stems: usize = groups
+        .iter()
+        .filter(|g| !has_mains || g.line.role == "main")
+        .map(|g| g.ids.len())
+        .sum();
+    let what = match (mains.is_empty(), sprigs.is_empty()) {
+        (false, true) => join_and(&mains),
+        (false, false) => format!("{}, with {}", join_and(&mains), join_and(&sprigs)),
+        (true, _) => join_and(&sprigs),
+    };
+    if stems == 1 {
+        format!("Exactly {what} rises out of the paper, the only flower.")
+    } else {
+        format!("Exactly {what} fill the opening of the paper, and they are the only flowers.")
+    }
+}
+
+// 자리의 가로 가운데
+fn middle([_, left, _, right]: Area) -> f64 {
+    f64::from(left + right) / 2.0
+}
+
+// 꽃 무리에서 얼마나 옆에 있는가: 왼쪽 끝 -1, 가운데 0, 오른쪽 끝 1
+fn side(x: f64, middles: &[f64]) -> f64 {
+    let mean = middles.iter().sum::<f64>() / middles.len() as f64;
+    let lo = middles.iter().copied().fold(f64::MAX, f64::min);
+    let hi = middles.iter().copied().fold(f64::MIN, f64::max);
+    (x - mean) / ((hi - lo) / 2.0).max(1.0)
+}
+
+fn pick<'a>(options: &[&'a str], rng: &mut Rng) -> &'a str {
+    options[(rng.next_f64() * options.len() as f64) as usize]
+}
+
+/// 주인공 꽃 한 송이의 생김새. 양옆의 꽃은 바깥을 보고, 나머지는 저마다 다르게 핀다
+fn bloom(slug: &str, line: &JobFlower, side: f64, rng: &mut Rng) -> String {
+    let color = &line.color_en;
+    match slug {
+        "delphinium" => format!(
+            "one separate tall spike of {color} delphinium with its own thin pointed tip of small buds, many small open florets below it"
+        ),
+        "stock" => format!(
+            "one separate upright spike of {color} stock (Matthiola) with its own pointed green tip of closed buds, double ruffled florets close together below it"
+        ),
+        "freesia" => format!(
+            "one separate stem of {color} freesia, several funnel-shaped blossoms in a row along its own curved tip"
+        ),
+        "calla" => format!(
+            "one {color} calla lily, a single smooth trumpet-shaped petal around a yellow center"
+        ),
+        _ => {
+            let turned = if side < -0.45 {
+                "turned to the left"
+            } else if side > 0.45 {
+                "turned to the right"
+            } else {
+                pick(&["facing the viewer", "tilted slightly upward"], rng)
+            };
+            let opened = pick(
+                &[
+                    "in full bloom",
+                    "fully open with soft outer petals",
+                    "half open",
+                ],
+                rng,
+            );
+            format!("one fresh {color} {}, {opened}, {turned}", line.flower_en)
+        }
+    }
+}
+
+/// 잔꽃과 잎: (문장에 적을 이름, 한 줄기의 생김새). 모르는 꽃이면 None
+fn sprig(slug: &str, color: &str) -> Option<(String, String)> {
+    let (name, look) = match slug {
+        "gypsophila" => ("white baby's breath".into(), "a thin airy sprig of white baby's breath".into()),
+        "matricaria" => (
+            "feverfew with tiny white daisy-like flowers".into(),
+            "a sprig of feverfew with tiny daisy-like flowers, white petals around a domed yellow center".into(),
+        ),
+        "statice" => (
+            format!("{color} statice"),
+            format!("a sprig of {color} statice, flat clusters of small papery {color} flowers"),
+        ),
+        "waxflower" => (
+            format!("{color} waxflower"),
+            format!("a thin woody sprig of waxflower (Chamelaucium) with a few scattered small {color} flowers, each with five round waxy petals around a darker center, and fine needle-like green leaves"),
+        ),
+        "eucalyptus" => ("eucalyptus".into(), "a stem of eucalyptus with round pale gray-green leaves".into()),
+        "eucalyptus_parvifolia" => (
+            "fine narrow-leaved eucalyptus".into(),
+            "a thin branching stem of baby eucalyptus (Eucalyptus parvifolia) crowded with many tiny slim pointed leaves about two centimeters long, like small willow leaves, dusty blue-green".into(),
+        ),
+        "ruscus" => ("ruscus".into(), "a stem of ruscus with pointed glossy deep green leaves".into()),
+        "lagurus" => ("bunny tail grass".into(), "a stem of bunny tail grass with one soft fluffy cream seed head".into()),
+        "pampas" => ("pampas grass".into(), "a stem of beige pampas grass with a soft feathery plume".into()),
+        "thlaspi" => ("thlaspi".into(), "a stem of light green thlaspi with many small flat round seed pods".into()),
+        _ => return None,
+    };
+    Some((name, look))
+}
+
+// 설명을 적어 두지 않은 꽃은 색과 영어 이름으로 적는다
+fn sprig_or_name(slug: &str, line: &JobFlower) -> (String, String) {
+    sprig(slug, &line.color_en).unwrap_or_else(|| {
+        let name = format!("{} {}", line.color_en, line.flower_en);
+        let look = format!("a sprig of {name}");
+        (name, look)
+    })
+}
+
+/// 포장지: (종이, 어울리는 리본). 모르는 포장지면 None
+fn wrap(slug: &str) -> Option<(&'static str, &'static str)> {
+    Some(match slug {
+        "kraft" => ("brown kraft paper", "cream satin ribbon"),
+        "white" => ("soft white paper", "dusty pink satin ribbon"),
+        "pink" => ("pastel pink paper", "ivory satin ribbon"),
+        "lavender" => ("pale lavender paper", "white satin ribbon"),
+        "sky" => ("pale sky blue paper", "white satin ribbon"),
+        "mint" => ("soft mint green paper", "ivory satin ribbon"),
+        "burgundy" => ("deep burgundy paper", "dusty rose satin ribbon"),
+        "black" => ("matte black paper", "white satin ribbon"),
+        _ => return None,
+    })
+}
+
+// "ivory satin ribbon" → "an ivory satin ribbon"
+fn with_article(noun: &str) -> String {
+    let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
+    format!("{article} {noun}")
+}
+
+// 첫 글자를 대문자로
+fn capital(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// 1~99를 영어 낱말로. 시험한 글이 모두 숫자 대신 낱말이었다
+fn number(n: usize) -> String {
+    const SMALL: [&str; 20] = [
+        "zero",
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
+        "nineteen",
+    ];
+    const TENS: [&str; 8] = [
+        "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+    ];
+    match n {
+        0..20 => SMALL[n].to_string(),
+        20..100 if n.is_multiple_of(10) => TENS[n / 10 - 2].to_string(),
+        20..100 => format!("{}-{}", TENS[n / 10 - 2], SMALL[n % 10]),
+        _ => n.to_string(),
+    }
+}
+
+/// 모양마다 다른 설명: 어디서 어떻게 찍었는지, 종이를 어떻게 감쌌는지, 꽃이 어떻게 모였는지.
+/// `flowers`는 꽃을 세어 적은 문장이다
+fn scene_text(form: Form, paper: &str, ribbon: &str, flowers: &str) -> String {
+    let (a_ribbon, start_paper) = (capital(&with_article(ribbon)), capital(paper));
+    let scene = match form {
+        Form::Skirt => format!(
+            "Full-color indoor photograph, a hand-tied gift bouquet standing upright against a pale cream wall, \
+             soft window light from the left, camera at chest height and slightly above. Two matte layers of {paper} \
+             <paper_1> wrap it: the inner sheet opens like a wide cup around the flowers, and the outer sheet is \
+             gathered at the waist and flares out below like a long skirt. {flowers} The blooms stand close together \
+             with their petals touching, the upper ones a little higher and the lower ones resting on the rim of the \
+             paper, and a strip of bare paper shows behind them. {a_ribbon} <ribbon_1> is tied around the waist, one \
+             tail longer than the other."
+        ),
+        Form::Collar => format!(
+            "Full-color indoor photograph, a round florist bouquet seen from the front against a warm ivory wall, \
+             soft light from the upper left. Wide sheets of {paper} <paper_1> fold outward all around the flowers \
+             like a loose collar with rounded, curling edges. {flowers} The blooms are gathered in the middle of the \
+             frame and touch each other at different heights, and a strip of bare paper shows between them and the \
+             rim. {a_ribbon} <ribbon_1> is tied under the collar, its tails hanging to the right."
+        ),
+        Form::Standing => format!(
+            "Full-color indoor photograph, a bouquet standing on a white painted table, seen from table height, \
+             window light from the right, the room behind it blurred into pale shapes. Stiff sheets of {paper} \
+             <paper_1> rise around the flowers and end in several pointed corners at different heights. {flowers} \
+             The blooms stand close together at slightly different heights, and bare paper shows between them and \
+             the pointed corners. {a_ribbon} <ribbon_1> is tied into a large bow at the base, its ends lying on the \
+             table."
+        ),
+        Form::Cone => format!(
+            "Full-color indoor photograph taken straight from above, a long slim bouquet lying flat on a white \
+             surface, bright warm daylight, a soft shadow along its right side. One sheet of {paper} <paper_1> is \
+             rolled into a narrow cone with a smooth folded front, and a crumpled edge of white tissue shows at its \
+             opening. {flowers} The blooms are stacked along the length of the bouquet: the lowest ones rest on the \
+             paper edge and the highest ones reach up on longer bare stems. A narrow {ribbon} <ribbon_1> is tied \
+             around the waist, and the paper below it is twisted and creased."
+        ),
+        Form::Funnel => format!(
+            "Full-color indoor photograph, a slim tall bouquet standing upright against a pale gray wall, soft \
+             morning light. Crisp, slightly translucent {paper} <paper_1> forms a narrow funnel with straight folded \
+             edges, and the green stems show faintly through it. {flowers} The blooms peek out just above the paper, \
+             close together at slightly different heights, with a few of their own long green leaves between them. \
+             {a_ribbon} <ribbon_1> is tied into a loose bow, its long tails falling down the front."
+        ),
+        Form::Diagonal => format!(
+            "Full-color indoor photograph taken from above, a bouquet lying diagonally on a warm beige surface, the \
+             flowers at the upper right and the stems at the lower left, bright daylight from the window. A sheet of \
+             {paper} <paper_1> is folded across it in flat overlapping folds that leave the right side open. \
+             {flowers} The blooms spill out of the open side in a loose row, some reaching farther out than others, \
+             with green leaves between them. {a_ribbon} <ribbon_1> is wound around the stems, and the cut stem ends \
+             stick out below it."
+        ),
+        Form::TallBack => format!(
+            "Full-color indoor photograph, a hand-tied bouquet standing against a plain off-white wall, soft daylight \
+             from the left. One large sheet of {paper} <paper_1> rises behind the flowers to a tall point, and its \
+             two sides fold loosely across the front and narrow down to the waist, with natural creases. {flowers} \
+             The blooms are gathered low in the middle, touching each other at different heights, with a wide area of \
+             bare paper above and beside them and a few green stems showing below. {a_ribbon} <ribbon_1> is tied \
+             around the waist, its tails uneven."
+        ),
+        Form::FromAbove => format!(
+            "Full-color photograph taken from above, looking down into a loose bouquet on a pale stone floor in open \
+             shade. Wide, softly crumpled sheets of {paper} <paper_1> fill most of the frame. {flowers} The blooms \
+             are gathered loosely and slightly off center, a few of them touching and one or two standing apart, with \
+             a few of their own green leaves underneath and wide bare paper all around them."
+        ),
+        Form::Leaning => format!(
+            "Full-color indoor photograph, a rustic bouquet leaning to one side in front of a pale cream wall, bright \
+             soft light from the left. {start_paper} <paper_1> is wrapped loosely around it: one corner stands up \
+             high behind the flowers, and the front is crumpled and folded down. {flowers} The blooms lean outward in \
+             different directions, overlapping, some seen from the side. Thin natural twine <ribbon_1> is wound \
+             several times around the stems."
+        ),
+        Form::Envelope => format!(
+            "Full-color indoor photograph taken from above, a bouquet lying on a wrinkled pale linen cloth in bright \
+             daylight. Several sheets of {paper} <paper_1> open wide around the flowers like an open envelope, one \
+             long fold along each side and a little white tissue inside. {flowers} The blooms are gathered in the \
+             middle of the open paper at different heights, some large and open, some smaller, with bare paper around \
+             them. {a_ribbon} <ribbon_1> is tied in a soft bow where the paper narrows."
+        ),
+        Form::Wings => format!(
+            "Full-color indoor photograph taken from above, a single-stem flower gift lying on a light gray table, \
+             soft daylight. White tissue opens like two wings around the stem inside a small cone of {paper} \
+             <paper_1>. {flowers} Its long green stem with a few of its own leaves runs down into the paper. Thin \
+             natural twine <ribbon_1> is wound around the narrow end, and a loose piece of twine lies beside it."
+        ),
+        Form::Sleeve => format!(
+            "Full-color indoor photograph, a single-stem flower gift standing upright against a plain pale wall, soft \
+             window light. A slim sleeve of {paper} <paper_1> wraps the long stem and opens just below the bloom. \
+             {flowers} A narrow {ribbon} <ribbon_1> is tied around the middle of the sleeve with two long tails."
+        ),
+    };
+    format!(
+        "{scene} The picture is bright and airy, exposed for the petals, with fresh clear natural colors. The paper \
+         and the ribbon are plain and unprinted, and the bouquet is alone in the frame. No two blooms are quite \
+         alike: some are more open than others and some petal edges curl."
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bouquet_core::areas::{Area, FlowerArea};
+    use bouquet_core::form::forms_of;
+    use bouquet_core::input::{BouquetInput, ItemInput, Shape, Size};
+    use std::collections::BTreeSet;
+
+    use crate::job::{JobFlower, View};
+
+    // (slug, 영어 이름, 색 slug, 영어 색, 역할, 송이 수)
+    type Line = (
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static str,
+        u16,
+    );
+
+    fn job(form: Form, wrapping: (&str, &str), lines: &[Line]) -> Job {
+        Job {
+            preview_id: "Ab3dE6gH9k".into(),
+            input: BouquetInput {
+                shape: form.shape(),
+                size: (form.shape() != Shape::Single).then_some(Size::M),
+                wrapping: wrapping.0.into(),
+                items: lines
+                    .iter()
+                    .map(|l| ItemInput {
+                        flower: l.0.into(),
+                        color: l.2.into(),
+                        stems: l.5,
+                    })
+                    .collect(),
+            },
+            seed: 7,
+            attempt: 1,
+            guide_url: "/api/previews/Ab3dE6gH9k/guide.png".into(),
+            flowers: lines
+                .iter()
+                .map(|l| JobFlower {
+                    flower_en: l.1.into(),
+                    color_en: l.3.into(),
+                    role: l.4.into(),
+                    stems: l.5,
+                })
+                .collect(),
+            wrapping_en: wrapping.1.into(),
+            view: View::Front,
+            areas: None,
+        }
+    }
+
+    // 꽃을 왼쪽에서 오른쪽으로 한 줄로 늘어놓은 자리 표
+    fn row(form: Form, lines: &[Line], bare: usize) -> Areas {
+        let stems = lines.iter().flat_map(|l| (0..l.5).map(move |_| l));
+        let spot = |i: usize| -> Area {
+            let left = 100 + 15 * i as u16;
+            [300, left, 400, left + 80]
+        };
+        Areas {
+            form,
+            paper: [50, 100, 950, 900],
+            ribbon: (form != Form::FromAbove).then_some([600, 400, 760, 600]),
+            flowers: stems
+                .enumerate()
+                .map(|(i, l)| FlowerArea {
+                    flower: l.0.into(),
+                    color: l.2.into(),
+                    area: spot(i),
+                })
+                .collect(),
+            bare: (0..bare)
+                .map(|i| [100, 200 + 120 * i as u16, 200, 300 + 120 * i as u16])
+                .collect(),
+        }
+    }
+
+    const KRAFT: (&str, &str) = ("kraft", "brown kraft paper");
+    const ROSES: Line = ("rose", "rose", "red", "red", "main", 3);
+    const STOCKS: Line = ("stock", "stock flower", "lavender", "lavender", "main", 2);
+    const BREATH: Line = ("gypsophila", "baby's breath", "white", "white", "filler", 2);
+
+    fn all_forms() -> impl Iterator<Item = Form> {
+        let shapes = [Shape::Round, Shape::OneSide, Shape::Natural, Shape::Single];
+        shapes.into_iter().flat_map(|s| forms_of(s).iter().copied())
+    }
+
+    // 문장과 자리 표로 나눈다
+    fn split(prompt: &str) -> (&str, Vec<serde_json::Value>) {
+        let at = prompt.find(" [{").expect("자리 표가 있다");
+        (
+            &prompt[..at],
+            serde_json::from_str(&prompt[at + 1..]).unwrap(),
+        )
+    }
+
+    fn labels(text: &str) -> Vec<&str> {
+        text.split('<')
+            .skip(1)
+            .map(|t| t.split('>').next().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_whole_prompt_reads_like_this() {
+        let lines = [("rose", "rose", "red", "red", "main", 2), BREATH];
+        let mut areas = row(Form::TallBack, &lines, 1);
+        // 한가운데 꽃은 방향을 seed로 고르므로, 양옆으로 벌려 문장이 정해지게 한다
+        areas.flowers[1].area = [310, 700, 410, 780];
+        let prompt = front_prompt(&job(Form::TallBack, KRAFT, &lines), &areas, 7);
+        let (text, table) = split(&prompt);
+        assert_eq!(
+            text,
+            "Full-color indoor photograph, a hand-tied bouquet standing against a plain off-white wall, soft daylight \
+             from the left. One large sheet of brown kraft paper <paper_1> rises behind the flowers to a tall point, \
+             and its two sides fold loosely across the front and narrow down to the waist, with natural creases. \
+             Exactly two red roses <rose_1> <rose_2>, with two sprigs of white baby's breath <gypsophila_1> \
+             <gypsophila_2> fill the opening of the paper, and they are the only flowers. The blooms are gathered low \
+             in the middle, touching each other at different heights, with a wide area of bare paper above and beside \
+             them and a few green stems showing below. A cream satin ribbon <ribbon_1> is tied around the waist, its \
+             tails uneven. The picture is bright and airy, exposed for the petals, with fresh clear natural colors. \
+             The paper and the ribbon are plain and unprinted, and the bouquet is alone in the frame. No two blooms \
+             are quite alike: some are more open than others and some petal edges curl. The open place <bare_1> shows \
+             only bare paper."
+        );
+        assert_eq!(table[0]["id"], "paper_1");
+        assert_eq!(table[0]["bbox"], serde_json::json!([50, 100, 950, 900]));
+        assert_eq!(table[1]["desc"], "a cream satin ribbon, tied by hand");
+        let left = table[2]["desc"].as_str().unwrap();
+        assert!(
+            left.starts_with("one fresh red rose, ") && left.ends_with(", turned to the left"),
+            "{left}"
+        );
+        assert!(
+            table[3]["desc"]
+                .as_str()
+                .unwrap()
+                .ends_with(", turned to the right")
+        );
+        assert_eq!(
+            table[4]["desc"],
+            "a thin airy sprig of white baby's breath, partly behind the larger flowers"
+        );
+        assert_eq!(
+            table[6]["desc"],
+            "only the smooth bare inner side of the brown kraft paper, no flower here"
+        );
+    }
+
+    #[test]
+    fn every_label_has_one_area_and_every_area_one_label() {
+        // 이름표가 하나라도 빠지면 그 꽃은 아무 데나 그려지거나 빠진다
+        for form in all_forms() {
+            for lines in [&[ROSES, STOCKS, BREATH][..], &[ROSES], &[BREATH]] {
+                for bare in 0..=4 {
+                    let prompt = front_prompt(&job(form, KRAFT, lines), &row(form, lines, bare), 3);
+                    let (text, table) = split(&prompt);
+                    let ids: Vec<&str> = table.iter().map(|r| r["id"].as_str().unwrap()).collect();
+                    let unique: BTreeSet<&str> = ids.iter().copied().collect();
+                    assert_eq!(unique.len(), ids.len(), "{form:?}: {ids:?}");
+                    let mut cited = labels(text);
+                    cited.sort_unstable();
+                    assert_eq!(
+                        cited,
+                        unique.into_iter().collect::<Vec<_>>(),
+                        "{form:?} {bare}"
+                    );
+                    let stems: u16 = lines.iter().map(|l| l.5).sum();
+                    let ribbon = usize::from(form != Form::FromAbove);
+                    assert_eq!(
+                        ids.len(),
+                        usize::from(stems) + 1 + ribbon + bare,
+                        "{form:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn colors_of_one_flower_share_the_numbering_but_are_listed_apart() {
+        let cream = ("rose", "rose", "cream", "cream", "main", 2);
+        let prompt = front_prompt(
+            &job(Form::Collar, KRAFT, &[ROSES, cream]),
+            &row(Form::Collar, &[ROSES, cream], 0),
+            1,
+        );
+        assert!(
+            prompt.contains("Exactly three red roses <rose_1> <rose_2> <rose_3> and two cream roses <rose_4> <rose_5> fill"),
+            "{prompt}"
+        );
+    }
+
+    #[test]
+    fn a_single_flower_is_called_the_only_one() {
+        let one = ("sunflower", "sunflower", "yellow", "yellow", "main", 1);
+        for form in [Form::Wings, Form::Sleeve] {
+            let prompt = front_prompt(&job(form, KRAFT, &[one]), &row(form, &[one], 0), 1);
+            assert!(
+                prompt.contains("Exactly one yellow sunflower <sunflower_1> rises out of the paper, the only flower."),
+                "{prompt}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_bouquet_of_only_sprigs_counts_the_sprigs() {
+        let nine = ("gypsophila", "baby's breath", "white", "white", "filler", 9);
+        let prompt = front_prompt(
+            &job(Form::Skirt, KRAFT, &[nine]),
+            &row(Form::Skirt, &[nine], 0),
+            1,
+        );
+        assert!(
+            prompt.contains("Exactly nine sprigs of white baby's breath <gypsophila_1>"),
+            "{prompt}"
+        );
+        // 앞을 가리는 큰 꽃이 없다
+        assert!(
+            !prompt.contains("partly behind the larger flowers"),
+            "{prompt}"
+        );
+    }
+
+    #[test]
+    fn no_wording_that_made_the_ai_add_flowers_or_darken_the_room() {
+        // 풍성하다는 말은 송이를 늘렸고(10 → 12), "꽃잎 하나는 옅게"는 해바라기에 흰 꽃잎을 만들었다
+        for form in all_forms() {
+            for wrapping in ["kraft", "black"] {
+                let prompt = front_prompt(
+                    &job(form, (wrapping, "paper"), &[ROSES]),
+                    &row(form, &[ROSES], 2),
+                    1,
+                );
+                let text = prompt.to_lowercase();
+                for word in [
+                    "generous",
+                    "dome",
+                    "lush",
+                    "abundan",
+                    "paler",
+                    "dark",
+                    "charcoal",
+                    "matte matte",
+                    " a ivory",
+                    "narrow wide",
+                ] {
+                    assert!(!text.contains(word), "{form:?}: {word}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_vowel_gets_the_right_article() {
+        let prompt = front_prompt(
+            &job(Form::Collar, ("pink", "pastel pink paper"), &[ROSES]),
+            &row(Form::Collar, &[ROSES], 0),
+            1,
+        );
+        assert!(
+            prompt.contains("An ivory satin ribbon <ribbon_1> is tied"),
+            "{prompt}"
+        );
+        assert!(
+            prompt.contains(r#""desc": "an ivory satin ribbon, tied by hand""#),
+            "{prompt}"
+        );
+    }
+
+    #[test]
+    fn long_flowers_each_get_a_tip_of_their_own() {
+        // 꽃대마다 끝이 따로 보인다고 적자, 뭉쳐 보이던 델피니움 6대가 6대로 나왔다
+        let prompt = front_prompt(
+            &job(Form::Skirt, KRAFT, &[STOCKS]),
+            &row(Form::Skirt, &[STOCKS], 0),
+            1,
+        );
+        let (_, table) = split(&prompt);
+        assert_eq!(
+            table[2]["desc"],
+            "one separate upright spike of lavender stock (Matthiola) with its own pointed green tip of closed buds, \
+             double ruffled florets close together below it"
+        );
+        assert!(
+            prompt.contains("Exactly two lavender stock flowers"),
+            "{prompt}"
+        );
+    }
+
+    #[test]
+    fn the_same_seed_gives_the_same_text_and_another_seed_varies_the_blooms() {
+        let (job, areas) = (
+            job(Form::Skirt, KRAFT, &[ROSES]),
+            row(Form::Skirt, &[ROSES], 0),
+        );
+        assert_eq!(front_prompt(&job, &areas, 5), front_prompt(&job, &areas, 5));
+        let texts: BTreeSet<String> = (0..10)
+            .map(|seed| front_prompt(&job, &areas, seed))
+            .collect();
+        assert!(texts.len() > 3, "{}", texts.len());
+    }
+
+    #[test]
+    fn counts_are_written_as_words() {
+        for (n, word) in [
+            (1, "one"),
+            (12, "twelve"),
+            (20, "twenty"),
+            (21, "twenty-one"),
+            (50, "fifty"),
+            (99, "ninety-nine"),
+        ] {
+            assert_eq!(number(n), word);
+        }
+    }
+
+    // 시드 CSV의 한 열을 뽑는다
+    fn seed_rows(file: &str) -> Vec<Vec<String>> {
+        let path = format!("{}/../db/seed/{file}", env!("CARGO_MANIFEST_DIR"));
+        let csv = std::fs::read_to_string(path).unwrap();
+        csv.lines()
+            .skip(1)
+            .map(|l| l.split(',').map(str::to_string).collect())
+            .collect()
+    }
+
+    #[test]
+    fn every_sprig_and_wrapping_in_the_seed_has_its_own_words() {
+        // 이름만 적으면 AI가 마트리카리아나 스토크를 다른 꽃으로 그렸다. 새 꽃이나 포장지를 넣으면 여기도 채운다
+        for flower in seed_rows("flowers.csv")
+            .iter()
+            .filter(|r| r[3] != "main" && r.last().unwrap() != "true")
+        {
+            assert!(sprig(&flower[0], "white").is_some(), "{}", flower[0]);
+        }
+        for wrapping in seed_rows("wrappings.csv") {
+            assert!(wrap(&wrapping[0]).is_some(), "{}", wrapping[0]);
+        }
+    }
+
+    #[test]
+    fn an_unknown_sprig_or_wrapping_falls_back_to_its_english_name() {
+        // 워커보다 카탈로그가 먼저 바뀌면(새 꽃) 멈추지 않고 이름으로 그린다
+        let fern = ("fern", "fern", "green", "green", "greenery", 2);
+        let prompt = front_prompt(
+            &job(Form::Skirt, ("jute", "rough jute cloth"), &[ROSES, fern]),
+            &row(Form::Skirt, &[ROSES, fern], 0),
+            1,
+        );
+        assert!(
+            prompt.contains("two sprigs of green fern <fern_1>"),
+            "{prompt}"
+        );
+        assert!(
+            prompt.contains("a sprig of green fern, partly behind"),
+            "{prompt}"
+        );
+        assert!(prompt.contains("rough jute cloth <paper_1>"), "{prompt}");
+    }
+}
