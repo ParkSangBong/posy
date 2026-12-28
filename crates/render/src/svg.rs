@@ -283,6 +283,7 @@ mod tests {
             png: vec![1, 2, 3],
             width,
             height,
+            lean_deg: 0.0,
         }
     }
 
@@ -491,6 +492,7 @@ mod tests {
             png: vec![tag, variant, 0xAB, 0xCD],
             width: 100,
             height: 100,
+            lean_deg: 0.0,
         }
     }
 

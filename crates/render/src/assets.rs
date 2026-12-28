@@ -11,6 +11,8 @@ pub struct AssetImage {
     pub png: Vec<u8>,
     pub width: u32,
     pub height: u32,
+    /// 그림 속 꽃이 기운 각도(도). 똑바로 서면 0, 오른쪽을 향하면 +
+    pub lean_deg: f64,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -69,6 +71,8 @@ struct Entry {
     height: u32,
     #[serde(default)]
     view: View,
+    #[serde(default)]
+    lean_deg: f64,
 }
 
 impl AssetLibrary {
@@ -92,6 +96,7 @@ impl AssetLibrary {
                 png,
                 width: e.width,
                 height: e.height,
+                lean_deg: e.lean_deg,
             };
             // entry(키).or_default(): 키가 없으면 빈 Vec을 넣고, 그 Vec을 빌려 준다
             numbered
@@ -299,6 +304,23 @@ mod tests {
     }
 
     #[test]
+    fn reads_how_far_the_flower_leans_in_the_picture() {
+        let dir = temp_dir("lean");
+        write_rose_views(&dir, &[(1, None, 10), (3, Some("angled"), 30)]);
+        // 3번에만 각도를 적는다
+        let path = dir.join("manifest.json");
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(
+            &path,
+            text.replace(r#""view":"angled""#, r#""view":"angled","lean_deg":-40.0"#),
+        )
+        .unwrap();
+        let library = AssetLibrary::load(&dir).unwrap();
+        let lean = |view| library.pick_view("rose", "red", view, 0).unwrap().lean_deg;
+        assert_eq!((lean(View::Front), lean(View::Angled)), (0.0, -40.0));
+    }
+
+    #[test]
     fn a_view_the_flower_does_not_have_is_none() {
         let dir = temp_dir("no-view");
         write_assets(&dir, &[("tulip", "yellow", 1, 8, 16)], true);
@@ -321,6 +343,7 @@ mod tests {
             png: vec![],
             width: w,
             height: 10,
+            lean_deg: 0.0,
         };
         let library = AssetLibrary::from_views(vec![
             ("rose", "red", View::Front, vec![img(10)]),

@@ -64,6 +64,7 @@ fn fake_library(view: &CatalogView) -> AssetLibrary {
                 png: svg_to_png(&svg).unwrap(),
                 width: 16,
                 height: 16,
+                lean_deg: 0.0,
             };
             (flower, color.slug.as_str(), vec![image])
         })

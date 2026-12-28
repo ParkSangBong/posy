@@ -39,6 +39,7 @@ mod tests {
             png: pixmap.encode_png().unwrap(),
             width: 64,
             height: 64,
+            lean_deg: 0.0,
         }
     }
 

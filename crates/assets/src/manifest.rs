@@ -25,6 +25,11 @@ pub struct ManifestEntry {
     /// 꽃을 보는 방향. 이 칸이 생기기 전 재료(정면)는 JSON에 없어서 기본값 Front로 읽는다
     #[serde(default)]
     pub view: AssetView,
+    /// 그림 속 꽃이 기운 각도(도). 똑바로 서면 0, 오른쪽을 향하면 +. 비스듬한 재료(Angled)만 재서 적는다.
+    /// 재지 않은 재료는 JSON에도 쓰지 않는다
+    // skip_serializing_if: 값이 None이면 JSON에 칸 자체를 쓰지 않는다
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lean_deg: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -114,6 +119,7 @@ mod tests {
             prompt: "a single rose".into(),
             workflow: "test".into(),
             view: AssetView::Front,
+            lean_deg: None,
         }
     }
 
@@ -135,6 +141,28 @@ mod tests {
             serde_json::to_string(&e)
                 .unwrap()
                 .contains(r#""view":"angled""#)
+        );
+    }
+
+    #[test]
+    fn a_measured_lean_survives_saving_again() {
+        // 재료를 더 만들 때 목록을 통째로 다시 쓴다. 손으로 잰 각도가 지워지면 안 된다
+        let path = temp_dir("lean").join("manifest.json");
+        let measured = ManifestEntry {
+            view: AssetView::Angled,
+            lean_deg: Some(-40.0),
+            ..entry("gerbera", "red", 3, 1)
+        };
+        let manifest = Manifest {
+            entries: vec![measured, entry("rose", "red", 1, 1)],
+        };
+        manifest.save(&path).unwrap();
+        assert_eq!(Manifest::load(&path).unwrap(), manifest);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            text.matches("lean_deg").count(),
+            1,
+            "재지 않은 재료에는 쓰지 않는다"
         );
     }
 

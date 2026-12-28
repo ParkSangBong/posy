@@ -559,6 +559,7 @@ mod tests {
             .unwrap(),
             width: 16,
             height: 16,
+            lean_deg: 0.0,
         }
         };
         let (front, angled, bud) = (gray("#888888"), gray("#666666"), gray("#444444"));
