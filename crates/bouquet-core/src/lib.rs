@@ -4,6 +4,7 @@
 
 pub mod catalog;
 pub mod form;
+pub mod gather;
 pub mod input;
 pub mod layout;
 pub mod price;

@@ -652,7 +652,7 @@ fn balance(region: &Region, mains: &[&PlacedFlower]) -> f64 {
 }
 
 // 주인공 꽃마다 원 안의 격자 점 중 "나중에 그려지는(앞에 있는) 주인공 꽃"에 덮이지 않은 비율. 그중 최소값
-fn min_visibility(mains: &[&PlacedFlower]) -> f64 {
+pub(crate) fn min_visibility(mains: &[&PlacedFlower]) -> f64 {
     let mut worst: f64 = 1.0;
     for (i, back) in mains.iter().enumerate() {
         let r = back.diameter_mm / 2.0;
