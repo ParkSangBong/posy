@@ -651,27 +651,33 @@ fn balance(region: &Region, mains: &[&PlacedFlower]) -> f64 {
     1.0 - (mean_x.abs() / (half_width * BALANCE_RANGE)).min(1.0)
 }
 
-// 주인공 꽃마다 원 안의 격자 점 중 "나중에 그려지는(앞에 있는) 주인공 꽃"에 덮이지 않은 비율. 그중 최소값
-pub(crate) fn min_visibility(mains: &[&PlacedFlower]) -> f64 {
-    let mut worst: f64 = 1.0;
-    for (i, back) in mains.iter().enumerate() {
-        let r = back.diameter_mm / 2.0;
-        let bbox = (back.x_mm - r, back.y_mm - r, back.x_mm + r, back.y_mm + r);
-        let (mut total, mut visible) = (0, 0);
-        for p in grid_points(bbox) {
-            if !inside(back, p, 1.0) {
-                continue;
-            }
-            total += 1;
-            if !mains[i + 1..].iter().any(|front| inside(front, p, 1.0)) {
-                visible += 1;
-            }
+// `i`번째 꽃의 원 안 격자 점 중 "나중에 그려지는(앞에 있는) 꽃"에 덮이지 않은 비율
+pub(crate) fn visibility(flowers: &[&PlacedFlower], i: usize) -> f64 {
+    let back = flowers[i];
+    let r = back.diameter_mm / 2.0;
+    let bbox = (back.x_mm - r, back.y_mm - r, back.x_mm + r, back.y_mm + r);
+    let (mut total, mut visible) = (0, 0);
+    for p in grid_points(bbox) {
+        if !inside(back, p, 1.0) {
+            continue;
         }
-        if total > 0 {
-            worst = worst.min(f64::from(visible) / f64::from(total));
+        total += 1;
+        if !flowers[i + 1..].iter().any(|front| inside(front, p, 1.0)) {
+            visible += 1;
         }
     }
-    worst
+    if total == 0 {
+        1.0
+    } else {
+        f64::from(visible) / f64::from(total)
+    }
+}
+
+// 가장 많이 가려진 꽃이 보이는 비율
+pub(crate) fn min_visibility(flowers: &[&PlacedFlower]) -> f64 {
+    (0..flowers.len())
+        .map(|i| visibility(flowers, i))
+        .fold(1.0, f64::min)
 }
 
 /// seed 하나로 만들어 보는 후보 장면 수

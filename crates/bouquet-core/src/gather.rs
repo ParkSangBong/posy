@@ -193,6 +193,113 @@ fn push_apart(at: &mut [(f64, f64)], room: &[(f64, bool)]) {
     }
 }
 
+/// 꽃 무리의 (가로 절반, 세로 절반). 꽃 무리 가운데가 원점이라고 본다
+// impl IntoIterator<Item = &PlacedFlower>: 꽃을 하나씩 빌려주는 것이면 무엇이든 받는다(배열, Vec<&꽃> 등)
+pub fn half_extent<'a>(flowers: impl IntoIterator<Item = &'a PlacedFlower>) -> (f64, f64) {
+    // fold: 처음 값에서 시작해 꽃마다 더 먼 쪽을 남긴다
+    flowers.into_iter().fold((0.0, 0.0), |(w, h), f| {
+        let r = f.diameter_mm / 2.0;
+        (f64::max(w, f.x_mm.abs() + r), f64::max(h, f.y_mm.abs() + r))
+    })
+}
+
+/// 잔꽃 한 줄기 자리를 정할 때 뽑아 보는 후보 수
+const FILLER_TRIES: usize = 60;
+/// 잔꽃은 꽃 무리 둘레를 조금 넘어서까지 놓는다. 윤곽이 부드러워진다
+const FILLER_REACH: f64 = 1.1;
+/// 잔꽃이 내려갈 수 있는 곳(꽃 무리 절반 높이의 비율). 더 아래는 앞 포장지에 가린다
+const FILLER_LOWEST: f64 = 0.35;
+
+/// 잔꽃(안개꽃 등)을 주인공 꽃 뒤와 둘레에 놓는다. 후보 자리 중 "주인공 꽃에 덜 가려지고
+/// 다른 잔꽃과 떨어진" 곳을 고른다. 그릴 때는 주인공 꽃보다 먼저 그린다
+pub fn scatter_fillers(stems: &[Stem], mains: &[PlacedFlower], rng: &mut Rng) -> Vec<PlacedFlower> {
+    let (half_width, half_height) = half_extent(mains);
+    let mut fillers: Vec<PlacedFlower> = Vec::with_capacity(stems.len());
+    for stem in stems {
+        let radius = stem.head_size_mm / 2.0 * rng.range(1.0 - SIZE_JITTER, 1.0 + SIZE_JITTER);
+        let mut best = (0.0, 0.0);
+        let mut best_room = f64::NEG_INFINITY;
+        for _ in 0..FILLER_TRIES {
+            // 타원 안의 점을 고르게 뽑는다. 사각형에서 뽑아 타원 밖이거나 너무 아래면 다시 뽑는다.
+            // loop는 break에 준 값을 돌려주는 식이다
+            let (x, y) = loop {
+                let (u, v) = (rng.range(-1.0, 1.0), rng.range(-1.0, 1.0));
+                if u.hypot(v) <= 1.0 && v * FILLER_REACH <= FILLER_LOWEST {
+                    break (
+                        u * half_width * FILLER_REACH,
+                        v * half_height * FILLER_REACH,
+                    );
+                }
+            };
+            let nearest = |flowers: &[PlacedFlower], edge: f64| {
+                flowers
+                    .iter()
+                    .map(|q| (q.x_mm - x).hypot(q.y_mm - y) - q.diameter_mm / 2.0 * edge)
+                    .fold(f64::INFINITY, f64::min)
+            };
+            // 주인공 꽃 가장자리에서 반지름의 0.6배쯤 벗어난 자리가 가장 좋다. 안쪽이면 가려지고
+            // 멀면 외따로 선다. 다른 잔꽃과는 멀수록 좋다
+            let off = nearest(mains, 1.0) - radius * 0.6;
+            let room = nearest(&fillers, 0.0).min(radius * 4.0) * 0.25 - off.abs();
+            if room > best_room {
+                best_room = room;
+                best = (x, y);
+            }
+        }
+        fillers.push(PlacedFlower {
+            flower: stem.flower.clone(),
+            color: stem.color.clone(),
+            role: stem.role,
+            x_mm: best.0,
+            y_mm: best.1,
+            diameter_mm: radius * 2.0,
+            rotation_deg: 0.0,
+        });
+    }
+    fillers
+}
+
+/// 그라스와 잎이 펼쳐지는 각도의 절반(도). 똑바로 위가 0도다. 줄기가 적으면 덜 벌어진다
+const FAN_HALF_DEG: f64 = 55.0;
+const FAN_PER_STEM_DEG: f64 = 14.0;
+/// 그라스 방향을 흔드는 폭(도)
+const FAN_JITTER_DEG: f64 = 8.0;
+
+/// 그라스와 잎을 꽃 무리 위쪽에 부채처럼 펼친다. `group`은 꽃 무리의 절반 크기(`half_extent`)다.
+/// 위치(x, y)는 줄기 밑동이고, 절반쯤은 꽃 뒤에 숨고 절반쯤은 무리 밖으로 나온다
+pub fn fan_greenery(stems: &[Stem], group: (f64, f64), rng: &mut Rng) -> Vec<PlacedFlower> {
+    let n = stems.len();
+    let half = (n as f64 * FAN_PER_STEM_DEG).min(FAN_HALF_DEG);
+    // enumerate: (순번, 값)을 함께 준다
+    stems
+        .iter()
+        .enumerate()
+        .map(|(i, stem)| {
+            // 첫 줄기는 왼쪽 끝(-1), 마지막은 오른쪽 끝(1). 하나뿐이면 가운데(0)
+            let side = if n > 1 {
+                i as f64 / (n - 1) as f64 * 2.0 - 1.0
+            } else {
+                0.0
+            };
+            let lean = side * half + rng.range(-FAN_JITTER_DEG, FAN_JITTER_DEG);
+            let length = stem.head_size_mm * rng.range(1.0 - SIZE_JITTER, 1.0 + SIZE_JITTER);
+            // 그 방향으로 꽃 무리(타원)의 가장자리까지 거리
+            let (dx, dy) = (lean.to_radians().sin(), -lean.to_radians().cos());
+            let edge = 1.0 / (dx / group.0).hypot(dy / group.1);
+            let base = (edge - length / 2.0).max(edge * 0.3);
+            PlacedFlower {
+                flower: stem.flower.clone(),
+                color: stem.color.clone(),
+                role: stem.role,
+                x_mm: dx * base,
+                y_mm: dy * base,
+                diameter_mm: length,
+                rotation_deg: lean,
+            }
+        })
+        .collect()
+}
+
 /// 이만큼 이상이면 위쪽 몇 송이를 솟게 한다. 서너 송이까지는 솟으면 외따로 떨어져 보인다
 const MIN_FLOWERS_TO_LIFT: usize = 4;
 /// 솟게 할 꽃의 비율
@@ -239,7 +346,7 @@ fn shuffle<T>(items: &mut [T], rng: &mut Rng) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::min_visibility;
+    use crate::layout::{min_visibility, visibility};
 
     fn stems(items: &[(&str, &str, f64, usize)]) -> Vec<Stem> {
         items
@@ -526,5 +633,170 @@ mod tests {
         let mut three = before[..3].to_vec();
         lift(&mut three, &[35.0; 3], &mut Rng::new(1));
         assert_eq!(three, before[..3]);
+    }
+
+    #[test]
+    fn half_extent_reaches_the_farthest_petals() {
+        let mut placed = gather(&roses(1), 1.0, &mut Rng::new(1));
+        let r = placed[0].diameter_mm / 2.0;
+        assert_eq!(half_extent(&placed), (r, r));
+        placed[0].x_mm = -20.0;
+        placed[0].y_mm = 10.0;
+        assert_eq!(half_extent(&placed), (r + 20.0, r + 10.0));
+        assert_eq!(half_extent(&[]), (0.0, 0.0));
+    }
+
+    fn sprigs(role: Role, flower: &str, head_size_mm: f64, n: usize) -> Vec<Stem> {
+        let stem = Stem {
+            flower: flower.into(),
+            color: "white".into(),
+            role,
+            head_size_mm,
+        };
+        vec![stem; n]
+    }
+
+    #[test]
+    fn places_every_filler_close_to_the_flowers() {
+        for seed in 0..20 {
+            let mut rng = Rng::new(seed);
+            let mains = gather(&roses(8), 1.3, &mut rng);
+            let fillers = scatter_fillers(
+                &sprigs(Role::Filler, "gypsophila", 45.0, 6),
+                &mains,
+                &mut rng,
+            );
+            assert_eq!(fillers.len(), 6);
+            for f in &fillers {
+                assert_eq!((f.flower.as_str(), f.role), ("gypsophila", Role::Filler));
+                let nearest = mains
+                    .iter()
+                    .map(|m| gap(f, m))
+                    .fold(f64::INFINITY, f64::min);
+                assert!(
+                    nearest < 20.0,
+                    "seed {seed}: 꽃에서 {nearest:.0}mm 떨어졌다"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn fillers_peek_out_around_the_flowers() {
+        // 잔꽃은 주인공 꽃 뒤에 그린다. 꽃에 다 가려지면 고른 보람이 없다
+        let mut shown = 0;
+        for seed in 0..20 {
+            let mut rng = Rng::new(seed);
+            let mains = gather(&roses(8), 1.3, &mut rng);
+            let fillers = scatter_fillers(
+                &sprigs(Role::Filler, "gypsophila", 45.0, 6),
+                &mains,
+                &mut rng,
+            );
+            shown += fillers
+                .iter()
+                .filter(|f| {
+                    let mut stack = vec![*f];
+                    stack.extend(&mains);
+                    // 맨 뒤의 잔꽃 하나가 주인공 꽃들 사이로 보이는 비율
+                    visibility(&stack, 0) >= 0.4
+                })
+                .count();
+        }
+        assert!(shown >= 108, "120줄기 중 {shown}줄기만 잘 보인다");
+    }
+
+    #[test]
+    fn fillers_stay_out_of_the_front_paper() {
+        // 아래쪽은 앞 포장지가 덮는다
+        for seed in 0..20 {
+            let mut rng = Rng::new(seed);
+            let mains = gather(&roses(8), 1.3, &mut rng);
+            let (_, half_height) = half_extent(&mains);
+            for f in scatter_fillers(&sprigs(Role::Filler, "statice", 40.0, 8), &mains, &mut rng) {
+                assert!(f.y_mm <= half_height * 0.35, "seed {seed}: {}", f.y_mm);
+            }
+        }
+    }
+
+    #[test]
+    fn fillers_do_not_pile_up() {
+        for seed in 0..20 {
+            let mut rng = Rng::new(seed);
+            let mains = gather(&roses(8), 1.3, &mut rng);
+            let fillers = scatter_fillers(
+                &sprigs(Role::Filler, "waxflower", 40.0, 5),
+                &mains,
+                &mut rng,
+            );
+            for (i, a) in fillers.iter().enumerate() {
+                for b in &fillers[i + 1..] {
+                    let apart = (a.x_mm - b.x_mm).hypot(a.y_mm - b.y_mm);
+                    assert!(apart > 20.0, "seed {seed}: {apart:.0}mm");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn greenery_fans_out_over_the_top() {
+        let group = (120.0, 90.0);
+        let grass = fan_greenery(
+            &sprigs(Role::Greenery, "lagurus", 80.0, 5),
+            group,
+            &mut Rng::new(2),
+        );
+        assert_eq!(grass.len(), 5);
+        for g in &grass {
+            // 밑동은 꽃 무리 안쪽 위에 있고(꽃 뒤에 숨는다), 끝은 무리 밖으로 나온다
+            let inside = (g.x_mm / group.0).hypot(g.y_mm / group.1);
+            assert!(inside < 0.85 && g.y_mm < 0.0, "{g:?}");
+            let lean = g.rotation_deg.to_radians();
+            let tip = (
+                g.x_mm + g.diameter_mm * lean.sin(),
+                g.y_mm - g.diameter_mm * lean.cos(),
+            );
+            assert!((tip.0 / group.0).hypot(tip.1 / group.1) > 1.2, "{g:?}");
+        }
+        // 왼쪽에서 오른쪽으로 펼쳐지고, 왼쪽 줄기는 왼쪽으로 기운다
+        assert!(grass.windows(2).all(|w| w[0].x_mm < w[1].x_mm));
+        assert!(grass[0].rotation_deg < -30.0 && grass[4].rotation_deg > 30.0);
+    }
+
+    #[test]
+    fn two_stems_of_greenery_stay_close_together() {
+        // 튤립 한 송이에 라그라스 두 줄기. 양옆으로 활짝 벌어지면 꽃과 따로 논다
+        for seed in 0..20 {
+            let two = fan_greenery(
+                &sprigs(Role::Greenery, "lagurus", 80.0, 2),
+                (30.0, 30.0),
+                &mut Rng::new(seed),
+            );
+            assert!(two.iter().all(|g| g.rotation_deg.abs() <= 40.0), "{two:?}");
+        }
+    }
+
+    #[test]
+    fn a_single_stem_of_greenery_stands_nearly_upright() {
+        for seed in 0..20 {
+            let one = fan_greenery(
+                &sprigs(Role::Greenery, "pampas", 90.0, 1),
+                (100.0, 80.0),
+                &mut Rng::new(seed),
+            );
+            assert!(one[0].rotation_deg.abs() <= 20.0, "{:?}", one[0]);
+        }
+    }
+
+    #[test]
+    fn same_seed_gives_the_same_fillers_and_greenery() {
+        let mains = gather(&roses(8), 1.3, &mut Rng::new(1));
+        let filler = sprigs(Role::Filler, "gypsophila", 45.0, 4);
+        let grass = sprigs(Role::Greenery, "pampas", 90.0, 3);
+        let fillers = |seed| scatter_fillers(&filler, &mains, &mut Rng::new(seed));
+        let greens = |seed| fan_greenery(&grass, (100.0, 80.0), &mut Rng::new(seed));
+        assert_eq!((fillers(5), greens(5)), (fillers(5), greens(5)));
+        assert_ne!(fillers(5), fillers(6));
+        assert_ne!(greens(5), greens(6));
     }
 }
