@@ -1,4 +1,4 @@
-//! 장면에서 사진 AI에 알려 줄 자리 표를 뽑는다: 꽃 한 송이마다의 네모, 종이와 리본.
+//! 장면에서 사진 AI에 알려 줄 자리 표를 뽑는다: 꽃 한 송이마다의 네모, 종이와 리본, 비워 둘 곳.
 //! 밑그림과 같은 그림·같은 위치로 재므로, 모양 고르는 화면에서 본 배치 그대로 사진이 된다.
 //! 규칙과 숫자는 데스크톱 시험에서 찾았다(ADR-0025). 안에서는 모두 밑그림의 px로 계산한다.
 
@@ -44,6 +44,16 @@ const PUSHES: usize = 900;
 const TOP_PX: f64 = 24.0;
 const PAPER_SIDE_PX: f64 = 8.0;
 
+/// 비워 둘 곳의 크기: 꽃 지름의 이 배수, 많아야 이만큼(px). 꽃 하나가 더 들어갈 만한 크기다
+const BARE_SIZE: f64 = 1.05;
+const BARE_MAX_PX: f64 = 110.0;
+/// 비워 둘 곳은 많아야 이만큼만 알려 준다
+const BARE_MOST: usize = 4;
+/// 비워 둘 곳을 찾아 훑는 간격(px)
+const GRID_PX: f64 = 8.0;
+/// 긴 꽃 아래로 줄기가 지나가는 곳(px): 절반 폭, 길이
+const STEM_PX: (f64, f64) = (22.0, 170.0);
+
 /// 장면의 자리 표
 pub fn areas(scene: &Scene, library: &AssetLibrary) -> Result<Areas, RenderError> {
     let frame = Frame::fit(scene);
@@ -56,7 +66,7 @@ pub fn areas(scene: &Scene, library: &AssetLibrary) -> Result<Areas, RenderError
 
     // 꽃마다 알려 줄 자리(blooms)와, 줄기까지 그림이 차지한 곳(wholes).
     // unzip: (a, b)의 목록을 a의 목록과 b의 목록으로 나눈다
-    let (mut blooms, wholes): (Vec<Rect>, Vec<Rect>) = scene
+    let (mut blooms, mut wholes): (Vec<Rect>, Vec<Rect>) = scene
         .flowers
         .iter()
         .zip(&pictures)
@@ -70,9 +80,32 @@ pub fn areas(scene: &Scene, library: &AssetLibrary) -> Result<Areas, RenderError
         .partition(|&i| LONG_FLOWERS.contains(&scene.flowers[i].flower.as_str()));
     let from: Vec<Rect> = long.iter().map(|&i| blooms[i]).collect();
     let around: Vec<Rect> = others.iter().map(|&i| wholes[i]).collect();
-    for (&i, r) in long.iter().zip(spread_long_flowers(&from, &around, &edge)) {
-        blooms[i] = r;
+    let spread = spread_long_flowers(&from, &around, &edge);
+    for (&i, r) in long.iter().zip(&spread) {
+        blooms[i] = *r;
+        wholes[i] = *r;
     }
+
+    // 꽃 무리의 크기와 가운데로, 꽃이 하나 더 들어갈 만한 빈 종이를 찾는다
+    let discs: Vec<Rect> = scene.heads().iter().map(|p| disc(p, &frame)).collect();
+    let mean = |of: fn(&Rect) -> f64| discs.iter().map(of).sum::<f64>() / discs.len() as f64;
+    let stems = spread.iter().map(|r| {
+        let ((x, _), (half, length)) = (r.middle(), STEM_PX);
+        Rect::around([(x - half, r.bottom), (x + half, r.bottom + length)])
+    });
+    let lowest = if long.is_empty() && others.is_empty() {
+        discs.iter().map(|r| r.bottom).fold(0.0, f64::max)
+    } else {
+        let mains = long.iter().chain(&others);
+        mains.map(|&i| wholes[i].bottom).fold(0.0, f64::max)
+    };
+    let bare = bare_spots(
+        &wholes.iter().copied().chain(stems).collect::<Vec<_>>(),
+        (mean(Rect::width) * BARE_SIZE).min(BARE_MAX_PX),
+        (mean(|r| r.middle().0), mean(|r| r.middle().1)),
+        lowest,
+        &edge,
+    );
 
     let (foot_x, foot_y) = frame.to_px(0.0, paper.bottom);
     let foot = [(foot_x - FOOT_PX, foot_y), (foot_x + FOOT_PX, foot_y)];
@@ -93,7 +126,7 @@ pub fn areas(scene: &Scene, library: &AssetLibrary) -> Result<Areas, RenderError
                 area: r.to_area(),
             })
             .collect(),
-        bare: vec![],
+        bare: bare.into_iter().map(Rect::to_area).collect(),
     })
 }
 
@@ -329,6 +362,60 @@ fn paper_top(x: f64, paper: &[(f64, f64)]) -> f64 {
         // 실수에는 NaN이 있어서 그냥 min()을 쓸 수 없다. total_cmp는 NaN까지 순서를 정한 비교다
         .min_by(f64::total_cmp)
         .unwrap_or(TOP_PX)
+}
+
+/// 꽃 하나가 더 들어갈 만큼 빈 종이를 꽃 무리 가운데(`middle`)에서 가까운 것부터 찾는다.
+/// AI는 이런 곳에 꽃을 더 그리므로 "여기는 종이만"이라고 알려 준다.
+/// `taken`은 꽃이 차지한 곳, `size`는 찾을 네모의 한 변이고, `lowest`보다 아래는 보지 않는다
+fn bare_spots(
+    taken: &[Rect],
+    size: f64,
+    middle: (f64, f64),
+    lowest: f64,
+    paper: &[(f64, f64)],
+) -> Vec<Rect> {
+    // (0..).map(..).take_while(..): 끝이 없는 목록을 조건이 맞는 동안만 만든다
+    let steps = |end: f64| {
+        (0..)
+            .map(|i| f64::from(i) * GRID_PX)
+            .take_while(move |start| start + size <= end)
+    };
+    let is_paper = |r: &Rect| {
+        // 네 모서리 조금 안쪽이 모두 종이 위인가
+        let near = |start: f64| [start + size * 0.1, start + size * 0.9];
+        let corners = near(r.left).map(|x| near(r.top).map(|y| (x, y)));
+        corners.as_flattened().iter().all(|&p| is_inside(p, paper))
+    };
+    let is_empty = |r: &Rect| {
+        taken.iter().all(|t| {
+            let (w, h) = r.overlap(t);
+            w * h < size * size * 0.10
+        })
+    };
+    let mut empty: Vec<Rect> = steps(f64::from(CANVAS_WIDTH))
+        .flat_map(|x| steps(lowest).map(move |y| Rect::around([(x, y), (x + size, y + size)])))
+        .filter(|r| is_paper(r) && is_empty(r))
+        .collect();
+    let far = |r: &Rect| (r.middle().0 - middle.0).hypot(r.middle().1 - middle.1);
+    // sort_by는 거리가 같으면 훑은 순서(왼쪽 위부터)를 지킨다. 그래서 언제나 같은 결과가 나온다
+    empty.sort_by(|a, b| far(a).total_cmp(&far(b)));
+
+    let mut spots: Vec<Rect> = vec![];
+    for r in empty {
+        let apart =
+            |s: &Rect| (r.left - s.left).abs() > size * 0.9 || (r.top - s.top).abs() > size * 0.9;
+        if spots.len() < BARE_MOST && spots.iter().all(apart) {
+            spots.push(r);
+        }
+    }
+    spots
+}
+
+// 점이 다각형 안에 있는가. 점에서 오른쪽으로 그은 선이 변을 홀수 번 지나면 안이다
+fn is_inside((x, y): (f64, f64), polygon: &[(f64, f64)]) -> bool {
+    let crossed = sides_of(polygon)
+        .filter(|(a, b)| (a.1 > y) != (b.1 > y) && x < (b.0 - a.0) * (y - a.1) / (b.1 - a.1) + a.0);
+    crossed.count() % 2 == 1
 }
 
 type Side = ((f64, f64), (f64, f64));
@@ -674,6 +761,85 @@ mod tests {
                         joined_pairs(&long) <= left,
                         "{form:?} {flower} {seed}: {long:?}"
                     );
+                }
+            }
+        }
+    }
+
+    // ---- bare_spots ----
+
+    #[test]
+    fn bare_spots_are_inside_the_paper_and_away_from_the_flowers() {
+        let bloom = rect(400.0, 450.0, 200.0, 200.0);
+        let spots = bare_spots(&[bloom], 100.0, (400.0, 550.0), 650.0, PAPER);
+        // 꽃 둘레가 모두 빈 종이라 가장 많이 알려 주는 네 곳이 다 나온다
+        assert_eq!(spots.len(), 4, "{spots:?}");
+        for (i, s) in spots.iter().enumerate() {
+            assert!(s.left >= 100.0 - 10.0 && s.right <= 700.0 + 10.0, "{s:?}");
+            assert!(s.top >= 100.0 - 10.0 && s.bottom <= 650.0, "{s:?}");
+            assert!(s.covered(&bloom) < 0.10, "{s:?}");
+            for other in &spots[..i] {
+                assert!(s.covered(other) < 0.12, "{s:?} {other:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_nearest_empty_place_comes_first() {
+        // AI는 꽃 무리 바로 옆 빈 곳에 꽃을 더 그렸다. 멀리 있는 빈 종이보다 거기부터 막는다
+        let bloom = rect(200.0, 450.0, 100.0, 100.0);
+        let spots = bare_spots(&[bloom], 100.0, (200.0, 500.0), 700.0, PAPER);
+        let far = |s: &Rect| (s.middle().0 - 200.0).hypot(s.middle().1 - 500.0);
+        assert!(
+            spots.windows(2).all(|w| far(&w[0]) <= far(&w[1]) + 1e-9),
+            "{spots:?}"
+        );
+        assert!(far(&spots[0]) < 120.0, "{spots:?}");
+    }
+
+    #[test]
+    fn a_full_paper_has_no_bare_spot() {
+        let all = rect(400.0, 100.0, 600.0, 800.0);
+        assert_eq!(bare_spots(&[all], 100.0, (400.0, 500.0), 900.0, PAPER), []);
+    }
+
+    #[test]
+    fn nothing_bare_is_asked_for_where_a_long_flower_s_stem_runs() {
+        // 꽃대 아래를 빈 종이라고 했더니, 종이 조각이 줄기를 가려 꽃대가 떠 보였다
+        let library = library();
+        let mut seen = 0;
+        for form in [Form::Skirt, Form::Collar, Form::TallBack, Form::Envelope] {
+            for seed in 0..4 {
+                let areas =
+                    areas(&scene(form, &[("stock", 3), ("rose", 5)], seed), &library).unwrap();
+                for f in areas.flowers.iter().filter(|f| f.flower == "stock") {
+                    let long = to_px(f.area);
+                    let stem = rect(long.middle().0, long.bottom, 2.0, 100.0);
+                    for bare in &areas.bare {
+                        seen += 1;
+                        assert_eq!(to_px(*bare).overlap(&stem), (0.0, 0.0), "{form:?} {seed}");
+                    }
+                }
+            }
+        }
+        assert!(
+            seen > 20,
+            "빈 자리가 거의 없으면 이 테스트가 아무것도 보지 않는다: {seen}"
+        );
+    }
+
+    #[test]
+    fn bare_areas_never_cover_a_flower_in_real_scenes() {
+        let library = library();
+        for form in all_forms() {
+            for items in BOUQUETS {
+                let areas = areas(&scene(form, items, 1), &library).unwrap();
+                assert!(areas.bare.len() <= 4);
+                for bare in &areas.bare {
+                    for f in &areas.flowers {
+                        let covered = to_px(*bare).covered(&to_px(f.area));
+                        assert!(covered < 0.35, "{form:?} {items:?} {}: {covered}", f.flower);
+                    }
                 }
             }
         }
