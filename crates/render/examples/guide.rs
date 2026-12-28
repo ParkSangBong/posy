@@ -1,4 +1,4 @@
-//! 실제 꽃 재료로 시험 꽃다발들의 밑그림을 그려 눈으로 확인한다.
+//! 실제 꽃 재료로 시험 꽃다발들의 밑그림을 변형마다 그려 눈으로 확인한다.
 //! 재료 이미지(assets/flowers/...)가 있는 컴퓨터에서만 돈다(재료 PNG는 git에 없다).
 //!
 //! 사용법: just guide [출력 폴더] [seed]  (기본: target/guide, seed 1)
@@ -7,8 +7,10 @@ use std::error::Error;
 use std::path::PathBuf;
 
 use bouquet_core::catalog::{Catalog, ColorSpec, FlowerSpec, Role};
+use bouquet_core::form::forms_of;
 use bouquet_core::input::{BouquetInput, ItemInput, Shape, Size};
-use bouquet_core::layout::layout;
+use bouquet_core::layout::layout_in;
+use bouquet_core::rng::Rng;
 use render::assets::AssetLibrary;
 use render::png::svg_to_png;
 use render::svg::scene_svg;
@@ -126,13 +128,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         ("t4", T4, Shape::Round),
     ];
     for (name, items, shape) in cases {
-        let scene = layout(&bouquet(shape, items), &catalog(), seed);
-        let svg = scene_svg(&scene, &library, KRAFT)?;
-        let png = svg_to_png(&svg)?;
-        let file = out.join(format!("{name}-{shape:?}-seed{seed}.png").to_lowercase());
-        std::fs::write(&file, png)?;
-        std::fs::write(file.with_extension("svg"), svg)?;
-        println!("{} ({}개)", file.display(), scene.flowers.len());
+        for &form in forms_of(shape) {
+            let input = bouquet(shape, items);
+            let scene = layout_in(form, &input, &catalog(), &mut Rng::new(seed));
+            let svg = scene_svg(&scene, &library, KRAFT)?;
+            let png = svg_to_png(&svg)?;
+            let file = out.join(format!("{name}-{form:?}-seed{seed}.png").to_lowercase());
+            std::fs::write(&file, png)?;
+            std::fs::write(file.with_extension("svg"), svg)?;
+            println!("{} ({}개)", file.display(), scene.flowers.len());
+        }
     }
     Ok(())
 }
