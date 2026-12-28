@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   createPreview,
   createRecommend,
+  drawSketches,
   estimatePrice,
   fetchCatalog,
   getPreview,
@@ -208,6 +209,25 @@ describe("estimatePrice", () => {
     await expect(estimatePrice(input)).resolves.toEqual({
       ok: false,
       error: { kind: "invalid", report },
+    });
+  });
+});
+
+describe("drawSketches", () => {
+  test("고른 꽃, 난수의 시작 값, 이미 본 그림 수를 POST하고 그림을 돌려준다", async () => {
+    const sketches = [{ shape: "natural", seed: 3, image: "data:image/png;base64,AA==" }];
+    const fetchMock = stubFetch(200, { sketches });
+    const signal = new AbortController().signal;
+
+    await expect(drawSketches({ input, start: 9, skip: 4 }, signal)).resolves.toEqual({
+      ok: true,
+      data: { sketches },
+    });
+    expect(fetchMock).toHaveBeenCalledWith("/api/sketches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ input, start: 9, skip: 4 }),
+      signal,
     });
   });
 });
