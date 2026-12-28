@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-// 이용 안내. 이미지 사용 범위는 모델 라이선스(Apache-2.0, MIT)를 확인한 만큼만 적는다
+// 이용 안내. 이미지 사용 범위는 모델 라이선스(FLUX Kommunity License, Apache-2.0)를 확인한 만큼만 적는다
 export const metadata: Metadata = { title: "이용 안내" };
 
 const CONTACT_EMAIL = "privacy@quitelog.com";
-const EFFECTIVE_DATE = "2026년 12월 17일";
+const EFFECTIVE_DATE = "2026년 12월 30일";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -31,9 +31,10 @@ export default function TermsPage() {
 
       <Section title="2. AI로 만든 사진">
         <p>
-          사진은 AI(Qwen-Image-Edit)가 밑그림을 바탕으로 만듭니다. 실제 꽃다발과 다를 수 있고, 송이 수가 조금
-          다르게 보일 수도 있습니다. 꽃 종류와 송이 수는 결과 화면의 &ldquo;고른 꽃&rdquo; 목록이 기준입니다. 저장한
-          사진 오른쪽 아래에는 &ldquo;posy · AI 생성&rdquo; 표시가 붙습니다.
+          정면 사진은 AI(FLUX 3 Image Klein)가 고른 모양과 꽃 배치대로 그리고, 옆에서 본 사진은 AI(Qwen-Image-Edit)가
+          정면 사진을 보고 다시 그립니다. 실제 꽃다발과 다를 수 있고, 송이 수가 조금 다르게 보일 수도 있습니다. 꽃
+          종류와 송이 수는 결과 화면의 &ldquo;고른 꽃&rdquo; 목록이 기준입니다. 저장한 사진 오른쪽 아래에는
+          &ldquo;posy · AI 생성&rdquo; 표시가 붙습니다.
         </p>
       </Section>
 
