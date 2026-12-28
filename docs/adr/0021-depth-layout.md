@@ -1,6 +1,6 @@
 # ADR-0021: 주인공 꽃을 앞뒤 두 줄로 나눠 놓는다
 
-- 상태: 채택 (Phase 34)
+- 상태: [ADR-0023](0023-bouquet-forms.md)으로 대체 (Phase 34 채택, Phase 40 대체)
 - 날짜: 2026-12-20
 - 관련: ADR-0002(장면 데이터), ADR-0003(밑그림 합성), [Phase 34 devlog](../devlog/phase-34.md)
 
