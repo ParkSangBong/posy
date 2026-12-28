@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { elapsedLabel, nextPollMs, waitNotice, waitSteps } from "./wait";
+import { elapsedLabel, nextPollMs, waitNotice } from "./wait";
 
 const MIN = 60;
 
@@ -61,20 +61,6 @@ describe("nextPollMs", () => {
 
   test("지난 시간이 음수면 막 만든 것으로 본다", () => {
     expect(nextPollMs(-30)).toBe(3000);
-  });
-});
-
-describe("waitSteps", () => {
-  test("단계는 차례 기다리기, 사진 만들기, 완성 세 개다", () => {
-    expect(waitSteps("queued").map((s) => s.label)).toEqual(["차례 기다리기", "사진 만들기", "완성"]);
-  });
-
-  test("기다리는(queued) 작업은 첫 단계가 진행 중이다", () => {
-    expect(waitSteps("queued").map((s) => s.state)).toEqual(["current", "todo", "todo"]);
-  });
-
-  test("워커가 가져간(running) 작업은 첫 단계가 끝나고 둘째 단계가 진행 중이다", () => {
-    expect(waitSteps("running").map((s) => s.state)).toEqual(["done", "current", "todo"]);
   });
 });
 

@@ -43,19 +43,6 @@ export function nextPollMs(elapsedSec: number): number | null {
   return elapsedSec < SLOW_AFTER_SEC ? 3000 : 30_000;
 }
 
-export type WaitStep = { label: string; state: "done" | "current" | "todo" };
-
-const STEP_LABELS = ["차례 기다리기", "사진 만들기", "완성"] as const;
-
-/** 기다리는 화면의 단계. 지금 상태에 맞춰 보여 주고, 퍼센트 같은 가짜 진행도는 만들지 않는다 */
-export function waitSteps(status: WaitingStatus): WaitStep[] {
-  const current = status === "queued" ? 0 : 1;
-  return STEP_LABELS.map((label, i) => ({
-    label,
-    state: i < current ? "done" : i === current ? "current" : "todo",
-  }));
-}
-
 /** 지난 시간을 "1분 12초"처럼. 사용자 시계가 틀려 음수면 0초 */
 export function elapsedLabel(elapsedSec: number): string {
   const total = Math.max(0, Math.floor(elapsedSec));
