@@ -2,10 +2,8 @@
 // 결과 화면 본문. 사진화 상태 확인(polling)과 버튼 동작이 있어 브라우저에서 돈다
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { createPreview } from "@/api/client";
-import { DAILY_LIMIT_MESSAGE, IP_LIMIT_MESSAGE, warningMessage } from "@/api/messages";
+import { warningMessage } from "@/api/messages";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PreviewView } from "@/api/types/PreviewView";
 import { cautionWarnings, chosenFlowers } from "./flowers";
@@ -83,29 +81,6 @@ export function ResultView({
     } catch {
       setShareNotice("링크를 복사하지 못했어요. 주소창의 주소를 복사해 주세요.");
     }
-  }
-
-  // 다른 배치 보기: 같은 고른 값으로 다시 만든다. seed를 보내지 않으면 서버가 새로 뽑는다
-  const router = useRouter();
-  const [remaking, setRemaking] = useState(false);
-  // 다른 배치를 만들지 못했을 때 보여 줄 문장(없으면 null)
-  const [remakeError, setRemakeError] = useState<string | null>(null);
-  async function remake() {
-    setRemaking(true);
-    setRemakeError(null);
-    const result = await createPreview({ input: preview.input });
-    if (result.ok) {
-      router.push(`/p/${encodeURIComponent(result.data.id)}`);
-      return;
-    }
-    setRemaking(false);
-    setRemakeError(
-      result.error.kind === "daily_limit"
-        ? DAILY_LIMIT_MESSAGE
-        : result.error.kind === "ip_limit"
-          ? IP_LIMIT_MESSAGE
-          : "다른 배치를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.",
-    );
   }
 
   return (
@@ -332,23 +307,16 @@ export function ResultView({
             >
               링크 공유
             </button>
-            <button
-              type="button"
-              disabled={remaking}
-              onClick={remake}
-              className="h-12 rounded-[14px] border border-[#dcd4ca] bg-white text-[15px] font-medium disabled:opacity-50"
+            <Link
+              href={`/?from=${encodeURIComponent(preview.id)}&step=pick`}
+              className="flex h-12 items-center justify-center rounded-[14px] border border-[#dcd4ca] bg-white text-[15px] font-medium"
             >
-              {remaking ? "만드는 중…" : "다른 배치 보기"}
-            </button>
+              다른 모양 보기
+            </Link>
           </div>
           {shareNotice && (
             <p aria-live="polite" className="text-center text-[13px] font-medium text-accent">
               {shareNotice}
-            </p>
-          )}
-          {remakeError && (
-            <p role="alert" className="text-center text-[13px] text-[#8a1c1c]">
-              {remakeError}
             </p>
           )}
           <p className="mt-1 text-center text-xs leading-normal text-muted">

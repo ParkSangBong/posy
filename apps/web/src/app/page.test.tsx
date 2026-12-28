@@ -104,6 +104,26 @@ test("?from={id}면 예전 미리보기의 고른 값으로 시작한다", async
   expect(screen.getByRole("button", { name: "파스텔 핑크" }).getAttribute("aria-pressed")).toBe("true");
 });
 
+test("?from={id}&step=pick이면 그 꽃 그대로 모양 고르기부터 연다", async () => {
+  stubApi({ "/api/catalog": [200, catalogWithRose], "/api/previews/abc123XYZ0": [200, seven] });
+  const page = await Home(props({ from: "abc123XYZ0", step: "pick" }));
+  // 화면이 뜨면 브라우저가 모양 그림을 부른다. 여기서는 답을 기다리게만 한다
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+
+  render(page);
+
+  expect(screen.getByRole("heading", { level: 1, name: "어떤 모양이 좋으세요?" })).toBeDefined();
+  expect(screen.getByText("장미 7송이")).toBeDefined();
+});
+
+test("고른 꽃 없이 ?step=pick만 있으면 꽃 고르기를 보여 준다", async () => {
+  stubApi({ "/api/catalog": [200, catalogWithRose] });
+
+  render(await Home(props({ step: "pick" })));
+
+  expect(screen.getByRole("heading", { level: 1, name: "꽃다발 만들기" })).toBeDefined();
+});
+
 test("?from의 미리보기가 없으면 처음부터 시작한다", async () => {
   stubApi({ "/api/catalog": [200, catalogWithRose] });
 

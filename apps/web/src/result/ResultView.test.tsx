@@ -8,10 +8,6 @@ import type { PhotoView } from "@/api/types/PhotoView";
 import type { PreviewView } from "@/api/types/PreviewView";
 import { ResultView } from "./ResultView";
 
-// 화면 이동은 기록만 하는 가짜 라우터로
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-
 const catalog: CatalogView = {
   flowers: [
     {
@@ -308,9 +304,8 @@ describe("ResultView: 고른 꽃과 꽃말", () => {
   });
 });
 
-describe("ResultView: 저장·공유·다른 배치", () => {
+describe("ResultView: 저장·공유·다른 모양", () => {
   afterEach(() => {
-    push.mockClear();
     // 테스트에서 붙인 navigator.share / clipboard를 지운다
     Reflect.deleteProperty(navigator, "share");
     Reflect.deleteProperty(navigator, "clipboard");
@@ -383,66 +378,9 @@ describe("ResultView: 저장·공유·다른 배치", () => {
     await vi.waitFor(() => expect(share).toHaveBeenCalled());
   });
 
-  test("다른 배치 보기는 같은 고른 값을 새 seed로 만들고(seed는 서버가 뽑는다) 그 화면으로 간다", async () => {
-    const fetchMock = vi.fn(async () =>
-      Response.json({ id: "new123", seed: 9, reused: false, warnings: [], guide_url: "/x" }, { status: 201 }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
+  test("다른 모양 보기는 같은 꽃으로 모양 고르는 화면을 연다", () => {
     render(<ResultView preview={preview(done)} catalog={catalog} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "다른 배치 보기" }));
-
-    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/p/new123"));
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/previews",
-      expect.objectContaining({ body: JSON.stringify({ input: preview(done).input }) }),
-    );
-  });
-
-  test("다른 배치가 하루 한도에 걸리면 내일 다시 와 달라고 안내한다", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ error: "daily_limit" }, { status: 429 })),
-    );
-    render(<ResultView preview={preview(done)} catalog={catalog} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "다른 배치 보기" }));
-
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "오늘 만들 수 있는 꽃다발이 다 찼어요. 내일 다시 와 주세요.",
-    );
-    expect(push).not.toHaveBeenCalled();
-  });
-
-  test("다른 배치가 IP당 한도에 걸리면 이 연결에서는 내일 다시 와 달라고 안내한다", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ error: "ip_limit" }, { status: 429 })),
-    );
-    render(<ResultView preview={preview(done)} catalog={catalog} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "다른 배치 보기" }));
-
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "이 인터넷 연결에서 오늘 만들 수 있는 꽃다발이 다 찼어요. 내일 다시 와 주세요.",
-    );
-    expect(push).not.toHaveBeenCalled();
-  });
-
-  test("다른 배치를 만들지 못하면 알려 준다", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new TypeError("fetch failed");
-      }),
-    );
-    render(<ResultView preview={preview(done)} catalog={catalog} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "다른 배치 보기" }));
-
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "다른 배치를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.",
-    );
-    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "다른 모양 보기" }).getAttribute("href")).toBe("/?from=abc&step=pick");
   });
 });
