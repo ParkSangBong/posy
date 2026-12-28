@@ -1,0 +1,6 @@
+# 백업에 구조만 넣고 내용은 넣지 않는 표(pg_dump --filter 형식, ADR-0014).
+# 개인정보처리방침에 적은 기간(IP 24시간, 추천 문장 7일)보다 백업에 오래 남지 않게 한다.
+# 표를 새로 만들면 crates/db/tests/backup.rs가 백업할지 정하라고 알려 준다.
+exclude table_data public.preview_requests
+exclude table_data public.recommend_requests
+exclude table_data public.recommend_jobs
