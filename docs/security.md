@@ -126,6 +126,8 @@ CSP는 Next.js가 넣는 인라인 스크립트 때문에 잘못 걸면 사이�
 - IP 기록(`preview_requests`, `recommend_requests`)은 24시간, 추천 문장은 7일이 지나면 매시간 운영 점검(`/api/ops/status`)이 지운다.
   새 요청 때도 지운다(Phase 36). 정시 호출은 GCP Cloud Scheduler 작업 `posy-ops-status`가 매시 17분에 한다(Phase 37).
   GitHub 예약 실행은 몇 시간씩 늦어서 지우기를 맡기지 않는다. Scheduler 호출이 실패하면 메일 없이 로그에만 남고, 그만큼 더 남는다.
+- 위 표들(`preview_requests`, `recommend_requests`, `recommend_jobs`)의 내용은 매일 받는 DB 백업에 넣지 않는다
+  (`scripts/db-backup.filter`, [ADR-0014](adr/0014-db-backup.md), Phase 39).
 - 운영자가 운영 DB에서 직접 하는 일 중 삭제는 `just delete-preview`로만 해서 `deletions`에 남긴다.
   시드 넣기는 GitHub의 시드 파일 변경과 Deploy API 실행 기록으로 따라갈 수 있다.
 - 관리 감사 로그 보기: `gcloud logging read 'logName:"cloudaudit.googleapis.com%2Factivity"' --freshness=30d --limit=20`
