@@ -1,52 +1,16 @@
-// 모양·크기·포장지 고르기. 값과 바꾸는 함수만 받는 표시용 컴포넌트다(상태는 Builder가 든다)
+// 종류(꽃다발·한 송이)·크기·포장지 고르기. 값과 바꾸는 함수만 받는 표시용 컴포넌트다(상태는 Builder가 든다)
 import type { Shape } from "@/api/types/Shape";
 import type { Size } from "@/api/types/Size";
 import type { SizeView } from "@/api/types/SizeView";
 import type { WrappingView } from "@/api/types/WrappingView";
 
-// 모양 이름은 결과 화면 제목에서도 쓴다
-export const SHAPES: { value: Shape; label: string; icon: React.ReactNode }[] = [
-  {
-    value: "round",
-    label: "라운드",
-    icon: (
-      <>
-        <ellipse cx="10" cy="9" rx="7" ry="5.5" />
-        <path d="M10 14.5V18" />
-      </>
-    ),
-  },
-  {
-    value: "one_side",
-    label: "원사이드",
-    icon: (
-      <>
-        <path d="M10 2L16 14H4L10 2Z" />
-        <path d="M10 14V18" />
-      </>
-    ),
-  },
-  {
-    value: "natural",
-    label: "내추럴",
-    icon: (
-      <>
-        <path d="M3 10C4 5 8 3 11 4C15 5 17 8 16 11C15 13 12 13 10 14" />
-        <path d="M10 14V18" />
-      </>
-    ),
-  },
-  {
-    value: "single",
-    label: "한 송이",
-    icon: (
-      <>
-        <circle cx="10" cy="6" r="3.5" />
-        <path d="M10 9.5V18" />
-      </>
-    ),
-  },
-];
+/** 결과 화면 부제에 쓰는 모양 이름. 고르는 화면에서는 이름 대신 그림으로 고른다(ADR-0024) */
+export const SHAPE_LABELS: Record<Shape, string> = {
+  round: "라운드",
+  one_side: "원사이드",
+  natural: "내추럴",
+  single: "한 송이",
+};
 
 const SIZES: Size[] = ["s", "m", "l"];
 
@@ -71,43 +35,35 @@ export function Section({
   );
 }
 
-export function ShapePicker({
-  value,
+/** 꽃다발인가 한 송이인가. 꽃다발의 모양은 다음 화면에서 그림으로 고른다 */
+export function KindPicker({
+  single,
   onChange,
 }: {
-  value: Shape;
-  onChange: (shape: Shape) => void;
+  single: boolean;
+  onChange: (single: boolean) => void;
 }) {
   return (
-    <Section title="모양">
-      <div role="group" aria-label="모양" className="grid grid-cols-2 gap-2">
-        {SHAPES.map((shape) => {
-          const selected = shape.value === value;
+    <Section title="종류">
+      <div role="group" aria-label="종류" className="grid grid-cols-2 gap-2">
+        {[
+          { label: "꽃다발", value: false },
+          { label: "한 송이", value: true },
+        ].map(({ label, value }) => {
+          const selected = value === single;
           return (
             <button
-              key={shape.value}
+              key={label}
               type="button"
               aria-pressed={selected}
-              onClick={() => onChange(shape.value)}
-              className={`flex h-14 items-center justify-center gap-2 rounded-xl text-sm ${
+              onClick={() => onChange(value)}
+              className={`h-14 rounded-xl text-sm ${
                 selected
                   ? "border-2 border-accent bg-accent-soft font-bold text-accent"
                   : "border border-field bg-white"
               }`}
             >
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                aria-hidden="true"
-                className={selected ? "" : "text-muted"}
-              >
-                {shape.icon}
-              </svg>
-              {shape.label}
+              {label}
             </button>
           );
         })}

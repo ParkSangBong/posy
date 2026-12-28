@@ -2,7 +2,7 @@
 import { withAnd } from "@/api/messages";
 import type { BouquetInput } from "@/api/types/BouquetInput";
 import type { CatalogView } from "@/api/types/CatalogView";
-import { SHAPES } from "@/builder/Pickers";
+import { SHAPE_LABELS } from "@/builder/Pickers";
 import { stemTotal } from "@/builder/selection";
 
 /** 주인공 꽃 → 필러 순, 같은 역할에서는 송이 수가 많은 순(같으면 고른 순서)으로 두 개까지 쓰고, 잎은 뺀다 */
@@ -26,9 +26,8 @@ export function bouquetTitle(input: BouquetInput, catalog: CatalogView): string 
 }
 
 export function bouquetSubtitle(input: BouquetInput, catalog: CatalogView): string {
-  const shape = SHAPES.find((s) => s.value === input.shape)?.label ?? input.shape;
   const wrapping =
     catalog.wrappings.find((w) => w.slug === input.wrapping)?.name_ko ?? input.wrapping;
-  const parts = [shape, input.size?.toUpperCase(), `${wrapping} 포장`];
+  const parts = [SHAPE_LABELS[input.shape], input.size?.toUpperCase(), `${wrapping} 포장`];
   return parts.filter(Boolean).join(" · ");
 }
