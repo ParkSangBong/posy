@@ -63,7 +63,7 @@ echo "미리보기 $previews개, 사진 작업 $jobs개(완성 $photos개), 꽃 
 [ "$db_version" -eq "$code_version" ] || echo "참고: 백업의 마이그레이션 버전($db_version)이 코드($code_version)와 다르다. API가 켜질 때 나머지를 적용한다"
 
 echo "되살린 DB에 API를 붙이는 중(127.0.0.1:$api_port)..."
-DATABASE_URL="$db_url" API_ADDR="127.0.0.1:$api_port" PROXY_SECRET="" cargo run -q -p api >"$work/api.log" 2>&1 &
+DATABASE_URL="$db_url" API_ADDR="127.0.0.1:$api_port" PROXY_SECRET="" cargo run -q -p api --bin api >"$work/api.log" 2>&1 &
 api_pid=$!
 for _ in $(seq 1 120); do
   curl -fs "http://127.0.0.1:$api_port/api/health" >/dev/null 2>&1 && break
