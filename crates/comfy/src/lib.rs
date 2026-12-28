@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+pub mod flux3;
 pub mod qwen;
 
 /// ComfyUI와 주고받다가 생기는 에러
