@@ -460,7 +460,6 @@ mod tests {
             },
             seed: 7,
             attempt: 1,
-            guide_url: "/api/previews/Ab3dE6gH9k/guide.png".into(),
             flowers: lines
                 .iter()
                 .map(|l| JobFlower {

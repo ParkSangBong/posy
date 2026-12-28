@@ -12,8 +12,6 @@ pub struct Job {
     pub seed: u32,
     /// 이번이 몇 번째 시도인가 (1부터)
     pub attempt: i16,
-    /// 밑그림 주소 (API 기준 경로, 예: /api/previews/{id}/guide.png)
-    pub guide_url: String,
     /// 꽃 줄마다 영어 이름과 송이 수
     pub flowers: Vec<JobFlower>,
     /// 포장지 영어 이름 (예: "brown kraft paper")
@@ -25,7 +23,7 @@ pub struct Job {
     pub areas: Option<Areas>,
 }
 
-/// 사진의 각도. 정면은 밑그림을, 왼쪽·오른쪽은 정면 사진을 다시 그린다
+/// 사진의 각도. 정면은 글과 자리 표로 새로 그리고, 왼쪽·오른쪽은 정면 사진을 다시 그린다
 // enum: 정해진 값 중 하나. rename_all이 JSON의 "left"를 View::Left로 읽고, 모르는 글자는 읽기 오류가 된다.
 // Default + #[default]: 값이 없을 때 쓸 기본값(Front)
 #[derive(Debug, Clone, Copy, PartialEq, Default, Deserialize)]
@@ -72,6 +70,7 @@ mod tests {
             },
             "seed": 7,
             "attempt": 1,
+            // 밑그림을 받던 예전 워커가 쓰는 칸. API가 아직 보내지만 읽지 않고 지나간다
             "guide_url": "/api/previews/Ab3dE6gH9k/guide.png",
             "flowers": [{ "flower_en": "rose", "color_en": "red", "role": "main", "stems": 10 }],
             "wrapping_en": "brown kraft paper"

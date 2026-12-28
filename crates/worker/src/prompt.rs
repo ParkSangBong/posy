@@ -1,47 +1,7 @@
-//! 사진화 프롬프트. 밑그림을 사진처럼 바꾸되 꽃 종류·색·송이 수는 그대로 두라고 Qwen에 지시한다.
-//! Phase 4 사진화 실험의 프롬프트(24장 중 23장 정확)를 일반화했다.
-
-use bouquet_core::input::Shape;
+//! 각도 사진 프롬프트. 정면 사진을 옆에서 다시 찍은 것처럼 그리되 꽃 종류·색·송이 수는 그대로 두라고
+//! Qwen에 지시한다. 정면 사진의 글은 `front_prompt`에 있다.
 
 use crate::job::{Job, JobFlower};
-
-/// 작업 하나의 사진화 프롬프트(영어)
-pub fn photo_prompt(job: &Job) -> String {
-    let keep = keep_sentence(job);
-    // Phase 35: 자세한 문장은 한 송이에 꽃을 더 그렸다(seed 12에서 장미 1 → 4송이). 한 송이는 예전 문장(photo-3)
-    if job.input.shape == Shape::Single {
-        return single_prompt(&keep, &job.wrapping_en);
-    }
-    let subject = "a florist bouquet";
-    // "do not add any other flowers": Phase 4 사진화에서 틀린 경우는 대부분 AI가 빈자리에 꽃을 더한 것이었다.
-    // 초록 잎 금지: 잎을 고르지 않아도 AI가 고사리·잎을 채워 넣어 나뭇잎 묶음처럼 보였다(Phase 10)
-    // Phase 35(photo-4): 포장·꽃 질감·빛·배경을 자세히 적어 실제 사진처럼. 시점은 밑그림 그대로 둔다.
-    // 카메라를 옮기라고 하면 AI가 꽃다발을 새로 그리며 꽃을 늘렸다
-    format!(
-        "Turn this into a realistic photo of {subject}, as made by a skilled florist and photographed by a customer. \
-         {keep} Do not change the flower types, colors or count, and do not add any other flowers. \
-         Wrapping: {wrapping} folded in several soft, loose layers that hug the flowers closely, with \
-         gentle ruffled edges and natural creases, matte paper texture. The flowers nestle inside the \
-         wrapping rather than sitting on top of it. A soft satin ribbon tied at the stems. \
-         Flowers: fresh cut flowers with natural petal texture, slight variation between blooms, soft \
-         muted natural colors, not glossy or waxy. \
-         Photo: keep the same camera angle, composition and framing as this image, with every flower in the same place. \
-         Soft daylight from a window, gentle shadows, shallow depth of field, light neutral fabric \
-         in the background. Looks like a real smartphone photo, not a 3D render or studio product shot. \
-         Do not add any green leaves, ferns, eucalyptus or other foliage.",
-        wrapping = job.wrapping_en
-    )
-}
-
-/// 한 송이 사진화 프롬프트(photo-3 문장 그대로)
-fn single_prompt(keep: &str, wrapping: &str) -> String {
-    format!(
-        "Turn this into a realistic professional photo of a single-stem flower gift wrapped in {wrapping} with a ribbon. \
-         {keep} Do not change the flower types, colors or count, and do not add any other flowers. \
-         Do not add any green leaves, ferns, eucalyptus or other foliage: fill the gaps between the blooms only with the flowers listed above. \
-         The arrangement may be adjusted slightly to look more natural. Soft natural light, plain background."
-    )
-}
 
 /// 정면 사진을 다른 각도에서 다시 그리는 프롬프트(영어). Phase 11 실험의 프롬프트(각도 사진 10장 모두 송이 수 유지).
 /// Phase 35(angle-3): 정면 사진(photo-4)이 실제 사진에 가까워지자 30도 문장으로는 카메라가 거의 돌지 않았다.
@@ -120,7 +80,7 @@ pub(crate) fn join_and(items: &[String]) -> String {
 mod tests {
     use super::*;
     use crate::job::View;
-    use bouquet_core::input::{BouquetInput, Size};
+    use bouquet_core::input::{BouquetInput, Shape, Size};
 
     fn flower(flower_en: &str, color_en: &str, role: &str, stems: u16) -> JobFlower {
         JobFlower {
@@ -146,7 +106,6 @@ mod tests {
             },
             seed: 1,
             attempt: 1,
-            guide_url: "/api/previews/Ab3dE6gH9k/guide.png".into(),
             flowers,
             wrapping_en: "brown kraft paper".into(),
             view: View::Front,
@@ -205,86 +164,8 @@ mod tests {
     }
 
     #[test]
-    fn a_bouquet_keeps_exact_counts_of_its_main_flowers() {
-        // Phase 4 시험 꽃다발 t1과 같은 구성
-        let prompt = photo_prompt(&job(
-            Shape::Round,
-            vec![
-                flower("pampas grass", "beige", "greenery", 5),
-                flower("baby's breath", "white", "filler", 6),
-                flower("rose", "cream", "main", 3),
-                flower("rose", "hot pink", "main", 3),
-                flower("rose", "light pink", "main", 4),
-            ],
-        ));
-        assert_eq!(
-            prompt,
-            "Turn this into a realistic photo of a florist bouquet, as made by a skilled florist and \
-             photographed by a customer. Keep exactly 3 cream roses, 3 hot pink roses and 4 light pink roses, \
-             plus beige pampas grass and white baby's breath. Do not change the flower types, colors \
-             or count, and do not add any other flowers. Wrapping: brown kraft paper folded in several soft, \
-             loose layers that hug the flowers closely, with gentle ruffled edges and natural creases, matte \
-             paper texture. The flowers nestle inside the wrapping rather than sitting on top of it. A soft \
-             satin ribbon tied at the stems. Flowers: fresh cut flowers with natural petal texture, slight \
-             variation between blooms, soft muted natural colors, not glossy or waxy. Photo: keep the same \
-             camera angle, composition and framing as this image, with every flower in the same place. Soft \
-             daylight from a window, gentle shadows, shallow depth of field, light neutral fabric in the \
-             background. Looks like a real smartphone photo, not a 3D render or studio product shot. Do not \
-             add any green leaves, ferns, eucalyptus or other foliage."
-        );
-    }
-
-    #[test]
-    fn no_green_leaves_are_added_even_when_none_were_chosen() {
-        // 잎을 고르지 않아도 AI가 고사리·잎을 채워 넣었다(Phase 10 실험). 초록 잎은 넣지 않게.
-        // Phase 35: F1은 "빈자리는 고른 꽃으로만" 구절 없이 실험했고 송이 수를 지켰다
-        let prompt = photo_prompt(&job(
-            Shape::Round,
-            vec![flower("tulip", "yellow", "main", 7)],
-        ));
-        assert!(
-            prompt.ends_with("Do not add any green leaves, ferns, eucalyptus or other foliage."),
-            "{prompt}"
-        );
-    }
-
-    #[test]
-    fn the_photo_keeps_the_composition_of_the_guide() {
-        // Phase 35: 카메라를 옮기라고 하면(F의 "three-quarter view") AI가 꽃다발을 새로 그리며 꽃을 늘렸다(장미 11 → 약 25)
-        let prompt = photo_prompt(&job(Shape::Round, vec![flower("rose", "red", "main", 11)]));
-        assert!(
-            prompt.contains(
-                "Photo: keep the same camera angle, composition and framing as this image, \
-                 with every flower in the same place."
-            ),
-            "{prompt}"
-        );
-        assert!(!prompt.contains("three-quarter"), "{prompt}");
-    }
-
-    #[test]
-    fn a_single_stem_keeps_the_older_plain_prompt() {
-        // Phase 35: 자세한 문장(F1)은 한 송이에서 장미를 3송이 더 그렸다(seed 12). 한 송이는 예전 문장 A 그대로
-        let prompt = photo_prompt(&job(
-            Shape::Single,
-            vec![
-                flower("pampas grass", "beige", "greenery", 2),
-                flower("rose", "red", "main", 1),
-            ],
-        ));
-        assert_eq!(
-            prompt,
-            "Turn this into a realistic professional photo of a single-stem flower gift wrapped in brown kraft paper \
-             with a ribbon. Keep exactly 1 red rose, plus beige pampas grass. Do not change the flower types, colors \
-             or count, and do not add any other flowers. Do not add any green leaves, ferns, eucalyptus \
-             or other foliage: fill the gaps between the blooms only with the flowers listed above. \
-             The arrangement may be adjusted slightly to look more natural. Soft natural light, plain background."
-        );
-    }
-
-    #[test]
     fn without_fillers_or_leaves_there_is_no_plus() {
-        let prompt = photo_prompt(&job(
+        let prompt = angle_prompt(&job(
             Shape::Round,
             vec![flower("tulip", "yellow", "main", 7)],
         ));
@@ -296,7 +177,7 @@ mod tests {
 
     #[test]
     fn a_bouquet_of_only_fillers_keeps_them_without_counts() {
-        let prompt = photo_prompt(&job(
+        let prompt = angle_prompt(&job(
             Shape::Natural,
             vec![flower("baby's breath", "white", "filler", 10)],
         ));

@@ -1,96 +1,101 @@
-//! 사진화 ComfyUI 워크플로: 밑그림 → Qwen-Image-Edit-2511 편집(재료 만들기와 같은 노드 1~15) → 저장.
-//! Phase 4 사진화 실험(24장 중 23장 정확)과 같은 설정이다.
+//! 사진 한 장을 만드는 ComfyUI 워크플로. 정면은 FLUX 3이 글과 자리 표만으로 그리고,
+//! 각도는 Qwen-Image-Edit-2511이 정면 사진을 다른 쪽에서 다시 그린다(ADR-0025).
 
-use comfy::qwen::{IMAGE_NODE, edit_nodes};
-use serde_json::Value;
+use comfy::{flux3, qwen};
+use serde_json::{Map, Value};
 
-/// 사진화 워크플로(모델·설정) 버전. 사진과 함께 저장한다. 모델·설정·프롬프트 틀을 바꾸면 올린다
-pub const WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/photo-4";
+/// 정면 사진 버전(모델·설정·글). 사진과 함께 저장한다. 모델이나 설정, 글의 틀, 자리 표의 규칙을 바꾸면 올린다
+pub const WORKFLOW_VERSION: &str = "flux3-image-klein-fp8/photo-5";
 
-/// 각도 사진(정면 사진을 다른 각도로 다시 그리기) 버전. 워크플로는 같고 입력과 프롬프트가 다르다
+/// 각도 사진(정면 사진을 다른 각도로 다시 그리기) 버전
 pub const ANGLE_WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/angle-3";
 
 /// 사진을 저장하는 노드 번호. `wait_for_output`에 넘긴다
 pub const SAVE_NODE: &str = "16";
 
-/// 업로드한 밑그림 `guide`를 `prompt`대로 사진처럼 바꿔 저장하는 워크플로
-pub fn photo_workflow(guide: &str, prompt: &str, seed: u64) -> Value {
-    // 1~15: Qwen 편집 (comfy::qwen, 재료 만들기와 같은 모델·설정)
-    let mut workflow = edit_nodes(guide, prompt, seed);
-    // 16: 편집 결과를 그대로 저장 (사진은 배경까지 있는 그대로)
-    workflow.insert(
+/// `prompt`(글과 자리 표)대로 정면 사진을 그려 저장하는 워크플로
+pub fn front_workflow(prompt: &str, seed: u64) -> Value {
+    saving(flux3::photo_nodes(prompt, seed), flux3::IMAGE_NODE)
+}
+
+/// 업로드한 정면 사진 `front`를 `prompt`대로 다른 각도에서 다시 그려 저장하는 워크플로
+pub fn angle_workflow(front: &str, prompt: &str, seed: u64) -> Value {
+    saving(qwen::edit_nodes(front, prompt, seed), qwen::IMAGE_NODE)
+}
+
+// 완성된 이미지(노드 `image`)를 그대로 저장하는 노드를 붙인다
+fn saving(mut nodes: Map<String, Value>, image: &str) -> Value {
+    nodes.insert(
         SAVE_NODE.to_string(),
         serde_json::json!({
             "class_type": "SaveImage",
-            "inputs": { "images": [IMAGE_NODE, 0], "filename_prefix": "posy_photo" }
+            "inputs": { "images": [image, 0], "filename_prefix": "posy_photo" }
         }),
     );
-    Value::Object(workflow)
+    Value::Object(nodes)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn workflow() -> Value {
-        photo_workflow("guide-Ab3dE6gH9k.png", "make it a photo", 1234)
+    fn front() -> Value {
+        front_workflow("Exactly ten red roses", 1234)
+    }
+
+    fn angle() -> Value {
+        angle_workflow("front-Ab3dE6gH9k.jpg", "from the left", 1234)
     }
 
     // class_type이 같은 첫 노드
-    fn find<'a>(wf: &'a Value, class: &str) -> &'a Value {
-        wf.as_object()
-            .unwrap()
-            .values()
-            .find(|n| n["class_type"] == class)
-            .unwrap_or_else(|| panic!("{class} 노드가 없다"))
+    fn find<'a>(wf: &'a Value, class: &str) -> Option<&'a Value> {
+        let mut nodes = wf.as_object().unwrap().values();
+        nodes.find(|n| n["class_type"] == class)
     }
 
     #[test]
-    fn edits_the_uploaded_guide_with_the_prompt_and_seed() {
-        let wf = workflow();
-        assert_eq!(
-            find(&wf, "LoadImage")["inputs"]["image"],
-            "guide-Ab3dE6gH9k.png"
-        );
-        assert_eq!(find(&wf, "KSampler")["inputs"]["seed"], 1234);
-        let prompts: Vec<&str> = wf
-            .as_object()
-            .unwrap()
-            .values()
-            .filter(|n| n["class_type"] == "TextEncodeQwenImageEditPlus")
-            .map(|n| n["inputs"]["prompt"].as_str().unwrap())
-            .collect();
-        assert!(prompts.contains(&"make it a photo"), "{prompts:?}");
+    fn the_front_is_drawn_from_text_alone() {
+        let wf = front();
+        assert_eq!(find(&wf, "KSampler").unwrap()["inputs"]["seed"], 1234);
+        let text = &find(&wf, "CLIPTextEncode").unwrap()["inputs"]["text"];
+        assert_eq!(text, "Exactly ten red roses");
+        assert_eq!(find(&wf, "LoadImage"), None);
     }
 
     #[test]
-    fn saves_the_edited_image_without_removing_the_background() {
+    fn an_angle_edits_the_uploaded_front_photo() {
+        let wf = angle();
+        let image = &find(&wf, "LoadImage").unwrap()["inputs"]["image"];
+        assert_eq!(image, "front-Ab3dE6gH9k.jpg");
+        assert_eq!(find(&wf, "KSampler").unwrap()["inputs"]["seed"], 1234);
+        let text = &find(&wf, "TextEncodeQwenImageEditPlus").unwrap()["inputs"]["prompt"];
+        assert!(text == "from the left" || text == "", "{text}");
+    }
+
+    #[test]
+    fn both_save_the_finished_image_as_it_is() {
         // 사진은 배경까지 있는 그대로 저장한다 (재료와 달리 배경 제거 노드가 없다)
-        let wf = workflow();
-        let save = &wf[SAVE_NODE];
-        assert_eq!(save["class_type"], "SaveImage");
-        assert_eq!(save["inputs"]["images"][0], IMAGE_NODE);
-        assert_eq!(wf.as_object().unwrap().len(), 16);
-        assert!(
-            !wf.as_object()
-                .unwrap()
-                .values()
-                .any(|n| n["class_type"] == "RembgByBiRefNet")
-        );
+        for (wf, image) in [(front(), flux3::IMAGE_NODE), (angle(), qwen::IMAGE_NODE)] {
+            let save = &wf[SAVE_NODE];
+            assert_eq!(save["class_type"], "SaveImage");
+            assert_eq!(save["inputs"]["images"][0], image);
+            assert_eq!(find(&wf, "RembgByBiRefNet"), None);
+        }
     }
 
     #[test]
     fn every_link_points_to_an_existing_node() {
-        let wf = workflow();
-        let nodes = wf.as_object().unwrap();
-        for (id, node) in nodes {
-            for (name, input) in node["inputs"].as_object().unwrap() {
-                if let Some([target, Value::Number(_)]) = input.as_array().map(Vec::as_slice) {
-                    let target = target.as_str().unwrap();
-                    assert!(
-                        nodes.contains_key(target),
-                        "노드 {id}의 {name}이 없는 노드 {target}를 가리킨다"
-                    );
+        for wf in [front(), angle()] {
+            let nodes = wf.as_object().unwrap();
+            for (id, node) in nodes {
+                for (name, input) in node["inputs"].as_object().unwrap() {
+                    if let Some([target, Value::Number(_)]) = input.as_array().map(Vec::as_slice) {
+                        let target = target.as_str().unwrap();
+                        assert!(
+                            nodes.contains_key(target),
+                            "노드 {id}의 {name}이 없는 노드 {target}를 가리킨다"
+                        );
+                    }
                 }
             }
         }
