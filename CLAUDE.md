@@ -13,9 +13,9 @@ crates/db             마이그레이션(sqlx), 시드 CSV(seed/)와 적재. `ju
 crates/comfy          ComfyUI HTTP 클라이언트 (재료 생성, Phase 6 워커가 재사용)
 crates/recommend      한 문장 추천의 LLM 부분: Ollama 대화, 답 파싱, 고쳐 묻기 (API와 AI 워커가 함께 쓰도록 나눴다)
 crates/assets         꽃 재료 일괄 생성 도구. `just assets`(데스크톱 ComfyUI 터널 필요)
-crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성). `just guide`로 눈으로 확인 (ADR-0003)
+crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성), 장면 → 사진 AI에 줄 꽃 자리 표(areas). `just guide`로 눈으로 확인 (ADR-0003)
 crates/api            Axum + sqlx + PostgreSQL. `just api`로 실행. 미리보기·사진은 DB에, 작업 대기열은 photo_jobs (ADR-0004)
-crates/worker         AI 워커: 작업을 가져와 ComfyUI(Qwen)로 사진화. `just worker`로 실행(Phase 8 전까지 맥에서, ComfyUI는 SSH 터널) (ADR-0005)
+crates/worker         AI 워커: 작업을 가져와 ComfyUI로 사진 만들기(정면은 FLUX 3, 각도는 Qwen, ADR-0025). `just worker`로 실행(Phase 8 전까지 맥에서, ComfyUI는 SSH 터널) (ADR-0005)
 apps/web              Next.js (App Router) + TypeScript, 모바일 우선. `just web`으로 실행(/api는 rewrites로 API에). API 타입은 ts-rs 생성(src/api/types, 손으로 고치지 않는다) (ADR-0006)
 docs/adr              기술 결정 기록
 docs/devlog           Phase별 회고와 학습 노트
@@ -60,5 +60,7 @@ docs/devlog           Phase별 회고와 학습 노트
 - 백엔드가 장면 데이터(꽃별 위치·회전·크기·레이어 순서·포장지)를 계산하고, `render`가 꽃 재료 이미지를 합성해 밑그림 PNG를 만든다. 웹은 PNG를 보여주기만 한다. (ADR-0002)
 - 같은 입력 + 같은 seed → 항상 같은 밑그림(결정적). seed를 바꾸면 자연스러운 변형.
 - 레이아웃·render·시드 카탈로그를 바꿔 같은 입력·seed의 밑그림이 달라지면 `api`의 `ENGINE_VERSION`을 올리고 골든 테스트 값을 바꾼다(테스트가 깨져서 알려 준다). 저장된 미리보기는 그대로 둔다.
+- 정면 사진은 FLUX 3이 글(`worker`의 `front_prompt`)과 꽃 자리 표(`render`의 `areas`)만으로 그린다. 낱말 하나로 송이 수가 달라지니,
+  글이나 자리 규칙을 바꾸면 데스크톱에서 다시 시험하고 `WORKFLOW_VERSION`을 올린다. 새 꽃·포장지를 시드에 넣으면 글도 넣는다. (ADR-0025)
 - AI 사진화는 꽃 종류·색·송이 수를 반드시 유지한다. 위치는 더 예뻐지면 바뀌어도 된다.
 - AI 결과는 결정적이지 않으므로 입력 + seed + 모델·워크플로 버전과 함께 저장해서 다시 쓴다.

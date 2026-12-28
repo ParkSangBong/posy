@@ -51,20 +51,20 @@ flowchart LR
   worker[crates/worker<br/>개인 데스크톱] -->|작업 가져가기·결과 올리기| api
   api -->|새 작업 신호| pubsub[(Pub/Sub)]
   worker -->|쉬는 동안 신호 기다리기| pubsub
-  worker --> comfy[ComfyUI<br/>Qwen-Image-Edit]
+  worker --> comfy[ComfyUI<br/>FLUX 3 · Qwen-Image-Edit]
   worker --> ollama[Ollama<br/>한 문장 추천]
   api -->|밑그림 → 사진| web
 ```
 
 - 백엔드가 **장면 데이터**(꽃별 위치·회전·크기·레이어 순서·포장지)를 계산하고, 꽃 재료 이미지를 장면대로 붙여 **밑그림**을 바로 만들어요.
-- 개인 데스크톱의 **AI 워커**가 밑그림을 실제 사진처럼 바꿔요(한 장에 약 1분). 새 작업은 Pub/Sub 신호로 몇 초 안에 알아채요. 꽃 종류·색·송이 수는 유지하고, 배치는 더 자연스럽게 다듬을 수 있어요.
-- 정면 사진이 나오면 워커가 그 사진을 조금 위에서 왼쪽으로 30도 돌려 본 모습으로 다시 그리고, API가 그 사진을 좌우로 뒤집어 오른쪽 사진을 만들어요(한 송이 꽃은 빼요). 결과 화면에서 넘겨 볼 수 있어요([ADR-0009](docs/adr/0009-angle-photos.md)).
+- 개인 데스크톱의 **AI 워커**가 꽃 한 송이마다의 자리와 꽃다발의 모양을 글로 적어 사진 AI(FLUX 3)에 주고, AI가 밑그림과 같은 배치로 사진을 그려요(시험에서 한 장에 약 30초). 새 작업은 Pub/Sub 신호로 몇 초 안에 알아채요.
+- 정면 사진이 나오면 워커가 다른 AI(Qwen-Image-Edit)로 그 사진을 왼쪽에서 다시 찍은 모습으로 그리고, API가 그 사진을 좌우로 뒤집어 오른쪽 사진을 만들어요(한 송이 꽃은 빼요). 결과 화면에서 넘겨 볼 수 있어요([ADR-0009](docs/adr/0009-angle-photos.md)).
 - 같은 입력과 같은 seed면 밑그림은 항상 같아요. AI 결과는 한 번 만들면 저장해서 다시 써요.
-- 이렇게 정한 이유는 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md)에 있어요. Phase 4 마지막 시험에서 밑그림 24장 중 23장을 AI가 꽃 종류·색·송이 수 그대로 사진화했어요.
+- 이렇게 정한 이유는 [ADR-0002](docs/adr/0002-photo-composite-ai-photoize.md)와 [ADR-0025](docs/adr/0025-flux3-front-photo.md)에 있어요.
 
 현재 구현된 부분은 `db`(꽃 카탈로그·꽃 재료·미리보기·사진화 작업 테이블, 시드 데이터), `bouquet-core`(입력 유효성 검사, 레이아웃 엔진), `comfy`·`assets`(데스크톱 ComfyUI로 꽃 재료 215장 만들기), `render`(장면 → 밑그림 PNG), `api`(아래 API), `worker`(작업을 가져와 데스크톱 ComfyUI로 사진화, 추천 작업은 Ollama로 답하기), `recommend`(한 문장 추천의 Ollama 대화·파싱·고쳐 묻기·예산 꺼내기), `apps/web`(꽃다발 만들기·결과·공유 화면)이에요. 웹의 API 타입은 Rust 타입에서 ts-rs로 만들어요.
 
-AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 틀려요(Phase 6 첫 실행 5장 중 2장이 색 하나·꽃대 하나가 달랐어요). 송이 수를 자동으로 세는 오픈 모델을 시험했는데 아직 믿을 만하지 않아서, 자동 검사는 미뤘어요([ADR-0005](docs/adr/0005-photo-worker.md)).
+AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 틀려요. Phase 43 시험에서는 처음 보는 주문 14개 중 11개가 모두 맞았고, 나머지는 1~3송이가 모자랐어요. 송이 수를 자동으로 세는 모델은 맞는 사진도 자주 의심해서, 자동 검사는 미뤘어요([ADR-0025](docs/adr/0025-flux3-front-photo.md)).
 
 ### API
 
@@ -125,6 +125,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 39 | DB 백업에서 추천 요청 IP와 문장도 빼기: 빼는 표를 파일 하나에 적고, 새 표를 만들면 백업할지 정해야 통과하는 테스트. 고장 나 있던 되살리기 연습도 고침 ✅ ([ADR-0014](docs/adr/0014-db-backup.md)) |
 | 40 | 꽃다발 모양이 다양하게: 모양마다 포장 변형 12가지를 두고 seed가 고르기, 꽃을 실제 꽃다발처럼 가운데로 모으기, 옆에서 본 꽃 그림 쓰기 ✅ ([ADR-0023](docs/adr/0023-bouquet-forms.md)) |
 | 41 | 모양을 먼저 보고 고르기: 꽃을 고르면 같은 꽃을 여러 모양으로 그려 보여 주고 고른 하나만 사진으로 만들기, 기다리는 화면의 흐림 없애기 ✅ ([ADR-0024](docs/adr/0024-pick-a-form.md)) |
+| 43 | 정면 사진을 새 AI로: 밑그림을 바꾸는 대신 꽃 한 송이마다의 자리와 모양 설명을 FLUX 3에 주어 처음부터 사진으로 그리기, 누운 꽃다발의 옆모습 문장 ✅ ([ADR-0025](docs/adr/0025-flux3-front-photo.md)) |
 | 다음 | [backlog](docs/backlog.md): 사진 질감 다듬기 |
 
 ## 기술 스택
@@ -134,7 +135,7 @@ AI 사진은 꽃 종류·색·송이 수를 지키도록 지시하지만 가끔 
 | 도메인 로직 | Rust (edition 2024) |
 | API | Rust, Axum, sqlx, PostgreSQL |
 | 웹 | Next.js (App Router), TypeScript, Tailwind CSS |
-| AI 사진화 | Qwen-Image-Edit-2511, ComfyUI (개인 데스크톱 GPU) |
+| AI 사진화 | FLUX 3 Image Klein(정면), Qwen-Image-Edit-2511(각도), ComfyUI (개인 데스크톱 GPU) |
 | 테스트 | cargo test, Vitest, Testing Library |
 | 배포 | Vercel(웹), Google Cloud Run 서울(API, Docker), Neon(PostgreSQL), Pub/Sub(새 작업 신호), GitHub Actions(배포·매일 확인) |
 | 도구 | Cargo workspace, pnpm workspace, just, GitHub Actions |
@@ -306,9 +307,9 @@ crates/db             마이그레이션, 시드 CSV와 적재 (seed/에서 꽃 
 crates/comfy          ComfyUI HTTP 클라이언트 (재료 생성과 AI 워커가 함께 쓴다)
 crates/recommend      한 문장 추천의 LLM 부분: Ollama 대화, 답 파싱, 고쳐 묻기 (API와 AI 워커가 함께 쓰도록 나눴다)
 crates/assets         꽃 재료 일괄 생성 도구 (프롬프트, 배경 제거, 색 검사, 목록 파일)
-crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성, 포장지·리본)
+crates/render         장면 → 밑그림 SVG → PNG (꽃 재료 합성, 포장지·리본), 장면 → 사진 AI에 줄 꽃 자리 표
 crates/api            Axum API 서버: 카탈로그, 미리보기, 사진화 작업 대기열과 워커 API, 새 작업 신호 발행
-crates/worker         AI 워커: 신호를 기다리다 작업을 가져와 데스크톱 ComfyUI(Qwen)로 사진화하고, 추천 작업은 먼저 Ollama로 답해 결과를 올린다
+crates/worker         AI 워커: 신호를 기다리다 작업을 가져와 데스크톱 ComfyUI로 사진을 만들고(정면은 FLUX 3, 각도는 Qwen), 추천 작업은 먼저 Ollama로 답해 결과를 올린다
 assets/               꽃 재료 목록(manifest.json)과 재료 PNG(flowers/, 배포 이미지에 들어간다)
 apps/web              Next.js 웹 앱: 꽃다발 만들기(/, 한 문장 추천과 모양 고르기 포함), 결과·공유 화면(/p/{id}). API 타입은 src/api/types(ts-rs 생성)
 docs/adr              기술 결정 기록 (ADR)
