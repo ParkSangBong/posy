@@ -8,6 +8,7 @@ import type { CatalogView } from "@/api/types/CatalogView";
 import type { PriceRange } from "@/api/types/PriceRange";
 import type { RecommendationView } from "@/api/types/RecommendationView";
 import { BottomBar } from "./BottomBar";
+import { BuilderHeader } from "./BuilderHeader";
 import { FlowerList } from "./FlowerList";
 import { KindPicker, SizePicker, WrappingPicker } from "./Pickers";
 import { RecommendBox } from "./RecommendBox";
@@ -142,19 +143,7 @@ export function Builder({
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col">
-      <header className="flex flex-col gap-3.5 px-5 pt-5 pb-1">
-        <div className="text-xl font-bold tracking-tight text-accent">posy</div>
-        <div className="flex flex-col gap-1.5">
-          <h1 className="text-2xl font-bold tracking-tight">꽃다발 만들기</h1>
-          <p className="text-sm leading-relaxed text-muted">
-            꽃과 송이 수를 고르면 사진 같은 미리보기를 만들어 드려요.
-          </p>
-          {/* AI 기본법의 사전 고지: 만들기 전에 AI가 만든다는 것을 알린다 */}
-          <p className="text-[13px] leading-relaxed text-muted">
-            사진은 AI가 만들어요. 실제 꽃다발과 다를 수 있어요.
-          </p>
-        </div>
-      </header>
+      <BuilderHeader />
       <main className="flex flex-col gap-3 px-4 pt-4 pb-4">
         <RecommendBox onRecommended={applyRecommendation} />
         {recommended && (
