@@ -7,15 +7,46 @@ use resvg::usvg::{Options, Tree};
 
 /// SVG 글자 → PNG 바이트. 크기는 SVG의 width·height 그대로
 pub fn svg_to_png(svg: &str) -> Result<Vec<u8>, RenderError> {
+    draw(svg, 1.0)
+}
+
+/// 모양 고르는 화면에 쓰는 작은 PNG. 밑그림 SVG를 절반 크기로 그린다.
+/// 절반 크기에서도 시간의 3분의 2가 그림자에 들어서 그림자를 뺀다. 네 장을 한꺼번에 보여 줄 만큼
+/// 빨라진다(맥에서 장미 10송이 네 장이 약 2초 → 0.25초)
+pub fn svg_to_small_png(svg: &str) -> Result<Vec<u8>, RenderError> {
+    draw(&without_shadows(svg), 0.5)
+}
+
+/// PNG를 글자로 바꾼 data: 주소. `<img src>`나 SVG의 이미지 주소 자리에 바로 넣는다
+pub fn data_url(png: &[u8]) -> String {
+    use base64::Engine;
+    let data = base64::engine::general_purpose::STANDARD.encode(png);
+    format!("data:image/png;base64,{data}")
+}
+
+// 그림자(svg.rs의 #shadow)를 쓰는 곳만 지운다. 종이와 꽃의 모양은 그대로다
+fn without_shadows(svg: &str) -> String {
+    svg.replace(r#" filter="url(#shadow)""#, "")
+}
+
+fn draw(svg: &str, scale: f32) -> Result<Vec<u8>, RenderError> {
     // SVG 안의 이미지는 모두 base64로 들어 있어서 파일을 읽지 않는다. 글자도 쓰지 않으니 글꼴도 필요 없다
     let tree = Tree::from_str(svg, &Options::default()).map_err(|e| RenderError::Svg {
         reason: e.to_string(),
     })?;
+    // and_then: 앞이 Some일 때만 이어서 한다. 줄인 크기가 0이면 scale_by도 None을 준다
     let size = tree.size().to_int_size();
-    let mut pixmap = Pixmap::new(size.width(), size.height()).ok_or(RenderError::Svg {
-        reason: "크기가 0이다".to_string(),
-    })?;
-    resvg::render(&tree, Transform::default(), &mut pixmap.as_mut());
+    let mut pixmap = size
+        .scale_by(scale)
+        .and_then(|size| Pixmap::new(size.width(), size.height()))
+        .ok_or(RenderError::Svg {
+            reason: "크기가 0이다".to_string(),
+        })?;
+    resvg::render(
+        &tree,
+        Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
     // 메모리 위 픽셀을 PNG로 쓰는 일은 실패하지 않는다
     Ok(pixmap.encode_png().expect("PNG 인코딩"))
 }
@@ -130,7 +161,60 @@ mod tests {
 
     #[test]
     fn broken_svg_is_an_error() {
-        let err = svg_to_png("<svg width=").unwrap_err();
-        assert!(matches!(err, RenderError::Svg { .. }), "{err:?}");
+        for draw in [svg_to_png, svg_to_small_png] {
+            let err = draw("<svg width=").unwrap_err();
+            assert!(matches!(err, RenderError::Svg { .. }), "{err:?}");
+        }
+    }
+
+    // ---- 작은 그림 ----
+
+    #[test]
+    fn small_png_is_half_the_canvas() {
+        let s = scene(vec![rose("red", 0.0, 0.0)]);
+        let svg = scene_svg(&s, &library(), "#C8A27A").unwrap();
+        let small = Pixmap::decode_png(&svg_to_small_png(&svg).unwrap()).unwrap();
+        assert_eq!(
+            (small.width(), small.height()),
+            (CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2)
+        );
+    }
+
+    #[test]
+    fn small_png_shows_the_same_bouquet() {
+        // 고른 그림과 다른 꽃다발이 나오면 안 된다. 꽃은 같은 자리(절반 좌표)에 같은 색으로 있다
+        let s = scene(vec![rose("red", -60.0, 0.0), rose("blue", 60.0, 0.0)]);
+        let svg = scene_svg(&s, &library(), "#C8A27A").unwrap();
+        let small = Pixmap::decode_png(&svg_to_small_png(&svg).unwrap()).unwrap();
+        let at = |x_mm: f64| {
+            let (x, y) = Frame::fit(&s).to_px(x_mm, 0.0);
+            let p = small.pixel((x / 2.0) as u32, (y / 2.0) as u32).unwrap();
+            (p.red(), p.green(), p.blue())
+        };
+        assert!(looks_like(at(-60.0), (220, 20, 40)), "{:?}", at(-60.0));
+        assert!(looks_like(at(60.0), (30, 60, 220)), "{:?}", at(60.0));
+    }
+
+    #[test]
+    fn small_png_leaves_out_every_shadow() {
+        // 시간의 3분의 2가 그림자다. 종이, 꽃, 리본 어디에도 남아 있으면 안 된다.
+        // 한 송이 변형의 삼끈 리본은 다른 코드가 그리므로 변형마다 본다
+        use bouquet_core::form::{browse_order, forms_of};
+        for form in browse_order(Shape::Round)
+            .iter()
+            .chain(forms_of(Shape::Single))
+        {
+            let s = Scene {
+                shape: form.shape(),
+                form: *form,
+                ..scene(vec![rose("red", 0.0, 0.0)])
+            };
+            let svg = scene_svg(&s, &library(), "#C8A27A").unwrap();
+            assert!(svg.contains("filter=\""), "{form:?}: 밑그림에는 있다");
+            assert!(
+                !without_shadows(&svg).contains("filter=\""),
+                "{form:?}: 작은 그림에 남았다"
+            );
+        }
     }
 }

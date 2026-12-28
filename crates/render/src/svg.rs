@@ -10,6 +10,7 @@ use bouquet_core::layout::{PlacedFlower, Scene};
 
 use crate::assets::{AssetImage, AssetLibrary, RenderError, View};
 use crate::frame::{CANVAS_HEIGHT, CANVAS_WIDTH, Frame};
+use crate::png::data_url;
 use crate::wrap::wrap_svg;
 
 /// 송이 하나를 그릴 값(mm)
@@ -135,14 +136,13 @@ const HEAD_OFFSET: f64 = 0.08;
 
 /// 송이 하나의 SVG 조각
 pub fn flower_svg(b: &FlowerBox, png: &[u8]) -> String {
-    use base64::Engine;
-    let data = base64::engine::general_purpose::STANDARD.encode(png);
+    let href = data_url(png);
     // 기준점이 (0, 0)에 오게 이미지를 옮긴 뒤, 뒤집고, 돌리고, 기준점 위치로 옮긴다(오른쪽부터 적용된다)
     let (ix, iy) = (-b.anchor.0 * b.width, -b.anchor.1 * b.height);
     let (x, y, rot, w, h) = (b.x, b.y, b.rotation_deg, b.width, b.height);
     let flip = if b.mirrored { " scale(-1 1)" } else { "" };
     format!(
-        r#"<image filter="url(#shadow)" transform="translate({x:.1} {y:.1}) rotate({rot:.1}){flip}" x="{ix:.1}" y="{iy:.1}" width="{w:.1}" height="{h:.1}" xlink:href="data:image/png;base64,{data}"/>"#
+        r#"<image filter="url(#shadow)" transform="translate({x:.1} {y:.1}) rotate({rot:.1}){flip}" x="{ix:.1}" y="{iy:.1}" width="{w:.1}" height="{h:.1}" xlink:href="{href}"/>"#
     )
 }
 
