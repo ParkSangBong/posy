@@ -25,6 +25,25 @@ const RIBBON_PX: (f64, f64, f64) = (95.0, 45.0, 120.0);
 /// 종이 아래쪽 끝의 절반 폭(px). 바깥 점들이 이보다 좁아도 이만큼은 종이로 본다
 const FOOT_PX: f64 = 60.0;
 
+/// 긴 꽃의 자리를 벌릴 때 줄이는 배율(폭, 높이). 앞에서부터 해 보고, 모두 떨어지면 멈춘다
+const SHRINKS: [(f64, f64); 4] = [(0.80, 0.95), (0.72, 0.85), (0.64, 0.75), (0.56, 0.66)];
+/// 긴 꽃이 이보다 많으면 마지막 배율은 쓰지 않고 조금 겹치게 둔다. 더 줄이면 점처럼 흩어져 어색했다
+const CROWD: usize = 12;
+/// 두 대가 따로 보이려면 옆으로 폭의 이만큼 떨어지거나
+const SIDE_GAP: f64 = 0.95;
+/// 위아래로 높이의 이만큼 비어 있어야 한다
+const COLUMN_GAP: f64 = 0.55;
+/// 옆으로 벌릴 거리가 위아래로 띄울 거리의 이 배수 안이면 옆으로 벌린다
+const PREFER_SIDE: f64 = 2.2;
+/// 둥근 꽃 뒤로 이만큼까지는 숨어도 된다. 실제 꽃다발도 그렇다
+const HIDDEN: f64 = 0.30;
+/// 한 번에 미는 거리(px)와 되풀이하는 횟수의 한도
+const PUSH_PX: f64 = 1.2;
+const PUSHES: usize = 900;
+/// 그림 맨 위에서, 그리고 종이 양옆에서 비워 두는 거리(px)
+const TOP_PX: f64 = 24.0;
+const PAPER_SIDE_PX: f64 = 8.0;
+
 /// 장면의 자리 표
 pub fn areas(scene: &Scene, library: &AssetLibrary) -> Result<Areas, RenderError> {
     let frame = Frame::fit(scene);
@@ -35,8 +54,25 @@ pub fn areas(scene: &Scene, library: &AssetLibrary) -> Result<Areas, RenderError
         .map(|(x, y)| frame.to_px(x, y))
         .collect();
 
-    // zip: 두 목록을 앞에서부터 짝지어 함께 돈다
-    let blooms = scene.flowers.iter().zip(&pictures);
+    // 꽃마다 알려 줄 자리(blooms)와, 줄기까지 그림이 차지한 곳(wholes).
+    // unzip: (a, b)의 목록을 a의 목록과 b의 목록으로 나눈다
+    let (mut blooms, wholes): (Vec<Rect>, Vec<Rect>) = scene
+        .flowers
+        .iter()
+        .zip(&pictures)
+        .map(|(p, (picture, _))| (bloom(p, picture, &frame), whole(p, picture, &frame)))
+        .unzip();
+
+    // 긴 꽃만 골라 서로 벌린다. 다른 꽃은 그대로 둔다
+    // partition: 조건에 맞는 것과 아닌 것, 두 목록으로 나눈다
+    let (long, others): (Vec<usize>, Vec<usize>) = (0..scene.flowers.len())
+        .filter(|&i| scene.flowers[i].role == Role::Main)
+        .partition(|&i| LONG_FLOWERS.contains(&scene.flowers[i].flower.as_str()));
+    let from: Vec<Rect> = long.iter().map(|&i| blooms[i]).collect();
+    let around: Vec<Rect> = others.iter().map(|&i| wholes[i]).collect();
+    for (&i, r) in long.iter().zip(spread_long_flowers(&from, &around, &edge)) {
+        blooms[i] = r;
+    }
 
     let (foot_x, foot_y) = frame.to_px(0.0, paper.bottom);
     let foot = [(foot_x - FOOT_PX, foot_y), (foot_x + FOOT_PX, foot_y)];
@@ -47,11 +83,14 @@ pub fn areas(scene: &Scene, library: &AssetLibrary) -> Result<Areas, RenderError
         paper: Rect::around(edge.into_iter().chain(foot)).to_area(),
         // then: 조건이 맞을 때만 값을 만들어 Some으로 감싼다
         ribbon: (scene.form != Form::FromAbove).then(|| ribbon.to_area()),
-        flowers: blooms
-            .map(|(p, (picture, _))| FlowerArea {
+        flowers: scene
+            .flowers
+            .iter()
+            .zip(&blooms)
+            .map(|(p, r)| FlowerArea {
                 flower: p.flower.clone(),
                 color: p.color.clone(),
-                area: bloom(p, picture, &frame).to_area(),
+                area: r.to_area(),
             })
             .collect(),
         bare: vec![],
@@ -87,6 +126,43 @@ impl Rect {
 
     fn width(&self) -> f64 {
         self.right - self.left
+    }
+
+    fn height(&self) -> f64 {
+        self.bottom - self.top
+    }
+
+    fn middle(&self) -> (f64, f64) {
+        (
+            (self.left + self.right) / 2.0,
+            (self.top + self.bottom) / 2.0,
+        )
+    }
+
+    fn moved(self, x: f64, y: f64) -> Rect {
+        Rect {
+            left: self.left + x,
+            top: self.top + y,
+            right: self.right + x,
+            bottom: self.bottom + y,
+        }
+    }
+
+    /// 겹친 부분의 폭과 높이. 떨어져 있으면 (0, 0)
+    fn overlap(&self, other: &Rect) -> (f64, f64) {
+        let x = self.right.min(other.right) - self.left.max(other.left);
+        let y = self.bottom.min(other.bottom) - self.top.max(other.top);
+        if x > 0.0 && y > 0.0 {
+            (x, y)
+        } else {
+            (0.0, 0.0)
+        }
+    }
+
+    /// 겹친 넓이 ÷ 둘 중 작은 쪽의 넓이
+    fn covered(&self, other: &Rect) -> f64 {
+        let (x, y) = self.overlap(other);
+        x * y / (self.width() * self.height()).min(other.width() * other.height())
     }
 
     /// 자리 표의 네모로. 그림을 벗어난 부분은 잘라 낸다
@@ -146,6 +222,121 @@ fn drawn(b: &FlowerBox, frame: &Frame, part: f64) -> Rect {
             frame.to_px(b.x + x * cos - y * sin, b.y + x * sin + y * cos)
         }),
     )
+}
+
+// 긴 꽃 두 대가 한 대로 이어져 보이면, 떨어지는 데 모자란 거리(옆으로, 위아래로)를 돌려준다
+fn missing_gap(a: &Rect, b: &Rect) -> Option<(f64, f64)> {
+    let side = a.width().min(b.width()) * SIDE_GAP - (a.middle().0 - b.middle().0).abs();
+    let column =
+        a.height().min(b.height()) * COLUMN_GAP - (a.top.max(b.top) - a.bottom.min(b.bottom));
+    (side > 0.0 && column > 0.0).then_some((side, column))
+}
+
+/// 긴 꽃끼리 겹치거나 위아래로 이어지면 AI가 한 대로 그린다. 떨어질 때까지 조금씩 밀어 자리를 벌린다.
+/// `others`는 움직이지 않는 다른 꽃, `paper`는 종이의 바깥 점이다
+fn spread_long_flowers(long: &[Rect], others: &[Rect], paper: &[(f64, f64)]) -> Vec<Rect> {
+    let tries = if long.len() > CROWD { 3 } else { 4 };
+    let mut best: Option<(usize, Vec<Rect>)> = None;
+    for (w, h) in &SHRINKS[..tries] {
+        let smaller = long.iter().map(|r| {
+            let (x, half) = (r.middle().0, r.width() * w / 2.0);
+            Rect::around([(x - half, r.top), (x + half, r.top + r.height() * h)])
+        });
+        let at = push_apart(smaller.collect(), long, others, paper);
+        let joined = (0..at.len())
+            .flat_map(|i| (0..i).map(move |j| (i, j)))
+            .filter(|&(i, j)| missing_gap(&at[i], &at[j]).is_some())
+            .count();
+        // is_none_or: 아직 없거나, 있으면 조건이 맞을 때 true
+        if best.as_ref().is_none_or(|(least, _)| joined < *least) {
+            best = Some((joined, at));
+        }
+        if joined == 0 {
+            break;
+        }
+    }
+    best.map(|(_, at)| at).unwrap_or_default()
+}
+
+// 이어져 보이는 둘을 서로 반대로, 다른 꽃에 가린 것은 바깥으로 조금씩 민다. 더 밀 것이 없으면 멈춘다
+fn push_apart(
+    mut at: Vec<Rect>,
+    from: &[Rect],
+    others: &[Rect],
+    paper: &[(f64, f64)],
+) -> Vec<Rect> {
+    let sides = Rect::around(paper.iter().copied());
+    for _ in 0..PUSHES {
+        let mut moved = false;
+        for i in 0..at.len() {
+            for j in i + 1..at.len() {
+                // let-else: 모양이 맞으면 값을 꺼내고, 아니면 else를 실행한다(다음 짝으로)
+                let Some((side, column)) = missing_gap(&at[i], &at[j]) else {
+                    continue;
+                };
+                moved = true;
+                let (a, b) = (at[i].middle(), at[j].middle());
+                let push = |a: f64, b: f64| if a <= b { PUSH_PX } else { -PUSH_PX };
+                let (x, y) = if side <= column * PREFER_SIDE {
+                    (push(a.0, b.0), 0.0)
+                } else {
+                    (0.0, push(a.1, b.1))
+                };
+                at[i] = at[i].moved(-x, -y);
+                at[j] = at[j].moved(x, y);
+            }
+            for other in others {
+                if at[i].covered(other) <= HIDDEN {
+                    continue;
+                }
+                moved = true;
+                let (x, y) = at[i].overlap(other);
+                // 옆으로 얇게 걸쳤으면 옆으로, 아니면 위로 민다
+                at[i] = if x < y * 0.6 {
+                    let on_the_left = at[i].middle().0 <= other.middle().0;
+                    at[i].moved(if on_the_left { -PUSH_PX } else { PUSH_PX }, 0.0)
+                } else {
+                    at[i].moved(0.0, -PUSH_PX)
+                };
+            }
+            at[i] = keep_near_paper(at[i], from[i].top, &sides, paper);
+        }
+        if !moved {
+            break;
+        }
+    }
+    at
+}
+
+// 종이 양옆을 벗어나지 않게, 위로는 종이 끝에서 꽃대의 절반까지만 솟게 한다. 더 솟으면 다발에서 떨어져 보였다.
+// 밑그림에서 이미 더 위에 있던 꽃(`first_top`)은 그 자리까지 둔다
+fn keep_near_paper(r: Rect, first_top: f64, sides: &Rect, paper: &[(f64, f64)]) -> Rect {
+    let (w, h) = (r.width(), r.height());
+    let left = r
+        .left
+        .min(sides.right - PAPER_SIDE_PX - w)
+        .max(sides.left + PAPER_SIDE_PX);
+    let highest = (paper_top(left + w / 2.0, paper) - h / 2.0).min(first_top);
+    let top = r.top.max(highest).max(TOP_PX);
+    Rect::around([(left, top), (left + w, top + h)])
+}
+
+// 가로 위치 x에서 종이의 맨 위. 종이 바깥이면 그림 맨 위로 본다
+fn paper_top(x: f64, paper: &[(f64, f64)]) -> f64 {
+    sides_of(paper)
+        .filter(|(a, b)| a.0 != b.0 && a.0.min(b.0) <= x && x <= a.0.max(b.0))
+        .map(|(a, b)| a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0))
+        // 실수에는 NaN이 있어서 그냥 min()을 쓸 수 없다. total_cmp는 NaN까지 순서를 정한 비교다
+        .min_by(f64::total_cmp)
+        .unwrap_or(TOP_PX)
+}
+
+type Side = ((f64, f64), (f64, f64));
+
+// 다각형의 변들. 마지막 점은 첫 점과 이어진다
+fn sides_of(polygon: &[(f64, f64)]) -> impl Iterator<Item = Side> {
+    let ends = polygon.iter().cycle().skip(1);
+    polygon.iter().zip(ends).map(|(a, b)| (*a, *b))
 }
 
 #[cfg(test)]
@@ -363,6 +554,129 @@ mod tests {
         let empty = AssetLibrary::default();
         let err = areas(&scene(Form::Skirt, &[("rose", 3)], 1), &empty).unwrap_err();
         assert!(matches!(err, RenderError::MissingAsset { .. }), "{err}");
+    }
+
+    // ---- spread_long_flowers ----
+
+    // 위쪽 가운데가 (x, y)인 네모
+    fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
+        Rect {
+            left: x - w / 2.0,
+            top: y,
+            right: x + w / 2.0,
+            bottom: y + h,
+        }
+    }
+
+    // 가로 100~700, 세로 100~900인 네모난 종이
+    const PAPER: &[(f64, f64)] = &[
+        (100.0, 100.0),
+        (700.0, 100.0),
+        (700.0, 900.0),
+        (100.0, 900.0),
+    ];
+
+    fn joined_pairs(at: &[Rect]) -> usize {
+        let pairs = (0..at.len()).flat_map(|i| (0..i).map(move |j| (i, j)));
+        pairs
+            .filter(|&(i, j)| missing_gap(&at[i], &at[j]).is_some())
+            .count()
+    }
+
+    #[test]
+    fn long_flowers_side_by_side_stop_overlapping() {
+        // 겹친 자리를 그대로 주면 스토크 5대가 3대로 합쳐졌다
+        let long = [
+            rect(380.0, 300.0, 90.0, 140.0),
+            rect(420.0, 320.0, 90.0, 140.0),
+        ];
+        assert_eq!(joined_pairs(&long), 1);
+        let at = spread_long_flowers(&long, &[], PAPER);
+        assert_eq!(joined_pairs(&at), 0, "{at:?}");
+        // 왼쪽 것은 왼쪽에, 오른쪽 것은 오른쪽에 남는다
+        assert!(at[0].right <= at[1].left + 10.0, "{at:?}");
+    }
+
+    #[test]
+    fn long_flowers_in_one_column_do_not_read_as_one() {
+        // 위아래로 바짝 이어진 두 대는 겹치지 않아도 긴 한 대로 그려졌다
+        let long = [
+            rect(400.0, 200.0, 80.0, 120.0),
+            rect(400.0, 325.0, 80.0, 120.0),
+        ];
+        assert_eq!(joined_pairs(&long), 1);
+        assert_eq!(joined_pairs(&spread_long_flowers(&long, &[], PAPER)), 0);
+    }
+
+    #[test]
+    fn a_long_flower_hidden_behind_a_bloom_moves_out() {
+        let bloom = rect(400.0, 300.0, 200.0, 200.0);
+        let at = spread_long_flowers(&[rect(400.0, 290.0, 80.0, 120.0)], &[bloom], PAPER);
+        let (w, h) = at[0].overlap(&bloom);
+        let hidden = w * h / (at[0].width() * at[0].height());
+        assert!(hidden <= 0.31, "{hidden} {at:?}");
+        // 종이 위로 솟을 수는 있어도 꽃대의 절반까지만. 더 올라가면 다발에서 떨어져 보였다
+        assert!(at[0].top >= 100.0 - at[0].height() / 2.0 - 1.0, "{at:?}");
+    }
+
+    #[test]
+    fn long_flowers_stay_between_the_paper_s_sides() {
+        let long: Vec<Rect> = (0..9).map(|_| rect(690.0, 200.0, 90.0, 140.0)).collect();
+        for r in spread_long_flowers(&long, &[], PAPER) {
+            assert!(r.left >= 100.0 && r.right <= 700.0, "{r:?}");
+        }
+    }
+
+    #[test]
+    fn a_crowd_of_long_flowers_is_not_shrunk_into_dots() {
+        // 22대를 모두 떼어 놓으려고 작게 줄였더니 종이 사이에 하나씩 꽂힌 것처럼 어색했다
+        let long: Vec<Rect> = (0..22)
+            .map(|i| rect(200.0 + f64::from(i) * 18.0, 250.0, 100.0, 160.0))
+            .collect();
+        for r in spread_long_flowers(&long, &[], PAPER) {
+            assert!(
+                r.width() >= 100.0 * 0.64 - 1e-6 && r.height() >= 160.0 * 0.75 - 1e-6,
+                "{r:?}"
+            );
+        }
+    }
+
+    // 자리 표(1000 기준)를 px 네모로 되돌린다. 반올림한 만큼(1px) 안쪽으로 줄여, 경계에서 틀리지 않게 한다
+    fn to_px([top, left, bottom, right]: Area) -> Rect {
+        Rect {
+            left: f64::from(left) * 0.8 + 1.0,
+            top: f64::from(top) + 1.0,
+            right: f64::from(right) * 0.8 - 1.0,
+            bottom: f64::from(bottom) - 1.0,
+        }
+    }
+
+    #[test]
+    fn five_long_flowers_can_be_told_apart_in_every_wide_form() {
+        let library = library();
+        for form in all_forms() {
+            // 고깔과 깔때기는 좁아서 다 떼어 놓지 못할 때가 있다. 한 송이 모양에는 여러 대가 없다
+            if [Form::Cone, Form::Funnel, Form::Wings, Form::Sleeve].contains(&form) {
+                continue;
+            }
+            // 프리지아는 꽃가지가 옆으로 넓어 한 쌍까지는 가까이 남는다
+            for (flower, left) in [("stock", 0), ("delphinium", 0), ("freesia", 1)] {
+                for seed in 0..3 {
+                    let scene = scene(form, &[(flower, 5), ("rose", 5)], seed);
+                    let areas = areas(&scene, &library).unwrap();
+                    let long: Vec<Rect> = areas
+                        .flowers
+                        .iter()
+                        .filter(|f| f.flower == flower)
+                        .map(|f| to_px(f.area))
+                        .collect();
+                    assert!(
+                        joined_pairs(&long) <= left,
+                        "{form:?} {flower} {seed}: {long:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
