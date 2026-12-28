@@ -154,6 +154,23 @@ describe("toInput", () => {
       items,
     });
   });
+
+  test("꽃 줄을 서버처럼 꽃, 색 순으로 놓는다. 어느 화면에서나 꽃다발 이름의 꽃 순서가 같다", () => {
+    const items = [
+      { flower: "rose", color: "white", stems: 5 },
+      { flower: "lisianthus", color: "lavender", stems: 5 },
+      { flower: "rose", color: "red", stems: 2 },
+    ];
+    const input = toInput({ shape: "round", size: "m", wrapping: "kraft", items });
+
+    expect(input.items.map((i) => `${i.flower} ${i.color}`)).toEqual([
+      "lisianthus lavender",
+      "rose red",
+      "rose white",
+    ]);
+    // 고른 순서로 보여 주는 꽃 목록은 건드리지 않는다
+    expect(items[0].color).toBe("white");
+  });
 });
 
 describe("fromInput", () => {
