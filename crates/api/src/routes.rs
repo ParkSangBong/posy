@@ -24,6 +24,7 @@ use crate::catalog::CatalogView;
 use crate::error::ApiError;
 use crate::guard::{CLIENT_IP_HEADER, require_proxy};
 use crate::preview::create_preview_for;
+use crate::sketches::{SketchGate, post_sketches};
 use crate::wake::{SubscriberTokens, Waker};
 use crate::worker::{ViewQuery, photo_type, view_of, worker_router};
 
@@ -40,6 +41,8 @@ pub struct AppState {
     pub catalog_view: Arc<CatalogView>,
     /// 꽃 재료 이미지 (약 36MB). 서버가 켜질 때 한 번 읽는다
     pub library: Arc<AssetLibrary>,
+    /// 모양 그림을 하루에 몇 번, 동시에 몇 명까지 그릴지 지킨다
+    pub sketches: Arc<SketchGate>,
     /// 워커 API 토큰(`Authorization: Bearer …`). 없으면 워커 API를 모두 거절한다
     pub worker_token: Option<Arc<str>>,
     /// 웹 서버만 아는 비밀값(`x-posy-proxy-secret`). 없으면(로컬 개발) 공개 경로를 검사하지 않는다(ADR-0011)
@@ -58,6 +61,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/previews", post(post_preview))
         // 고르는 화면이 꽃·송이 수를 바꿀 때마다 부른다(Phase 28). 저장하지 않는다
         .route("/api/price", post(post_price))
+        // 모양 고르는 화면의 작은 그림들(Phase 41). 저장하지 않는다
+        .route("/api/sketches", post(post_sketches))
         .route("/api/previews/{id}", get(get_preview))
         .route("/api/previews/{id}/guide.png", get(get_guide))
         .route("/api/previews/{id}/photo", get(get_photo))
@@ -88,7 +93,7 @@ pub fn router(state: AppState) -> Router {
 #[ts(export)]
 pub struct CreatePreviewRequest {
     pub input: BouquetInput,
-    /// 없으면 서버가 뽑는다. "다른 배치 보기"는 새 seed로 다시 요청한다
+    /// 없으면 서버가 뽑는다. 모양 고르는 화면은 고른 그림의 seed를 보낸다
     // ts(optional): TS에서 `seed?: number`(빼도 되는 필드)로 만든다
     #[ts(optional)]
     pub seed: Option<u32>,

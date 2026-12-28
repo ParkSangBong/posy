@@ -26,6 +26,8 @@ pub enum ApiError {
     DailyLimit,
     /// 한 IP의 하루 새 미리보기 한도를 넘었다
     IpLimit,
+    /// 오늘 모양 그림을 그릴 몫을 다 썼다. 웹은 모양 고르기 없이 바로 사진을 만들게 한다
+    SketchLimit,
     /// 서버 쪽 문제. 자세한 내용은 로그에만 남기고 응답에는 숨긴다
     Internal(String),
 }
@@ -68,6 +70,11 @@ impl IntoResponse for ApiError {
             ApiError::IpLimit => (
                 StatusCode::TOO_MANY_REQUESTS,
                 Json(json!({ "error": "ip_limit" })),
+            )
+                .into_response(),
+            ApiError::SketchLimit => (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({ "error": "sketch_limit" })),
             )
                 .into_response(),
             ApiError::Internal(detail) => {
