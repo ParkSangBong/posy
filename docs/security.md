@@ -19,7 +19,7 @@
 | 공유 링크 추측 | 막힘 | 미리보기 주소는 암호용 난수로 만든 10글자다. 남의 꽃다발 주소를 번호 매기듯 찾아낼 수 없다 |
 | 오류 메시지 | 짧음 | 없는 주소는 `{"error":"not_found"}`만 준다. 내부 정보를 보여 주지 않는다 |
 | 사진 바꿔치기 | 토큰으로 막음 | 사진은 `WORKER_TOKEN`이 있어야 올릴 수 있다. PNG·JPEG가 아니면 거절한다 |
-| 남용(비용) | 막힘 | 새 미리보기 하루 200개, Cloud Run 최대 2대, 예산 5,000원에서 자동 차단 |
+| 남용(비용) | 막힘 | 새 미리보기 하루 200개, 모양 그림은 서버마다 하루 1,000번(Phase 41, [ADR-0024](adr/0024-pick-a-form.md)), Cloud Run 최대 2대, 예산 5,000원에서 자동 차단 |
 | 남용(한 사람이 독차지) | 막힘 (Phase 17) | 새 미리보기를 IP당 최근 24시간 50개로 제한한다. 넘으면 429 `ip_limit`. 원래 IP를 24시간만 DB에 두고 지운다([ADR-0011](adr/0011-proxy-guard.md)) |
 | Cloud Run 주소 | 거절함 (Phase 17) | 웹 서버가 붙인 비밀 헤더가 없으면 API가 403으로 거절한다. 주소 자체는 열려 있다. `/api/health`와 워커 경로는 따로 둔다 |
 | 보안 헤더 | 됨 (Phase 15) | 페이지 응답에 CSP(`unsafe-inline`), `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy를 걸고 `x-powered-by`를 없앴다([ADR-0010](adr/0010-security-headers.md)). 운영에서는 웹을 거친 `/api` 응답에도 붙는다. Cloud Run 주소로 직접 부르면 붙지 않는다 |
