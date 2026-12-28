@@ -1,21 +1,49 @@
 //! 각도 사진 프롬프트. 정면 사진을 옆에서 다시 찍은 것처럼 그리되 꽃 종류·색·송이 수는 그대로 두라고
 //! Qwen에 지시한다. 정면 사진의 글은 `front_prompt`에 있다.
 
-use crate::job::{Job, JobFlower};
+use bouquet_core::form::Form;
+
+use crate::job::{Job, JobFlower, View};
+
+/// 위에서 내려다보고 찍은, 바닥에 누운 꽃다발. 한 송이 모양은 각도 사진을 만들지 않아 넣지 않는다
+const LYING: &[Form] = &[Form::Cone, Form::Diagonal, Form::FromAbove, Form::Envelope];
 
 /// 정면 사진을 다른 각도에서 다시 그리는 프롬프트(영어). Phase 11 실험의 프롬프트(각도 사진 10장 모두 송이 수 유지).
 /// Phase 35(angle-3): 정면 사진(photo-4)이 실제 사진에 가까워지자 30도 문장으로는 카메라가 거의 돌지 않았다.
-/// 45도 + 돌았을 때 보일 모습 + "같은 사진이면 안 된다"로 33장 모두 돌았다. 빛·배경은 정면 그대로 따른다
+/// 45도 + 돌았을 때 보일 모습 + "같은 사진이면 안 된다"로 33장 모두 돌았다. 빛·배경은 정면 그대로 따른다.
+/// Phase 43(angle-4): 누운 꽃다발은 세워 둔 꽃다발의 문장으로 돌지 않아서, 탁자를 돌아가 앉은 높이에서 본 문장을 쓴다
 pub fn angle_prompt(job: &Job) -> String {
+    let side = job.view.as_str();
+    let far = if job.view == View::Right {
+        "left"
+    } else {
+        "right"
+    };
+    let lies = job
+        .areas
+        .as_ref()
+        .is_some_and(|areas| LYING.contains(&areas.form));
+    let camera = if lies {
+        format!(
+            "Show the exact same bouquet photographed again after walking around the table to its {side} side. The \
+             bouquet still lies on the same surface. It is now seen from the {side} in perspective, from about the \
+             height of a seated person: the flowers on the {side} edge are close to the camera, large and in front, \
+             the {far} side of the bouquet is far away and smaller, the paper cone looks shorter because it is seen \
+             at an angle, and its side is visible."
+        )
+    } else {
+        format!(
+            "Show the exact same bouquet photographed from a clearly different camera position. The camera has \
+             moved about 45 degrees around the bouquet to its {side} and is slightly higher, looking down at about \
+             20 degrees; the bouquet still stands upright in the same place. Because the camera moved, the bouquet \
+             is now seen from its {side} side: the wrapping and ribbon are seen at an angle, the flowers on the {side} \
+             edge come to the front, and some flowers partly hide others."
+        )
+    };
     format!(
-        "Show the exact same bouquet photographed from a clearly different camera position. The camera has \
-         moved about 45 degrees around the bouquet to its {side} and is slightly higher, looking down at about \
-         20 degrees; the bouquet still stands upright in the same place. Because the camera moved, the bouquet \
-         is now seen from its {side} side: the wrapping and ribbon are seen at an angle, the flowers on the {side} \
-         edge come to the front, and some flowers partly hide others. It must not look like the same photo as \
-         before. {keep} Do not change the flower types, colors or count, and do not add or remove any flowers. \
-         Keep the same {wrapping} and ribbon, the same light and the same background, realistic photo.",
-        side = job.view.as_str(),
+        "{camera} It must not look like the same photo as before. {keep} Do not change the flower types, colors or \
+         count, and do not add or remove any flowers. Keep the same {wrapping} and ribbon, the same light and the \
+         same background, realistic photo.",
         keep = keep_sentence(job),
         wrapping = job.wrapping_en,
     )
@@ -79,7 +107,8 @@ pub(crate) fn join_and(items: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::job::View;
+    use bouquet_core::areas::Areas;
+    use bouquet_core::form::forms_of;
     use bouquet_core::input::{BouquetInput, Shape, Size};
 
     fn flower(flower_en: &str, color_en: &str, role: &str, stems: u16) -> JobFlower {
@@ -149,6 +178,71 @@ mod tests {
             "{prompt}"
         );
         assert!(!prompt.contains("plain light gray background"), "{prompt}");
+    }
+
+    // 이 모양의 꽃다발을 왼쪽에서 찍는 작업
+    fn left_of(form: Form) -> Job {
+        let mut job = job(form.shape(), vec![flower("peony", "light pink", "main", 5)]);
+        job.view = View::Left;
+        job.areas = Some(Areas {
+            form,
+            paper: [50, 100, 950, 900],
+            ribbon: None,
+            flowers: vec![],
+            bare: vec![],
+        });
+        job
+    }
+
+    #[test]
+    fn a_lying_bouquet_is_photographed_from_a_seat_beside_the_table() {
+        // 세워 둔 꽃다발의 문장으로는 누운 다발이 정면과 똑같이 나왔다
+        assert_eq!(
+            angle_prompt(&left_of(Form::FromAbove)),
+            "Show the exact same bouquet photographed again after walking around the table to its left side. The \
+             bouquet still lies on the same surface. It is now seen from the left in perspective, from about the \
+             height of a seated person: the flowers on the left edge are close to the camera, large and in front, \
+             the right side of the bouquet is far away and smaller, the paper cone looks shorter because it is seen \
+             at an angle, and its side is visible. It must not look like the same photo as before. Keep exactly 5 \
+             light pink peonies. Do not change the flower types, colors or count, and do not add or remove any \
+             flowers. Keep the same brown kraft paper and ribbon, the same light and the same background, realistic \
+             photo."
+        );
+    }
+
+    #[test]
+    fn only_forms_photographed_from_above_count_as_lying() {
+        let lying = [Form::Cone, Form::Diagonal, Form::FromAbove, Form::Envelope];
+        for shape in [Shape::Round, Shape::OneSide, Shape::Natural] {
+            for &form in forms_of(shape) {
+                let prompt = angle_prompt(&left_of(form));
+                assert_eq!(
+                    prompt.contains("still lies on"),
+                    lying.contains(&form),
+                    "{form:?}"
+                );
+                assert_eq!(
+                    prompt.contains("still stands upright"),
+                    !lying.contains(&form),
+                    "{form:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_right_side_of_a_lying_bouquet_swaps_both_sides() {
+        let mut job = left_of(Form::Cone);
+        job.view = View::Right;
+        let prompt = angle_prompt(&job);
+        assert!(
+            prompt.contains("the flowers on the right edge are close"),
+            "{prompt}"
+        );
+        assert!(
+            prompt.contains("the left side of the bouquet is far away"),
+            "{prompt}"
+        );
     }
 
     #[test]
