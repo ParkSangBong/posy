@@ -3,6 +3,7 @@
 //! 프롬프트는 카탈로그 화면 데이터(api의 `CatalogView`)가 필요해서 API가 만들어 넘긴다(ADR-0020).
 
 pub mod budget;
+pub mod count;
 pub mod fill;
 pub mod fix;
 pub mod memorial;
@@ -15,8 +16,10 @@ pub mod parse;
 pub mod fixtures;
 
 use bouquet_core::catalog::Catalog;
+use bouquet_core::price::price_range;
 
-use fill::fill_budget;
+use count::stem_counts;
+use fill::{fill_budget, set_stems};
 use fix::{fix_message, problems};
 use ollama::{Message, OllamaClient, OllamaError};
 use parse::{ParseError, Recommendation, answer_schema, parse_answer};
@@ -59,6 +62,12 @@ pub async fn recommend(
     catalog: &Catalog,
     month: u8,
 ) -> Result<Outcome, OllamaError> {
+    // "장미 5송이랑 안개꽃 3송이"처럼 여럿이면 어느 꽃인지 몰라서 모델에 맡긴다
+    let counts = stem_counts(request);
+    let named_stems = match counts[..] {
+        [stems] => Some(stems),
+        _ => None,
+    };
     let schema = answer_schema();
     let mut messages = vec![Message::system(system), Message::user(request)];
     let mut attempts = 0;
@@ -69,7 +78,11 @@ pub async fn recommend(
         // `?`: Ollama에 묻지 못하면 다시 묻지 않고 바로 Err를 돌려준다
         let chat = client.chat(model, &messages, &schema).await?;
         duration_ms += chat.duration_ms;
-        let answer = parse_answer(&chat.content);
+        // 고칠 점을 찾기 전에 송이 수부터 바꾼다. "100송이"를 만들 수 있는 수로 줄이면 다시 묻지 않아도 된다
+        let answer = parse_answer(&chat.content).map(|rec| match named_stems {
+            Some(stems) => with_stems(rec, stems, budget, catalog),
+            None => rec,
+        });
         // JSON으로 읽히지 않으면 다시 묻지 않는다(Phase 30에서 형식 실패는 없었다)
         let Ok(rec) = &answer else { break answer };
         let found = problems(rec, budget, catalog, month);
@@ -80,7 +93,7 @@ pub async fn recommend(
         messages.push(Message::user(fix_message(&found)));
     };
     // 예산을 말했으면 송이 수를 예산에 맞게 늘린다. "장미 열 송이"처럼 송이 수를 말한 요청은 그대로 둔다
-    let to_fill = budget.filter(|_| !request.contains("송이"));
+    let to_fill = budget.filter(|_| counts.is_empty());
     let answer = answer.map(|rec| match to_fill {
         // ..rec: 나머지 칸(이유)은 원래 값을 그대로 쓴다
         Some(budget) => Recommendation {
@@ -94,6 +107,23 @@ pub async fn recommend(
         attempts,
         duration_ms,
     })
+}
+
+// 손님이 말한 송이 수로 바꾼다. 그러면 예산을 넘을 때는 모델이 고른 대로 둔다
+fn with_stems(
+    rec: Recommendation,
+    stems: u16,
+    budget: Option<u32>,
+    catalog: &Catalog,
+) -> Recommendation {
+    let input = set_stems(&rec.input, stems, catalog);
+    let price = price_range(&input, &catalog.prices);
+    // zip: 둘 다 Some일 때만 (값, 예산) 짝이 된다
+    if price.zip(budget).is_some_and(|(p, b)| p.max_won > b) {
+        rec
+    } else {
+        Recommendation { input, ..rec }
+    }
 }
 
 #[cfg(test)]
@@ -153,6 +183,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_named_number_of_stems_is_kept_when_the_budget_allows_it() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(roses(3))
+            .mount(&server)
+            .await;
+        for (request, budget, want) in [
+            ("빨간 장미만 열 송이요", None, 10),
+            ("장미 6송이, 4만 원", Some(40_000), 6),
+            // 열 송이는 최고 51,000원이라 모델이 고른 세 송이로 둔다
+            ("장미 열 송이, 3만 원", Some(30_000), 3),
+        ] {
+            let outcome = ask_for(&server, request, budget).await.unwrap();
+            assert_eq!(stems(&outcome), want, "{request}");
+            assert_eq!(outcome.attempts, 1, "{request}");
+        }
+    }
+
+    #[tokio::test]
     async fn the_stems_are_filled_up_to_the_budget_unless_the_user_named_a_number() {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
@@ -164,6 +213,9 @@ mod tests {
             ("엄마 생신, 4만 원", Some(40_000), 7),
             ("엄마 생신", None, 5),
             ("장미 다섯 송이, 4만 원", Some(40_000), 5),
+            ("장미 5송이랑 안개꽃 2송이, 4만 원", Some(40_000), 5),
+            // "송이"가 있어도 수를 말하지 않았으면 예산을 채운다
+            ("꽃송이가 큰 장미로, 4만 원", Some(40_000), 7),
         ] {
             let outcome = ask_for(&server, request, budget).await.unwrap();
             assert_eq!(stems(&outcome), want, "{request}");

@@ -1,8 +1,8 @@
-//! 예산 채우기(Phase 44): 꽃과 색은 모델이 고르고, 송이 수는 코드가 예산에 맞게 늘린다.
-//! 작은 모델은 예시의 송이 수를 베껴서, 예산이 5만 원이어도 2만 원대 꽃다발을 골랐다(ADR-0019).
+//! 송이 수 맞추기(Phase 44): 꽃과 색은 모델이 고르고, 송이 수는 코드가 예산이나 손님이 말한 수에 맞춘다.
+//! 작은 모델은 예시의 송이 수를 베껴서, 예산이 5만 원이어도 2만 원대를 고르고 열 송이라고 해도 세 송이를 골랐다(ADR-0019).
 
 use bouquet_core::catalog::{Catalog, Role, SizeCode};
-use bouquet_core::input::{BouquetInput, Size};
+use bouquet_core::input::{BouquetInput, Shape, Size};
 use bouquet_core::price::price_range;
 
 /// 고른 꽃의 비율을 지키며, 예상 가격의 최고값이 예산을 넘기 직전까지 한 송이씩 늘린다. 크기는 송이 수에 맞춰 키운다.
@@ -20,6 +20,41 @@ pub fn fill_budget(input: &BouquetInput, budget: u32, catalog: &Catalog) -> Bouq
     filled
 }
 
+/// 손님이 말한 송이 수를 주인공 꽃(첫 줄)에 쓰고, 다른 꽃은 고른 비율대로 따라가게 한다. 모양과 크기도 송이 수에 맞춘다.
+/// 만들 수 있는 가장 많은 송이를 넘으면 곁들이는 꽃부터 줄이고, 그래도 넘으면 거기까지만 담는다
+pub fn set_stems(input: &BouquetInput, stems: u16, catalog: &Catalog) -> BouquetInput {
+    let mut next = input.clone();
+    let Some(star) = input.items.first() else {
+        return next;
+    };
+    let most = catalog.sizes.iter().map(|s| s.stems_hard_max).max();
+    let most = most.unwrap_or(stems);
+    let scale = f64::from(stems.min(most)) / f64::from(star.stems);
+    for item in &mut next.items {
+        // 모델이 0송이라고 답해도(검사에서 걸린다) 여기서는 1과 최대 사이의 수로 둔다
+        item.stems = ((f64::from(item.stems) * scale).round() as u16).clamp(1, most);
+    }
+    while stem_total(&next, catalog) > most {
+        // 곁들이는 꽃 가운데 가장 많은 것을 줄인다. 모두 한 송이면 주인공을 줄인다
+        let more = (1..next.items.len()).filter(|&i| next.items[i].stems > 1);
+        let i = more.max_by_key(|&i| next.items[i].stems).unwrap_or(0);
+        next.items[i].stems -= 1;
+    }
+
+    let total = stem_total(&next, catalog);
+    let smallest = catalog.sizes.iter().find(|s| s.code == SizeCode::S);
+    if smallest.is_some_and(|s| total < s.stems_hard_min) {
+        (next.shape, next.size) = (Shape::Single, None);
+    } else {
+        if next.shape == Shape::Single {
+            next.shape = Shape::Round;
+        }
+        // 권장 범위를 넘는 송이 수는 가장 큰 크기에 담는다
+        next.size = size_for(total, 0, catalog).or(Some(Size::L));
+    }
+    next
+}
+
 /// 고를 수 있는 크기, 작은 것부터
 const SIZES: [(Size, SizeCode); 3] = [
     (Size::S, SizeCode::S),
@@ -35,28 +70,35 @@ fn one_more(now: &BouquetInput, first: &BouquetInput, catalog: &Catalog) -> Opti
     // min_by는 똑같이 작은 것이 여럿이면 앞의 것을 준다. 그래서 주인공 꽃(첫 줄)부터 늘어난다
     let least = (0..now.items.len()).min_by(|&a, &b| grown(a).total_cmp(&grown(b)))?;
     next.items[least].stems += 1;
-
-    let is_leaf = |slug: &str| {
-        let flower = catalog.flowers.iter().find(|f| f.slug == slug);
-        flower.is_some_and(|f| f.role == Role::Greenery)
-    };
-    let counted = next.items.iter().filter(|i| !is_leaf(&i.flower));
-    let total: u16 = counted.map(|i| i.stems).sum();
-    // 지금 크기부터 시작해, 이 송이 수를 권장 범위에 담는 가장 작은 크기를 고른다
     let from = SIZES.iter().position(|(size, _)| now.size == Some(*size))?;
+    next.size = Some(size_for(stem_total(&next, catalog), from, catalog)?);
+    Some(next)
+}
+
+// 이 송이 수를 권장 범위에 담는 가장 작은 크기. `from`번째 크기부터 본다
+fn size_for(total: u16, from: usize, catalog: &Catalog) -> Option<Size> {
     let fits = |code: SizeCode| {
         let mut sizes = catalog.sizes.iter();
         sizes.any(|s| s.code == code && total <= s.stems_recommended_max)
     };
-    let (size, _) = SIZES[from..].iter().find(|(_, code)| fits(*code))?;
-    next.size = Some(*size);
-    Some(next)
+    let mut sizes = SIZES[from..].iter();
+    sizes.find(|(_, code)| fits(*code)).map(|(size, _)| *size)
+}
+
+// 잎을 뺀 송이 수
+fn stem_total(input: &BouquetInput, catalog: &Catalog) -> u16 {
+    let is_leaf = |slug: &str| {
+        let flower = catalog.flowers.iter().find(|f| f.slug == slug);
+        flower.is_some_and(|f| f.role == Role::Greenery)
+    };
+    let counted = input.items.iter().filter(|i| !is_leaf(&i.flower));
+    counted.map(|i| i.stems).sum()
 }
 
 #[cfg(test)]
 mod tests {
     use bouquet_core::catalog::{FlowerSpec, SizeSpec};
-    use bouquet_core::input::{ItemInput, Shape};
+    use bouquet_core::input::ItemInput;
     use bouquet_core::price::FlowerPrice;
     use bouquet_core::validate::validate;
 
@@ -69,6 +111,7 @@ mod tests {
         for (code, [hard_min, min, max, hard_max]) in [
             (SizeCode::M, [8, 11, 20, 30]),
             (SizeCode::L, [15, 21, 35, 50]),
+            (SizeCode::Single, [1, 1, 3, 3]),
         ] {
             catalog.sizes.push(SizeSpec {
                 code,
@@ -152,6 +195,55 @@ mod tests {
         catalog.prices.retain(|p| p.flower != "gypsophila");
         let input = three_roses_and("gypsophila", "white");
         assert_eq!(fill_budget(&input, 50_000, &catalog), input);
+    }
+
+    // 말한 송이 수로 바꾼 꽃다발의 (첫 꽃 송이 수, 둘째 꽃 송이 수, 크기)
+    fn counted(stems: u16) -> (u16, u16, Option<Size>) {
+        let out = set_stems(&three_roses_and("gypsophila", "white"), stems, &catalog());
+        (out.items[0].stems, out.items[1].stems, out.size)
+    }
+
+    #[test]
+    fn the_named_number_goes_to_the_star_and_the_rest_follows() {
+        assert_eq!(counted(3), (3, 1, Some(Size::S)));
+        assert_eq!(counted(6), (6, 2, Some(Size::S)));
+        assert_eq!(counted(10), (10, 3, Some(Size::M)));
+        assert_eq!(counted(24), (24, 8, Some(Size::L)));
+    }
+
+    #[test]
+    fn too_many_stems_become_the_biggest_bouquet_with_as_many_of_the_star_as_fit() {
+        assert_eq!(counted(45), (45, 5, Some(Size::L)));
+        assert_eq!(counted(100), (49, 1, Some(Size::L)));
+        assert_eq!(counted(u16::MAX), (49, 1, Some(Size::L)));
+    }
+
+    #[test]
+    fn the_shape_changes_when_the_number_does_not_fit_it() {
+        // 모델이 세 송이짜리 한 송이 모양을 골랐는데 손님은 열 송이라고 했다
+        let mut single = fixtures::answer("rose", "red", 3).unwrap().input;
+        (single.shape, single.size) = (Shape::Single, None);
+        let ten = set_stems(&single, 10, &catalog());
+        assert_eq!((ten.shape, ten.size), (Shape::Round, Some(Size::S)));
+        assert_eq!(ten.items[0].stems, 10);
+
+        let round = fixtures::answer("rose", "red", 5).unwrap().input;
+        let two = set_stems(&round, 2, &catalog());
+        assert_eq!((two.shape, two.size), (Shape::Single, None));
+        assert_eq!(two.items[0].stems, 2);
+    }
+
+    #[test]
+    fn any_number_gives_a_bouquet_that_can_be_made() {
+        let mut single = fixtures::answer("rose", "red", 1).unwrap().input;
+        (single.shape, single.size) = (Shape::Single, None);
+        for input in [three_roses_and("gypsophila", "white"), single] {
+            for stems in 1..=120 {
+                let out = set_stems(&input, stems, &catalog());
+                let report = validate(&out, &catalog(), 12);
+                assert!(report.errors.is_empty(), "{stems}: {out:?} {report:?}");
+            }
+        }
     }
 
     #[test]
