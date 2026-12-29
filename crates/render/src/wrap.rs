@@ -242,7 +242,7 @@ fn to_mm(form: Form, paper: &Paper, (u, v): (f64, f64)) -> (f64, f64) {
     (u * paper.half_width, y)
 }
 
-/// 종이가 차지하는 바깥 점들(mm). 캔버스에 맞출 때 쓴다
+/// 종이의 바깥선을 이루는 점들(mm), 한 바퀴 도는 순서로. 캔버스에 맞추고, 종이 안팎을 가를 때 쓴다
 pub fn outline(form: Form, paper: &Paper) -> Vec<(f64, f64)> {
     let cut = cut(form);
     let mut points: Vec<(f64, f64)> = cut.back.iter().map(|p| to_mm(form, paper, *p)).collect();
@@ -254,8 +254,11 @@ pub fn outline(form: Form, paper: &Paper) -> Vec<(f64, f64)> {
         );
     }
     if form != Form::FromAbove {
+        // 뒤 종이가 끝난 쪽의 발부터 잇는다. 반대쪽부터 이으면 바깥선이 꼬인다
         let half = paper.half_width * cut.flare;
-        points.extend([(-half, paper.bottom), (half, paper.bottom)]);
+        let ends_right = points[points.len() - 1].0 > points[0].0;
+        let near = if ends_right { half } else { -half };
+        points.extend([(near, paper.bottom), (-near, paper.bottom)]);
     }
     points
 }
@@ -745,6 +748,28 @@ mod tests {
                 assert!(bottom > 90.0, "{form:?}: {bottom}");
             } else {
                 assert!((bottom - paper.bottom).abs() < 1e-6, "{form:?}: {bottom}");
+            }
+        }
+    }
+
+    // 바깥선은 종이 안팎을 가를 때도 쓴다. 아래쪽 두 점을 거꾸로 이으면 선이 꼬여, 종이 위의 빈 곳을 밖으로 본다
+    #[test]
+    fn no_outline_crosses_itself() {
+        type Point = (f64, f64);
+        let turn =
+            |p: Point, q: Point, r: Point| (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0);
+        // 날개 모양은 종이가 세 장으로 떨어져 있어 한 줄로 이어지지 않는다
+        for form in all_forms().into_iter().filter(|f| *f != Form::Wings) {
+            let points = outline(form, &form.paper((120.0, 90.0)));
+            let sides: Vec<(Point, Point)> = (0..points.len())
+                .map(|i| (points[i], points[(i + 1) % points.len()]))
+                .collect();
+            for (i, (a, b)) in sides.iter().enumerate() {
+                for (c, d) in &sides[i + 1..] {
+                    let crosses = turn(*a, *b, *c) * turn(*a, *b, *d) < 0.0
+                        && turn(*c, *d, *a) * turn(*c, *d, *b) < 0.0;
+                    assert!(!crosses, "{form:?}: {a:?}-{b:?}, {c:?}-{d:?}");
+                }
             }
         }
     }
