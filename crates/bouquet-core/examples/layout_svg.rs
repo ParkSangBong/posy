@@ -1,4 +1,4 @@
-//! 레이아웃을 눈으로 확인하는 디버그 그림. 꽃은 색 원, 잎은 길쭉한 타원으로 그린다.
+//! 레이아웃을 눈으로 확인하는 디버그 그림. 꽃은 색 원, 잎은 길쭉한 타원, 종이는 점선으로 그린다.
 //! 실제 밑그림(사진 합성)은 Phase 4의 render가 만든다.
 //!
 //! 사용법: cargo run -p bouquet-core --example layout_svg -- [출력 파일] [seed]
@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 
 use bouquet_core::catalog::{Catalog, ColorSpec, FlowerSpec, Role};
 use bouquet_core::input::{BouquetInput, ItemInput, Shape, Size};
-use bouquet_core::layout::{Region, Scene, layout, score};
+use bouquet_core::layout::{Scene, layout};
 
 // 시드 CSV와 같은 크기·색 (디버그용으로 필요한 것만)
 const COLORS: &[(&str, &str)] = &[
@@ -90,7 +90,7 @@ const T2: &[(&str, &str, u16)] = &[
 ];
 const T3: &[(&str, &str, u16)] = &[("rose", "red", 1), ("eucalyptus", "sage_green", 3)];
 
-const CELL: f64 = 420.0; // 칸 하나의 크기(mm 단위 그대로)
+const CELL: f64 = 560.0; // 칸 하나의 크기(mm 단위 그대로)
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -132,16 +132,12 @@ fn main() {
     for (row, (title, items, shapes)) in rows.iter().enumerate() {
         for (col, &shape) in shapes.iter().enumerate() {
             let scene = layout(&bouquet(shape, items), &catalog(), seed);
-            let s = score(&scene);
-            let (cx, cy) = (CELL * (col as f64 + 0.5), CELL * (row as f64 + 0.55));
+            let (cx, cy) = (CELL * (col as f64 + 0.5), CELL * (row as f64 + 0.45));
             writeln!(svg, r#"<g transform="translate({cx:.1} {cy:.1})">"#).unwrap();
-            draw_region(&mut svg, &scene.region);
+            draw_paper(&mut svg, &scene);
             draw_scene(&mut svg, &scene);
             writeln!(svg, "</g>").unwrap();
-            let label = format!(
-                "{title} · {shape:?} · 점수 {:.2} (빈틈 {:.2} 겹침 {:.2} 분산 {:.2} 균형 {:.2} 가시 {:.2})",
-                s.total, s.coverage, s.overlap, s.spread, s.balance, s.min_visibility
-            );
+            let label = format!("{title} · {shape:?} · {:?}", scene.form);
             writeln!(
                 svg,
                 r##"<text x="{:.1}" y="{:.1}" font-size="9" text-anchor="middle" fill="#555">{label}</text>"##,
@@ -157,19 +153,15 @@ fn main() {
     println!("{out} (seed {seed})");
 }
 
-fn draw_region(svg: &mut String, region: &Region) {
-    let style = r##"fill="none" stroke="#C9BFB4" stroke-dasharray="4 4""##;
-    match *region {
-        Region::Ellipse { rx, ry } => {
-            writeln!(svg, r#"<ellipse rx="{rx:.1}" ry="{ry:.1}" {style}/>"#).unwrap()
-        }
-        Region::Triangle { a, b, c } => writeln!(
-            svg,
-            r#"<polygon points="{:.1},{:.1} {:.1},{:.1} {:.1},{:.1}" {style}/>"#,
-            a.0, a.1, b.0, b.1, c.0, c.1
-        )
-        .unwrap(),
-    }
+// 종이: 가장 넓은 곳의 폭, 맨 위, 묶는 점을 잇는 마름모
+fn draw_paper(svg: &mut String, scene: &Scene) {
+    let p = scene.paper();
+    writeln!(
+        svg,
+        r##"<polygon points="0,{:.1} {:.1},0 0,{:.1} {:.1},0" fill="none" stroke="#C9BFB4" stroke-dasharray="4 4"/>"##,
+        p.top, p.half_width, p.tie, -p.half_width
+    )
+    .unwrap();
 }
 
 fn draw_scene(svg: &mut String, scene: &Scene) {

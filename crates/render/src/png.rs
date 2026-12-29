@@ -27,8 +27,9 @@ mod tests {
     use crate::frame::{CANVAS_HEIGHT, CANVAS_WIDTH, Frame};
     use crate::svg::scene_svg;
     use bouquet_core::catalog::Role;
+    use bouquet_core::form::Form;
     use bouquet_core::input::Shape;
-    use bouquet_core::layout::{PlacedFlower, Region, Scene};
+    use bouquet_core::layout::{PlacedFlower, Scene};
     use resvg::tiny_skia::{Color, Pixmap};
 
     // 한 가지 색으로 꽉 찬 재료 이미지
@@ -39,6 +40,7 @@ mod tests {
             png: pixmap.encode_png().unwrap(),
             width: 64,
             height: 64,
+            lean_deg: 0.0,
         }
     }
 
@@ -64,10 +66,7 @@ mod tests {
     fn scene(flowers: Vec<PlacedFlower>) -> Scene {
         Scene {
             shape: Shape::Round,
-            region: Region::Ellipse {
-                rx: 100.0,
-                ry: 100.0,
-            },
+            form: Form::Skirt,
             wrapping: "kraft".into(),
             flowers,
         }

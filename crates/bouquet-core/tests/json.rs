@@ -2,8 +2,9 @@
 //! 값 문자열은 카탈로그 API와 같은 소문자 snake_case다(웹이 카탈로그의 코드를 그대로 쓴다).
 
 use bouquet_core::catalog::{Culture, Role};
+use bouquet_core::form::Form;
 use bouquet_core::input::{BouquetInput, ItemInput, Shape, Size};
-use bouquet_core::layout::{PlacedFlower, Region, Scene};
+use bouquet_core::layout::{PlacedFlower, Scene};
 use bouquet_core::validate::{Report, ValidationError, Warning};
 use serde_json::json;
 
@@ -126,14 +127,10 @@ fn report_tags_each_error_and_warning_by_kind() {
 }
 
 #[test]
-fn scene_is_stored_with_its_region_and_flowers() {
+fn scene_is_stored_with_its_form_and_flowers() {
     let scene = Scene {
-        shape: Shape::OneSide,
-        region: Region::Triangle {
-            a: (0.0, -100.0),
-            b: (-80.0, 60.0),
-            c: (80.0, 60.0),
-        },
+        shape: Shape::Natural,
+        form: Form::TallBack,
         wrapping: "kraft".into(),
         flowers: vec![PlacedFlower {
             flower: "rose".into(),
@@ -148,8 +145,8 @@ fn scene_is_stored_with_its_region_and_flowers() {
     assert_eq!(
         serde_json::to_value(&scene).unwrap(),
         json!({
-            "shape": "one_side",
-            "region": { "kind": "triangle", "a": [0.0, -100.0], "b": [-80.0, 60.0], "c": [80.0, 60.0] },
+            "shape": "natural",
+            "form": "tall_back",
             "wrapping": "kraft",
             "flowers": [{
                 "flower": "rose", "color": "red", "role": "main",
@@ -157,6 +154,4 @@ fn scene_is_stored_with_its_region_and_flowers() {
             }]
         })
     );
-    let round = serde_json::to_value(Region::Ellipse { rx: 90.0, ry: 70.0 }).unwrap();
-    assert_eq!(round, json!({ "kind": "ellipse", "rx": 90.0, "ry": 70.0 }));
 }

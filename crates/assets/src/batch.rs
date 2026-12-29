@@ -222,6 +222,7 @@ pub async fn run_batch(
                     prompt: asset.prompt,
                     workflow: WORKFLOW_VERSION.to_string(),
                     view: job.view,
+                    lean_deg: None,
                 });
                 // 한 장마다 저장해서 언제 끊겨도 여기까지는 남는다
                 manifest.save(&manifest_path)?;
@@ -468,6 +469,7 @@ mod tests {
             prompt: String::new(),
             workflow: String::new(),
             view: AssetView::Front,
+            lean_deg: None,
         }
     }
 

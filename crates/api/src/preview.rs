@@ -43,7 +43,7 @@ pub fn new_preview_id() -> String {
 
 /// 레이아웃·밑그림 엔진 버전. 레이아웃이나 render를 바꿔 같은 입력·seed의 밑그림이 달라지면 올린다.
 /// 저장된 미리보기는 그대로 두고(공유 링크가 바뀌지 않게), 새 요청부터 새 엔진으로 그린다
-pub const ENGINE_VERSION: &str = "6";
+pub const ENGINE_VERSION: &str = "7";
 
 /// 최근 24시간 동안 새로 만들 수 있는 미리보기 수(전체). 새 미리보기마다 사진화 작업이 하나 생기므로
 /// 하루 사진화 수 한도도 된다. 같은 꽃다발을 다시 쓰는 요청은 세지 않는다
@@ -533,7 +533,7 @@ mod tests {
     }
 
     /// 이 ENGINE_VERSION에서 아래 꽃다발들을 그린 SVG의 해시
-    const GOLDEN: (&str, u64) = ("6", 14_987_739_062_989_195_898);
+    const GOLDEN: (&str, u64) = ("7", 804_192_873_543_630_333);
 
     #[sqlx::test(migrations = "../db/migrations")]
     async fn the_engine_draws_what_it_drew_when_its_version_was_set(pool: PgPool) {
@@ -559,6 +559,7 @@ mod tests {
             .unwrap(),
             width: 16,
             height: 16,
+            lean_deg: 0.0,
         }
         };
         let (front, angled, bud) = (gray("#888888"), gray("#666666"), gray("#444444"));
@@ -609,7 +610,7 @@ mod tests {
                 vec![
                     item("lisianthus", "white", 3),
                     item("waxflower", "white", 3),
-                    // 큰 꽃을 그릴 때만 줄이는 규칙(render DRAW_SHRINK)도 해시에 들어가게
+                    // 아주 큰 꽃을 조금 작게 보이는 규칙(gather)도 해시에 들어가게
                     item("hydrangea", "blue", 2),
                 ],
             ),
@@ -620,6 +621,7 @@ mod tests {
             ),
         ];
         let mut all = String::new();
+        let mut forms = Vec::new();
         for (shape, size, items) in bouquets {
             let input = normalize(BouquetInput {
                 shape,
@@ -627,11 +629,16 @@ mod tests {
                 wrapping: "kraft".into(),
                 items,
             });
-            for seed in [1, 2, 3] {
+            for seed in 0..12 {
                 let scene = layout(&input, &catalog, seed);
-                all += &scene_svg(&scene, &library, "#C8A27A").unwrap();
+                // 모양의 변형마다 한 번씩만 그린다
+                if !forms.contains(&scene.form) {
+                    forms.push(scene.form);
+                    all += &scene_svg(&scene, &library, "#C8A27A").unwrap();
+                }
             }
         }
+        assert_eq!(forms.len(), 12, "그리지 않은 변형이 있다: {forms:?}");
         assert_eq!(
             (ENGINE_VERSION, fnv1a(all.as_bytes())),
             GOLDEN,
