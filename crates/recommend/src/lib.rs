@@ -3,6 +3,7 @@
 //! 프롬프트는 카탈로그 화면 데이터(api의 `CatalogView`)가 필요해서 API가 만들어 넘긴다(ADR-0020).
 
 pub mod budget;
+pub mod fill;
 pub mod fix;
 pub mod memorial;
 pub mod ollama;
@@ -15,6 +16,7 @@ pub mod fixtures;
 
 use bouquet_core::catalog::Catalog;
 
+use fill::fill_budget;
 use fix::{fix_message, problems};
 use ollama::{Message, OllamaClient, OllamaError};
 use parse::{ParseError, Recommendation, answer_schema, parse_answer};
@@ -46,7 +48,8 @@ pub struct Outcome {
     pub duration_ms: u64,
 }
 
-/// 한 문장을 추천으로 바꾼다. 답에 고칠 점(검사 에러, 예산 초과)이 있으면 알려 주고 최대 MAX_RETRIES번 다시 묻는다
+/// 한 문장을 추천으로 바꾼다. 답에 고칠 점(검사 에러, 예산 초과)이 있으면 알려 주고 최대 MAX_RETRIES번 다시 묻는다.
+/// 예산이 남으면 고른 꽃의 비율대로 송이 수를 늘린다
 pub async fn recommend(
     client: &OllamaClient,
     model: &str,
@@ -76,6 +79,16 @@ pub async fn recommend(
         messages.push(Message::assistant(chat.content));
         messages.push(Message::user(fix_message(&found)));
     };
+    // 예산을 말했으면 송이 수를 예산에 맞게 늘린다. "장미 열 송이"처럼 송이 수를 말한 요청은 그대로 둔다
+    let to_fill = budget.filter(|_| !request.contains("송이"));
+    let answer = answer.map(|rec| match to_fill {
+        // ..rec: 나머지 칸(이유)은 원래 값을 그대로 쓴다
+        Some(budget) => Recommendation {
+            input: fill_budget(&rec.input, budget, catalog),
+            ..rec
+        },
+        None => rec,
+    });
     Ok(Outcome {
         answer,
         attempts,
@@ -113,8 +126,16 @@ mod tests {
     }
 
     async fn ask(server: &MockServer, budget: Option<u32>) -> Result<Outcome, OllamaError> {
+        ask_for(server, "엄마 생신", budget).await
+    }
+
+    async fn ask_for(
+        server: &MockServer,
+        request: &str,
+        budget: Option<u32>,
+    ) -> Result<Outcome, OllamaError> {
         let client = OllamaClient::new(&server.uri(), Duration::from_secs(5));
-        recommend(&client, "m", "지시문", "엄마 생신", budget, &catalog(), 12).await
+        recommend(&client, "m", "지시문", request, budget, &catalog(), 12).await
     }
 
     #[tokio::test]
@@ -129,6 +150,25 @@ mod tests {
         let outcome = ask(&server, None).await.unwrap();
         assert_eq!(outcome.attempts, 1);
         assert_eq!(stems(&outcome), 5);
+    }
+
+    #[tokio::test]
+    async fn the_stems_are_filled_up_to_the_budget_unless_the_user_named_a_number() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(roses(5))
+            .mount(&server)
+            .await;
+        for (request, budget, want) in [
+            // 7송이가 최고 37,500원, 8송이는 42,000원
+            ("엄마 생신, 4만 원", Some(40_000), 7),
+            ("엄마 생신", None, 5),
+            ("장미 다섯 송이, 4만 원", Some(40_000), 5),
+        ] {
+            let outcome = ask_for(&server, request, budget).await.unwrap();
+            assert_eq!(stems(&outcome), want, "{request}");
+            assert_eq!(outcome.attempts, 1, "{request}");
+        }
     }
 
     // 모델은 답 형식에 적힌 순서대로 칸을 채운다. JSON으로 읽으면 순서를 알 수 없어서 보낸 글자 그대로 본다
