@@ -1,7 +1,7 @@
 //! LLM에게 주는 시스템 지시문. 카탈로그(꽃·색·꽃말·크기·포장지)를 짧은 줄로 적어 넣는다.
 //! 꽃이 24종뿐이라 검색(RAG) 없이 전부 넣는다(ADR-0019). 사용자가 쓴 문장은 따로 보낸다.
 
-use bouquet_core::input::{Shape, Size};
+use bouquet_core::input::{ItemInput, Shape, Size};
 use bouquet_core::price::{FlowerPrice, price_range, stem_price, wrapping_fee};
 use serde_json::json;
 
@@ -54,15 +54,21 @@ Examples. Borrow the idea, then change the flowers, colors, stems, size and wrap
         flowers = flowers.join("\n"),
         sizes = sizes.join("\n"),
         wrappings = wrappings.join(", "),
-        examples = example_lines(prices),
+        examples = example_lines(view, prices),
         prices = price_section(prices),
     )
 }
 
-// 분위기별 예시. 하나에 두 줄: "느낌, 예상 가격"과 그대로 답이 되는 JSON
-fn example_lines(prices: &[FlowerPrice]) -> String {
+// 분위기별 예시. 하나에 두 줄: "느낌, 예상 가격"과 그대로 답이 되는 JSON.
+// 목록에서 뺀 꽃이나 색이 든 예시는 보여 주지 않는다(모델이 베낀다)
+fn example_lines(view: &CatalogView, prices: &[FlowerPrice]) -> String {
+    let listed = |item: &ItemInput| {
+        let mut flowers = view.flowers.iter();
+        flowers.any(|f| f.slug == item.flower && f.colors.iter().any(|c| c.slug == item.color))
+    };
     let lines: Vec<String> = mixes()
         .iter()
+        .filter(|mix| mix.input.items.iter().all(listed))
         .map(|mix| {
             // 값을 모르는 꽃이 있으면 가격 없이 보여 준다
             let price = price_range(&mix.input, prices)
@@ -399,12 +405,20 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_mix_with_an_unpriced_flower_is_shown_without_a_price() {
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_mix_with_an_unpriced_flower_is_shown_without_a_price(pool: PgPool) {
+        let state = test_state(pool).await;
         // 이 작은 가격표에는 장미와 수국뿐이다
-        let prompt = system_prompt(&view(), &prices(), 12);
+        let prompt = system_prompt(&state.catalog_view, &prices(), 12);
         assert!(prompt.contains(mixes()[0].mood), "{prompt}");
         assert!(!prompt.contains("예상 "), "{prompt}");
+    }
+
+    #[test]
+    fn a_mix_with_an_unlisted_flower_is_not_shown() {
+        // 이 작은 목록에는 장미와 수국뿐이라 어느 예시도 맞지 않는다
+        let prompt = system_prompt(&view(), &prices(), 12);
+        assert!(!prompt.contains("느낌 ("), "{prompt}");
     }
 
     #[test]
@@ -445,9 +459,10 @@ mod tests {
         assert!(system_prompt(&view(), &prices(), 12).contains("kraft=크라프트, white=화이트"));
     }
 
-    #[test]
-    fn the_answer_format_names_every_field_and_shape() {
-        let prompt = system_prompt(&view(), &prices(), 12);
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn the_answer_format_names_every_field_and_shape(pool: PgPool) {
+        let state = test_state(pool).await;
+        let prompt = system_prompt(&state.catalog_view, &state.catalog.prices, 12);
         for word in [
             "\"shape\"",
             "\"size\"",
