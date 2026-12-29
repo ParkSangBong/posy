@@ -7,6 +7,7 @@
 
 pub mod eval;
 pub mod http;
+pub mod mixes;
 pub mod offer;
 pub mod prompt;
 pub mod queue;

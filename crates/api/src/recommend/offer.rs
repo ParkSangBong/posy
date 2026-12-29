@@ -42,7 +42,7 @@ mod tests {
 
     // 지시문의 카네이션 줄 ("- carnation | 카네이션 | main | …")
     fn carnation_line(view: &CatalogView, catalog: &Catalog) -> String {
-        system_prompt(view, &catalog.prices)
+        system_prompt(view, &catalog.prices, 12)
             .lines()
             .find(|line| line.starts_with("- carnation |"))
             .expect("지시문에 카네이션이 있다")

@@ -67,7 +67,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         for q in &questions {
             // 운영과 똑같이 요청에 맞춘 꽃 목록으로 묻고 채점한다
             let (view, catalog) = catalogs_for(&q.request, &view, &catalog);
-            let system = system_prompt(&view, &catalog.prices);
+            let system = system_prompt(&view, &catalog.prices, MONTH);
             // 묻지 못한 것(연결 실패, 시간 초과)도 그 질문의 형식 실패로 치고 다음 질문으로 넘어간다
             // 이유 칸에는 묻지 못한 이유를 그대로 쓴다(JSON 모양 오류와 헷갈리지 않게)
             let (answer, duration_ms, attempts, failure) = match recommend(

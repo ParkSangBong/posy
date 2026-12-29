@@ -131,13 +131,14 @@ pub async fn claim_recommend(State(state): State<AppState>) -> Result<Response, 
         return Ok(StatusCode::NO_CONTENT.into_response());
     };
     let (view, catalog) = catalogs_for(&job.request, &state.catalog_view, &state.catalog);
+    let month = month_in_korea(OffsetDateTime::now_utc());
     Ok(Json(RecommendJob {
         budget: budget_from_request(&job.request),
         id: job.id,
         request: job.request,
         attempt: job.attempt,
-        system: system_prompt(&view, &catalog.prices),
-        month: month_in_korea(OffsetDateTime::now_utc()),
+        system: system_prompt(&view, &catalog.prices, month),
+        month,
         catalog,
     })
     .into_response())
@@ -425,6 +426,7 @@ mod tests {
         // 프롬프트는 평가 명령과 같은 함수로 만든다(꽃 목록과 가격 줄이 있다)
         let system = job["system"].as_str().unwrap();
         assert!(system.contains("- rose:") && system.contains("Approximate florist prices"));
+        assert!(system.contains(&format!("This month is {}.", job["month"])));
         // 카탈로그는 워커가 그대로 core Catalog로 읽을 수 있다
         let catalog: Catalog = serde_json::from_value(job["catalog"].clone()).unwrap();
         let (_, offered) = catalogs_for(text, &state.catalog_view, &state.catalog);
