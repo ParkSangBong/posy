@@ -9,6 +9,8 @@ import type { PriceEstimate } from "./types/PriceEstimate";
 import type { RecommendCreated } from "./types/RecommendCreated";
 import type { RecommendView } from "./types/RecommendView";
 import type { Report } from "./types/Report";
+import type { SketchesRequest } from "./types/SketchesRequest";
+import type { SketchesView } from "./types/SketchesView";
 import { PROXY_SECRET_HEADER } from "./proxyHeaders";
 
 export type ApiFailure =
@@ -99,6 +101,19 @@ export function estimatePrice(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ input }),
+    signal,
+  });
+}
+
+/** 고른 꽃을 여러 모양으로 그린 작은 그림. 서버가 아무것도 저장하지 않고, 하루 몫이 다 차면 실패(429)한다 */
+export function drawSketches(
+  body: SketchesRequest,
+  signal?: AbortSignal,
+): Promise<ApiResult<SketchesView>> {
+  return request("", "/api/sketches", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
     signal,
   });
 }

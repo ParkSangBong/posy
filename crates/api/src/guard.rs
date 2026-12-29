@@ -109,6 +109,7 @@ mod tests {
             ("GET", "/api/catalog"),
             ("POST", "/api/previews"),
             ("POST", "/api/price"),
+            ("POST", "/api/sketches"),
             ("GET", "/api/previews/Ab3dE6gH9k"),
             ("GET", "/api/previews/Ab3dE6gH9k/guide.png"),
             ("GET", "/api/previews/Ab3dE6gH9k/photo"),

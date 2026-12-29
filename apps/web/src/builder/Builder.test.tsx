@@ -4,10 +4,8 @@ import type { BouquetInput } from "@/api/types/BouquetInput";
 import type { CatalogView } from "@/api/types/CatalogView";
 import { Builder } from "./Builder";
 
-// 화면 이동은 Next.js 라우터 대신 기록만 하는 가짜로 바꾼다.
-// vi.hoisted: vi.mock은 파일 맨 위로 끌어올려지므로, 거기서 쓸 값도 함께 끌어올린다
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+// 화면 이동은 Next.js 라우터 대신 아무 일도 하지 않는 가짜로 바꾼다(모양 고르는 화면이 쓴다)
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
 const catalog: CatalogView = {
   flowers: [
@@ -78,22 +76,24 @@ function choose(group: string, name: string) {
   );
 }
 
-describe("Builder: 모양·크기·포장지", () => {
-  test("처음에는 라운드, S, 첫 포장지가 골라져 있다", () => {
+describe("Builder: 종류·크기·포장지", () => {
+  test("처음에는 꽃다발, S, 첫 포장지가 골라져 있다", () => {
     render(<Builder catalog={catalog} />);
 
-    expect(pressed("모양")).toEqual(["라운드"]);
+    expect(pressed("종류")).toEqual(["꽃다발"]);
     expect(pressed("크기")).toEqual(["S"]);
     expect(pressed("포장지")).toEqual(["크라프트"]);
     expect(screen.getByText("S · 권장 5~10송이, 최대 15")).toBeDefined();
   });
 
-  test("모양 네 가지를 고를 수 있다", () => {
+  test("꽃다발인지 한 송이인지만 고른다. 꽃다발의 모양은 다음 화면에서 그림으로 고른다", () => {
     render(<Builder catalog={catalog} />);
 
-    for (const shape of ["원사이드", "내추럴", "한 송이", "라운드"]) {
-      choose("모양", shape);
-      expect(pressed("모양")).toEqual([shape]);
+    const kinds = within(screen.getByRole("group", { name: "종류" })).getAllByRole("button");
+    expect(kinds.map((b) => b.textContent)).toEqual(["꽃다발", "한 송이"]);
+    for (const kind of ["한 송이", "꽃다발"]) {
+      choose("종류", kind);
+      expect(pressed("종류")).toEqual([kind]);
     }
   });
 
@@ -105,14 +105,14 @@ describe("Builder: 모양·크기·포장지", () => {
     expect(screen.getByText("M · 권장 11~20송이, 최대 30")).toBeDefined();
   });
 
-  test("한 송이 모양이면 크기를 숨기고, 다른 모양으로 돌아오면 고른 크기가 그대로다", () => {
+  test("한 송이면 크기를 숨기고, 꽃다발로 돌아오면 고른 크기가 그대로다", () => {
     render(<Builder catalog={catalog} />);
     choose("크기", "L");
 
-    choose("모양", "한 송이");
+    choose("종류", "한 송이");
     expect(screen.queryByRole("group", { name: "크기" })).toBeNull();
 
-    choose("모양", "내추럴");
+    choose("종류", "꽃다발");
     expect(pressed("크기")).toEqual(["L"]);
   });
 
@@ -222,10 +222,10 @@ describe("Builder: 꽃 목록", () => {
   });
 });
 
-describe("Builder: 아래 바와 미리보기 만들기", () => {
+describe("Builder: 아래 바와 모양 고르기", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    push.mockClear();
+    vi.restoreAllMocks();
   });
 
   // 장미 빨강을 n송이로 만든다
@@ -237,15 +237,15 @@ describe("Builder: 아래 바와 미리보기 만들기", () => {
     }
   }
 
-  const bar = () => screen.getByRole("region", { name: "송이 수와 미리보기 만들기" });
-  const makeButton = () => within(bar()).getByRole("button", { name: /미리보기 만들기|만드는 중/ });
+  const bar = () => screen.getByRole("region", { name: "송이 수와 모양 고르기" });
+  const nextButton = () => within(bar()).getByRole("button", { name: "모양 고르기" });
 
   test("꽃이 없으면 0송이이고 버튼이 막혀 있다", () => {
     render(<Builder catalog={catalog} />);
 
     expect(within(bar()).getByText("0송이")).toBeDefined();
     expect(within(bar()).getByText("권장 5~10")).toBeDefined();
-    expect(makeButton().hasAttribute("disabled")).toBe(true);
+    expect(nextButton().hasAttribute("disabled")).toBe(true);
   });
 
   test.each([
@@ -260,7 +260,7 @@ describe("Builder: 아래 바와 미리보기 만들기", () => {
 
     expect(within(bar()).getByText(`${n}송이`)).toBeDefined();
     if (hint) expect(within(bar()).getByText(hint)).toBeDefined();
-    expect(makeButton().hasAttribute("disabled")).toBe(disabled);
+    expect(nextButton().hasAttribute("disabled")).toBe(disabled);
   });
 
   test("소재는 송이 수에 세지 않는다", () => {
@@ -271,123 +271,82 @@ describe("Builder: 아래 바와 미리보기 만들기", () => {
     expect(within(bar()).getByText("0송이")).toBeDefined();
   });
 
-  test("한 송이 모양이면 한 송이 범위(권장 1)를 쓴다", () => {
+  test("한 송이면 한 송이 범위(권장 1)를 쓴다", () => {
     render(<Builder catalog={catalog} />);
-    choose("모양", "한 송이");
+    choose("종류", "한 송이");
     roses(1);
 
     expect(within(bar()).getByText("권장 1")).toBeDefined();
-    expect(makeButton().hasAttribute("disabled")).toBe(false);
+    expect(nextButton().hasAttribute("disabled")).toBe(false);
   });
 
-  test("만들면 고른 값을 보내고 결과 화면으로 간다", async () => {
-    const fetchMock = vi.fn(async () =>
-      Response.json(
-        { id: "abc123XYZ0", seed: 7, reused: false, warnings: [], guide_url: "/x" },
-        { status: 201 },
-      ),
-    );
-    vi.stubGlobal("fetch", fetchMock);
+  // 모양 고르는 화면이 부르는 API. 답을 끝내지 않아 "그리는 중"에 머문다
+  function stubSketches() {
+    const sent: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init: RequestInit) => {
+      if (url === "/api/sketches") sent.push(JSON.parse(init.body as string).input);
+      return new Promise(() => {});
+    }));
+    return sent;
+  }
+  const picker = () => screen.queryByRole("heading", { level: 1, name: "어떤 모양이 좋으세요?" });
+
+  test("모양 고르기를 누르면 고른 꽃으로 모양을 그리는 화면이 열린다", () => {
+    const sent = stubSketches();
     render(<Builder catalog={catalog} />);
-    choose("모양", "한 송이");
+    choose("종류", "한 송이");
     roses(1);
 
-    fireEvent.click(makeButton());
+    fireEvent.click(nextButton());
 
-    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/p/abc123XYZ0"));
-    expect(fetchMock).toHaveBeenCalledWith("/api/previews", expect.objectContaining({
-      body: JSON.stringify({
-        input: {
-          shape: "single",
-          size: null,
+    expect(picker()).not.toBeNull();
+    expect(screen.queryByRole("heading", { level: 1, name: "꽃다발 만들기" })).toBeNull();
+    expect(sent).toEqual([
+      { shape: "single", size: null, wrapping: "kraft", items: [{ flower: "rose", color: "red", stems: 1 }] },
+    ]);
+  });
+
+  test.each([
+    ["화면의 꽃 다시 고르기", () => fireEvent.click(screen.getByRole("button", { name: "꽃 다시 고르기" }))],
+    ["휴대폰의 뒤로 가기", () => window.history.back()],
+  ])("%s로 돌아와도 고른 꽃이 그대로 있다", async (_, goBack) => {
+    stubSketches();
+    // spyOn: 원래대로 동작하게 두고, 불렸는지만 기록한다
+    const pushState = vi.spyOn(window.history, "pushState");
+    render(<Builder catalog={catalog} />);
+    roses(5);
+    choose("포장지", "파스텔 핑크");
+    fireEvent.click(nextButton());
+    // 방문 기록을 하나 쌓아서, 뒤로 가기가 사이트를 떠나지 않고 이 화면으로 온다
+    expect(pushState).toHaveBeenCalledTimes(1);
+
+    goBack();
+
+    await vi.waitFor(() => expect(picker()).toBeNull());
+    expect(within(bar()).getByText("5송이")).toBeDefined();
+    expect(pressed("포장지")).toEqual(["파스텔 핑크"]);
+  });
+
+  test("다른 모양 보기로 오면 모양 고르기부터 열고, 돌아가면 꽃 고르기가 나온다", async () => {
+    stubSketches();
+    render(
+      <Builder
+        catalog={catalog}
+        initial={{
+          shape: "natural",
+          size: "s",
           wrapping: "kraft",
-          items: [{ flower: "rose", color: "red", stems: 1 }],
-        },
-      }),
-    }));
-  });
-
-  test("보내는 동안에는 버튼이 막히고 '만드는 중'으로 바뀐다", async () => {
-    // 응답을 끝내지 않는 fetch
-    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
-    render(<Builder catalog={catalog} />);
-    roses(5);
-
-    fireEvent.click(makeButton());
-
-    await vi.waitFor(() => expect(makeButton().textContent).toBe("만드는 중…"));
-    expect(makeButton().hasAttribute("disabled")).toBe(true);
-  });
-
-  test("422면 에러를 한국어 문장으로 보여 주고 머문다", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        Response.json(
-          { errors: [{ kind: "duplicate_item", flower: "rose", color: "red" }], warnings: [] },
-          { status: 422 },
-        ),
-      ),
+          items: [{ flower: "rose", color: "red", stems: 7 }],
+        }}
+        startPicking
+      />,
     );
-    render(<Builder catalog={catalog} />);
-    roses(5);
+    expect(picker()).not.toBeNull();
 
-    fireEvent.click(makeButton());
+    fireEvent.click(screen.getByRole("button", { name: "꽃 다시 고르기" }));
 
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("빨강 장미 줄이 두 개예요. 하나로 합쳐 주세요.");
-    expect(push).not.toHaveBeenCalled();
-    expect(makeButton().hasAttribute("disabled")).toBe(false);
-  });
-
-  test("하루 한도에 걸리면 내일 다시 와 달라고 안내한다", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ error: "daily_limit" }, { status: 429 })),
-    );
-    render(<Builder catalog={catalog} />);
-    roses(5);
-
-    fireEvent.click(makeButton());
-
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(
-      "오늘 만들 수 있는 꽃다발이 다 찼어요. 내일 다시 와 주세요.",
-    );
-    expect(makeButton().hasAttribute("disabled")).toBe(false);
-  });
-
-  test("IP당 한도에 걸리면 이 연결에서는 내일 다시 와 달라고 안내한다", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ error: "ip_limit" }, { status: 429 })),
-    );
-    render(<Builder catalog={catalog} />);
-    roses(5);
-
-    fireEvent.click(makeButton());
-
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain(
-      "이 인터넷 연결에서 오늘 만들 수 있는 꽃다발이 다 찼어요. 내일 다시 와 주세요.",
-    );
-    expect(makeButton().hasAttribute("disabled")).toBe(false);
-  });
-
-  test("서버에 닿지 않으면 다시 시도해 달라고 안내한다", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new TypeError("fetch failed");
-      }),
-    );
-    render(<Builder catalog={catalog} />);
-    roses(5);
-
-    fireEvent.click(makeButton());
-
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("미리보기를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+    await vi.waitFor(() => expect(picker()).toBeNull());
+    expect(within(bar()).getByText("7송이")).toBeDefined();
   });
 });
 
@@ -408,7 +367,7 @@ describe("Builder: 예상 가격", () => {
       fireEvent.click(screen.getByRole("button", { name: "장미 빨강 한 송이 더하기" }));
     }
   }
-  const bar = () => screen.getByRole("region", { name: "송이 수와 미리보기 만들기" });
+  const bar = () => screen.getByRole("region", { name: "송이 수와 모양 고르기" });
   const price = (min_won: number, max_won: number) =>
     Response.json({ price: { min_won, max_won } });
   // ms만큼 시간을 흘려 보내고, 그 뒤 fetch 응답까지 화면에 반영되게 한다
@@ -551,20 +510,20 @@ describe("Builder: 한 문장 추천", () => {
     items: [{ flower: "tulip", color: "white", stems: 9 }],
   };
 
-  test("추천 칸이 모양보다 먼저 나온다", () => {
+  test("추천 칸이 종류보다 먼저 나온다", () => {
     render(<Builder catalog={catalog} />);
     const box = screen.getByRole("textbox", { name: "한 문장으로 추천받기" });
-    const shapes = screen.getByRole("group", { name: "모양" });
+    const kinds = screen.getByRole("group", { name: "종류" });
     // compareDocumentPosition: 뒤에 오면 FOLLOWING 비트가 켜진다
-    expect(box.compareDocumentPosition(shapes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(box.compareDocumentPosition(kinds) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  test("추천이 오면 모양·크기·꽃·포장지를 그 꽃다발로 채우고 고른 이유를 보여 준다", async () => {
+  test("추천이 오면 종류·크기·꽃·포장지를 그 꽃다발로 채우고 고른 이유를 보여 준다", async () => {
     stubApi(tulips);
     render(<Builder catalog={catalog} />);
     await recommend();
 
-    expect(pressed("모양")).toEqual(["내추럴"]);
+    expect(pressed("종류")).toEqual(["꽃다발"]);
     expect(pressed("크기")).toEqual([expect.stringContaining("M")]);
     expect(screen.getByLabelText("튤립 화이트 송이 수").textContent).toBe("9");
     expect(pressed("포장지")).toEqual([expect.stringContaining("파스텔 핑크")]);
@@ -579,7 +538,7 @@ describe("Builder: 한 문장 추천", () => {
     await recommend();
 
     fireEvent.click(screen.getByRole("button", { name: "추천 전으로 되돌리기" }));
-    expect(pressed("모양")).toEqual(["라운드"]);
+    expect(pressed("크기")).toEqual(["S"]);
     expect(screen.getByLabelText("장미 빨강 송이 수").textContent).toBe("1");
     expect(screen.queryByLabelText("튤립 화이트 송이 수")).toBeNull();
     expect(screen.queryByText(/추천: /)).toBeNull();

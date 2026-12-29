@@ -27,6 +27,16 @@ pub fn normalize(mut input: BouquetInput) -> BouquetInput {
     input
 }
 
+/// 포장지 색("#RRGGBB"). `validate`를 통과한 포장지만 받는다
+pub fn wrapping_hex(state: &AppState, slug: &str) -> String {
+    let wrappings = &state.catalog_view.wrappings;
+    let found = wrappings.iter().find(|w| w.slug == slug);
+    found
+        .expect("검사를 통과한 포장지는 카탈로그에 있다")
+        .hex
+        .clone()
+}
+
 /// 미리보기 id 길이. 62^10 ≈ 8×10^17가지라 남의 공유 링크를 추측하기 어렵다
 pub const ID_LEN: usize = 10;
 
@@ -151,14 +161,7 @@ async fn create_preview_with(
     }
 
     let scene = layout(&input, &state.catalog, u64::from(seed));
-    let hex = state
-        .catalog_view
-        .wrappings
-        .iter()
-        .find(|w| w.slug == input.wrapping)
-        .expect("검사를 통과한 포장지는 카탈로그에 있다")
-        .hex
-        .clone();
+    let hex = wrapping_hex(state, &input.wrapping);
     // 밑그림 그리기는 CPU를 수백 ms 쓰는 일이라, 다른 요청을 막지 않게 별도 스레드에서 한다.
     // spawn_blocking에 넘기는 클로저는 그 스레드로 옮겨 가므로 값을 빌리지 않고 가져가야 한다(move)
     let library = Arc::clone(&state.library);

@@ -2,17 +2,16 @@
 // "use client": 이 컴포넌트는 브라우저에서 돌며 상태(useState)와 클릭을 다룬다.
 // 서버 컴포넌트(page.tsx)가 카탈로그를 읽어 props로 넘겨준다
 
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { createPreview, estimatePrice } from "@/api/client";
-import { DAILY_LIMIT_MESSAGE, IP_LIMIT_MESSAGE, errorMessage } from "@/api/messages";
+import { useEffect, useRef, useState } from "react";
+import { estimatePrice } from "@/api/client";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PriceRange } from "@/api/types/PriceRange";
 import type { RecommendationView } from "@/api/types/RecommendationView";
 import { BottomBar } from "./BottomBar";
 import { FlowerList } from "./FlowerList";
-import { ShapePicker, SizePicker, WrappingPicker } from "./Pickers";
+import { KindPicker, SizePicker, WrappingPicker } from "./Pickers";
 import { RecommendBox } from "./RecommendBox";
+import { SketchPicker } from "./SketchPicker";
 import {
   type RangeStatus,
   type Selection,
@@ -42,10 +41,13 @@ function rangeHint(status: RangeStatus, subject: string, min: number, max: numbe
 export function Builder({
   catalog,
   initial,
+  startPicking = false,
 }: {
   catalog: CatalogView;
   /** "다시 고르기"로 왔을 때 예전 미리보기의 고른 값 */
   initial?: Selection;
+  /** "다른 모양 보기"로 왔을 때. 꽃은 그대로 두고 모양 고르기부터 연다 */
+  startPicking?: boolean;
 }) {
   // useState(() => ...): 처음 그릴 때 한 번만 시작 값을 정한다
   const [selection, setSelection] = useState<Selection>(
@@ -73,9 +75,30 @@ export function Builder({
     if (recommended) setSelection(recommended.before);
     setRecommended(null);
   }
-  const router = useRouter();
-  const [submitting, setSubmitting] = useState(false);
-  const [errors, setErrors] = useState<string[]>([]);
+  // 모양 고르는 화면을 보고 있는가. 주소를 옮기지 않고 이 안에서 바꿔 그려서, 돌아와도 고른 꽃이 남는다
+  const [picking, setPicking] = useState(startPicking);
+  const openedHere = useRef(false);
+  useEffect(() => {
+    // popstate: 뒤로 가기(휴대폰의 뒤로 버튼 포함)를 누르면 온다
+    const close = () => {
+      openedHere.current = false;
+      setPicking(false);
+    };
+    window.addEventListener("popstate", close);
+    return () => window.removeEventListener("popstate", close);
+  }, []);
+  function openPicker() {
+    // 방문 기록을 하나 쌓아, 뒤로 가기가 사이트를 떠나지 않고 이 화면으로 돌아오게 한다
+    window.history.pushState(null, "");
+    openedHere.current = true;
+    setPicking(true);
+    window.scrollTo(0, 0);
+  }
+  function closePicker() {
+    // 여기서 열었으면 쌓아 둔 기록을 되돌린다(popstate가 닫는다). "다른 모양 보기"로 바로 왔으면 쌓은 기록이 없다
+    if (openedHere.current) window.history.back();
+    else setPicking(false);
+  }
 
   const range = sizeRange(selection.shape, selection.size, catalog);
   const total = stemTotal(selection.items, catalog);
@@ -113,25 +136,8 @@ export function Builder({
   // 물을 수 없는 상태면 받아 둔 가격이 있어도 숨긴다(상태를 바꾸지 않고 그릴 때 정한다)
   const shownPrice = priceKey === null ? null : price;
 
-  async function submit() {
-    setSubmitting(true);
-    setErrors([]);
-    const result = await createPreview({ input: toInput(selection) });
-    if (result.ok) {
-      // 결과 화면으로 간다. 이동하는 동안 버튼은 계속 막아 둔다
-      router.push(`/p/${encodeURIComponent(result.data.id)}`);
-      return;
-    }
-    setSubmitting(false);
-    setErrors(
-      result.error.kind === "invalid"
-        ? result.error.report.errors.map((e) => errorMessage(e, catalog))
-        : result.error.kind === "daily_limit"
-          ? [DAILY_LIMIT_MESSAGE]
-          : result.error.kind === "ip_limit"
-            ? [IP_LIMIT_MESSAGE]
-            : ["미리보기를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요."],
-    );
+  if (picking) {
+    return <SketchPicker selection={selection} catalog={catalog} onBack={closePicker} />;
   }
 
   return (
@@ -163,7 +169,11 @@ export function Builder({
             </button>
           </div>
         )}
-        <ShapePicker value={selection.shape} onChange={(shape) => update({ shape })} />
+        {/* 꽃다발의 진짜 모양은 모양 고르는 화면이 정한다. 여기서는 한 송이가 아니라는 뜻으로만 round를 쓴다 */}
+        <KindPicker
+          single={selection.shape === "single"}
+          onChange={(single) => update({ shape: single ? "single" : "round" })}
+        />
         {/* 한 송이 모양은 크기를 고르지 않는다. 고른 크기는 selection에 남아 있다 */}
         {selection.shape !== "single" && (
           <SizePicker
@@ -189,9 +199,7 @@ export function Builder({
         range={range}
         status={status}
         hint={hint}
-        errors={errors}
-        submitting={submitting}
-        onSubmit={submit}
+        onNext={openPicker}
       />
     </div>
   );

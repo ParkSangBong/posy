@@ -11,6 +11,7 @@ pub mod preview;
 pub mod privacy;
 pub mod recommend;
 pub mod routes;
+pub mod sketches;
 pub mod wake;
 pub mod worker;
 

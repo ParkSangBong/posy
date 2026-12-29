@@ -6,6 +6,6 @@ import type { BouquetInput } from "./BouquetInput";
  */
 export type CreatePreviewRequest = { input: BouquetInput, 
 /**
- * 없으면 서버가 뽑는다. "다른 배치 보기"는 새 seed로 다시 요청한다
+ * 없으면 서버가 뽑는다. 모양 고르는 화면은 고른 그림의 seed를 보낸다
  */
 seed?: number, };

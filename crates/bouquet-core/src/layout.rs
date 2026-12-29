@@ -246,7 +246,7 @@ pub(crate) fn min_visibility(flowers: &[&PlacedFlower]) -> f64 {
 mod tests {
     use super::*;
     use crate::catalog::FlowerSpec;
-    use crate::form::forms_of;
+    use crate::form::{browse, forms_of};
     use crate::input::{ItemInput, Size};
 
     fn catalog() -> Catalog {
@@ -383,6 +383,18 @@ mod tests {
                     "{shape:?}: {:?}",
                     scene.form
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn a_browsed_form_comes_back_from_its_shape_and_seed_alone() {
+        // 고르는 화면은 모양과 seed만 돌려받는다. 그 둘로 배치하면 고른 변형이 다시 나와야 한다
+        for shape in [Shape::Round, Shape::Single] {
+            for index in 0..10 {
+                let (form, seed) = browse(shape, 41, index);
+                let scene = layout(&t1(form.shape()), &catalog(), u64::from(seed));
+                assert_eq!(scene.form, form, "seed {seed}");
             }
         }
     }

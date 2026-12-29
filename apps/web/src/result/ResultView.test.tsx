@@ -8,10 +8,6 @@ import type { PhotoView } from "@/api/types/PhotoView";
 import type { PreviewView } from "@/api/types/PreviewView";
 import { ResultView } from "./ResultView";
 
-// 화면 이동은 기록만 하는 가짜 라우터로
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-
 const catalog: CatalogView = {
   flowers: [
     {
@@ -85,8 +81,6 @@ describe("ResultView: 사진과 밑그림", () => {
     render(<ResultView preview={preview({ status: "running", url: null })} catalog={catalog} />);
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
-    // 기다리는 동안 밑그림은 흐리게
-    expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 밑그림 (사진을 만드는 동안 흐리게)");
     expect(screen.getByRole("status").textContent).toContain("사진을 만드는 중이에요");
     expect(screen.queryByRole("button", { name: "밑그림" })).toBeNull();
 
@@ -96,31 +90,21 @@ describe("ResultView: 사진과 밑그림", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  test("기다리는 동안 밑그림을 흐리게 깔고 진행 단계와 지난 시간을 보여 준다", () => {
+  test("기다리는 동안 고른 밑그림을 또렷하게 보여 주고, 지금 단계와 지난 시간을 알린다", () => {
     vi.useFakeTimers();
     // 미리보기를 만든 지 1분 12초 뒤, 워커가 만드는 중
     vi.setSystemTime(new Date("2026-12-01T00:01:12Z"));
     render(<ResultView preview={preview({ status: "running", url: null })} catalog={catalog} />);
 
-    const steps = within(screen.getByRole("list", { name: "진행 단계" })).getAllByRole("listitem");
-    expect(steps.map((s) => s.textContent)).toEqual(["차례 기다리기", "사진 만들기", "완성"]);
-    // 지금 단계는 aria-current로 알린다
-    expect(steps.map((s) => s.getAttribute("aria-current"))).toEqual([null, "step", null]);
-    expect(screen.getByText("1분 12초 지남")).toBeDefined();
-  });
-
-  test("배치 보기를 누르면 또렷한 밑그림을 보고, 다시 누르면 흐리게 돌아간다", () => {
-    render(<ResultView preview={preview({ status: "queued", url: null })} catalog={catalog} />);
-    const toggle = () => screen.getByRole("button", { name: "배치 보기" });
-
-    expect(toggle().getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(toggle());
-    expect(toggle().getAttribute("aria-pressed")).toBe("true");
+    // 모양 고르는 화면에서 이미 보고 고른 그림이라 가리지 않는다(ADR-0024)
+    expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
     expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 밑그림");
-    expect(screen.queryByRole("list", { name: "진행 단계" })).toBeNull();
-
-    fireEvent.click(toggle());
-    expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 밑그림 (사진을 만드는 동안 흐리게)");
+    expect(image().className).not.toContain("blur");
+    expect(screen.queryByRole("button", { name: "배치 보기" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("사진을 만드는 중이에요");
+    expect(screen.getByText("1분 12초 지남")).toBeDefined();
+    // 지난 시간은 계속 바뀐다. 화면 읽기 프로그램이 되풀이해 읽지 않게 알림 밖에 둔다
+    expect(screen.getByRole("status").textContent).not.toContain("지남");
   });
 
   test("만든 지 오래된 미리보기는 사진이 아직이라고 솔직하게 말하고 나중에 다시 열어 보라고 한다", () => {
@@ -165,9 +149,8 @@ describe("ResultView: 사진과 밑그림", () => {
 
     expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
     expect(screen.getByText("사진을 만들지 못했어요. 밑그림으로 꽃 구성을 확인해 주세요.")).toBeDefined();
-    // 실패하면 흐리게 하지 않고, 진행 단계와 배치 보기도 없다
     expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 밑그림");
-    expect(screen.queryByRole("button", { name: "배치 보기" })).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });
 
@@ -321,9 +304,8 @@ describe("ResultView: 고른 꽃과 꽃말", () => {
   });
 });
 
-describe("ResultView: 저장·공유·다른 배치", () => {
+describe("ResultView: 저장·공유·다른 모양", () => {
   afterEach(() => {
-    push.mockClear();
     // 테스트에서 붙인 navigator.share / clipboard를 지운다
     Reflect.deleteProperty(navigator, "share");
     Reflect.deleteProperty(navigator, "clipboard");
@@ -348,10 +330,6 @@ describe("ResultView: 저장·공유·다른 배치", () => {
     const save = screen.getByRole("button", { name: "이미지 저장" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     expect(screen.getByText("사진이 나오면 저장할 수 있어요")).toBeDefined();
-
-    // 배치 보기로 또렷하게 봐도 여전히 막는다
-    fireEvent.click(screen.getByRole("button", { name: "배치 보기" }));
-    expect(screen.queryByRole("link", { name: "이미지 저장" })).toBeNull();
   });
 
   test("사진을 만들지 못했으면 밑그림을 저장할 수 있다", () => {
@@ -400,66 +378,9 @@ describe("ResultView: 저장·공유·다른 배치", () => {
     await vi.waitFor(() => expect(share).toHaveBeenCalled());
   });
 
-  test("다른 배치 보기는 같은 고른 값을 새 seed로 만들고(seed는 서버가 뽑는다) 그 화면으로 간다", async () => {
-    const fetchMock = vi.fn(async () =>
-      Response.json({ id: "new123", seed: 9, reused: false, warnings: [], guide_url: "/x" }, { status: 201 }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
+  test("다른 모양 보기는 같은 꽃으로 모양 고르는 화면을 연다", () => {
     render(<ResultView preview={preview(done)} catalog={catalog} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "다른 배치 보기" }));
-
-    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/p/new123"));
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/previews",
-      expect.objectContaining({ body: JSON.stringify({ input: preview(done).input }) }),
-    );
-  });
-
-  test("다른 배치가 하루 한도에 걸리면 내일 다시 와 달라고 안내한다", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ error: "daily_limit" }, { status: 429 })),
-    );
-    render(<ResultView preview={preview(done)} catalog={catalog} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "다른 배치 보기" }));
-
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "오늘 만들 수 있는 꽃다발이 다 찼어요. 내일 다시 와 주세요.",
-    );
-    expect(push).not.toHaveBeenCalled();
-  });
-
-  test("다른 배치가 IP당 한도에 걸리면 이 연결에서는 내일 다시 와 달라고 안내한다", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ error: "ip_limit" }, { status: 429 })),
-    );
-    render(<ResultView preview={preview(done)} catalog={catalog} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "다른 배치 보기" }));
-
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "이 인터넷 연결에서 오늘 만들 수 있는 꽃다발이 다 찼어요. 내일 다시 와 주세요.",
-    );
-    expect(push).not.toHaveBeenCalled();
-  });
-
-  test("다른 배치를 만들지 못하면 알려 준다", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new TypeError("fetch failed");
-      }),
-    );
-    render(<ResultView preview={preview(done)} catalog={catalog} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "다른 배치 보기" }));
-
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "다른 배치를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.",
-    );
-    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "다른 모양 보기" }).getAttribute("href")).toBe("/?from=abc&step=pick");
   });
 });

@@ -2,17 +2,15 @@
 // 결과 화면 본문. 사진화 상태 확인(polling)과 버튼 동작이 있어 브라우저에서 돈다
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { createPreview } from "@/api/client";
-import { DAILY_LIMIT_MESSAGE, IP_LIMIT_MESSAGE, warningMessage } from "@/api/messages";
+import { warningMessage } from "@/api/messages";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PreviewView } from "@/api/types/PreviewView";
 import { cautionWarnings, chosenFlowers } from "./flowers";
 import { formatPriceRange } from "./price";
 import { bouquetSubtitle, bouquetTitle } from "./title";
 import { usePhotoStatus } from "./usePhotoStatus";
-import { elapsedLabel, waitNotice, waitSteps } from "./wait";
+import { elapsedLabel, waitNotice } from "./wait";
 
 /** 작은 안내 문장(정보 아이콘 + 글) */
 const CULTURE_KO = { kr: "한국", west: "서양" } as const;
@@ -63,10 +61,6 @@ export function ResultView({
   const elapsedSec = (checkedAt - Date.parse(preview.created_at)) / 1000;
   const wait =
     photo.status === "queued" || photo.status === "running" ? waitNotice(photo.status, elapsedSec) : null;
-  // 기다리는 동안은 밑그림을 흐리게 깔고 단계를 겹친다. 배치 보기를 누르면 또렷하게 본다
-  const [showLayout, setShowLayout] = useState(false);
-  const steps =
-    (photo.status === "queued" || photo.status === "running") && !showLayout ? waitSteps(photo.status) : null;
 
   // 링크 공유: 휴대폰은 공유 창(Web Share), 없으면 주소 복사
   const [shareNotice, setShareNotice] = useState<string | null>(null);
@@ -87,29 +81,6 @@ export function ResultView({
     } catch {
       setShareNotice("링크를 복사하지 못했어요. 주소창의 주소를 복사해 주세요.");
     }
-  }
-
-  // 다른 배치 보기: 같은 고른 값으로 다시 만든다. seed를 보내지 않으면 서버가 새로 뽑는다
-  const router = useRouter();
-  const [remaking, setRemaking] = useState(false);
-  // 다른 배치를 만들지 못했을 때 보여 줄 문장(없으면 null)
-  const [remakeError, setRemakeError] = useState<string | null>(null);
-  async function remake() {
-    setRemaking(true);
-    setRemakeError(null);
-    const result = await createPreview({ input: preview.input });
-    if (result.ok) {
-      router.push(`/p/${encodeURIComponent(result.data.id)}`);
-      return;
-    }
-    setRemaking(false);
-    setRemakeError(
-      result.error.kind === "daily_limit"
-        ? DAILY_LIMIT_MESSAGE
-        : result.error.kind === "ip_limit"
-          ? IP_LIMIT_MESSAGE
-          : "다른 배치를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.",
-    );
   }
 
   return (
@@ -144,40 +115,9 @@ export function ResultView({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={imageUrl}
-              alt={`${title} 꽃다발 ${showingPhoto ? "AI 사진" : "밑그림"}${steps !== null ? " (사진을 만드는 동안 흐리게)" : ""}`}
-              className={`block aspect-[4/5] w-full object-cover transition-[filter] ${steps !== null ? "blur-md" : ""}`}
+              alt={`${title} 꽃다발 ${showingPhoto ? "AI 사진" : "밑그림"}`}
+              className="block aspect-[4/5] w-full object-cover"
             />
-            {steps !== null && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-white/45 p-6">
-                <ol aria-label="진행 단계" className="flex flex-col gap-2.5">
-                  {steps.map((step) => (
-                    <li
-                      key={step.label}
-                      aria-current={step.state === "current" ? "step" : undefined}
-                      className={`flex items-center gap-2.5 text-[15px] ${
-                        step.state === "current" ? "font-bold text-ink" : step.state === "done" ? "text-muted" : "text-subtle"
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`size-2.5 flex-none rounded-full ${
-                          step.state === "current"
-                            ? "animate-pulse bg-accent"
-                            : step.state === "done"
-                              ? "bg-muted"
-                              : "border border-subtle"
-                        }`}
-                      />
-                      {step.label}
-                    </li>
-                  ))}
-                </ol>
-                {/* 서버와 브라우저가 그리는 시각이 달라 초가 어긋날 수 있다. 이 글자만 어긋남을 허용하고 다음 상태 확인에서 맞춘다 */}
-                <p suppressHydrationWarning className="text-sm text-muted">
-                  {`${elapsedLabel(elapsedSec)} 지남`}
-                </p>
-              </div>
-            )}
             {showingPhoto && (
               <span className="absolute top-3 left-3 rounded-full bg-ink/70 px-2.5 py-1 text-xs font-medium text-white">
                 AI 사진
@@ -240,18 +180,6 @@ export function ResultView({
               })}
             </div>
           )}
-          {wait !== null && (
-            <button
-              type="button"
-              aria-pressed={showLayout}
-              onClick={() => setShowLayout((v) => !v)}
-              className={`h-10 rounded-xl border text-sm ${
-                showLayout ? "border-accent font-bold text-accent" : "border-line text-subtle"
-              }`}
-            >
-              배치 보기
-            </button>
-          )}
           {showingAngle && <Note>다른 각도는 AI가 다시 그린 모습이라 조금 다를 수 있어요.</Note>}
           {photoUrl !== null && (
             // Phase 16: 큰 꽃과 섞이면 AI가 한두 송이를 더 그리는 일이 남아 있어 송이 수도 분명히 알린다
@@ -261,13 +189,19 @@ export function ResultView({
             </Note>
           )}
           {wait !== null && (
-            // role="status": 화면 읽기 프로그램이 바뀐 내용을 조용히 읽어 준다
-            <div role="status" className="flex flex-col gap-1.5 rounded-2xl border border-line bg-white p-3">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-accent" />
-                {wait.title}
+            <div className="flex flex-col gap-1.5 rounded-2xl border border-line bg-white p-3">
+              {/* role="status": 화면 읽기 프로그램이 바뀐 내용을 조용히 읽어 준다. 지난 시간은 자꾸 바뀌어서 밖에 둔다 */}
+              <div role="status" className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-accent" />
+                  {wait.title}
+                </div>
+                <div className="text-[13px] leading-relaxed text-muted">{wait.body}</div>
               </div>
-              <div className="text-[13px] leading-relaxed text-muted">{wait.body}</div>
+              {/* 서버와 브라우저가 그리는 시각이 달라 초가 어긋날 수 있다. 이 글자만 어긋남을 허용하고 다음 상태 확인에서 맞춘다 */}
+              <p suppressHydrationWarning className="text-xs text-muted">
+                {`${elapsedLabel(elapsedSec)} 지남`}
+              </p>
             </div>
           )}
           {photo.status === "failed" && (
@@ -373,23 +307,16 @@ export function ResultView({
             >
               링크 공유
             </button>
-            <button
-              type="button"
-              disabled={remaking}
-              onClick={remake}
-              className="h-12 rounded-[14px] border border-[#dcd4ca] bg-white text-[15px] font-medium disabled:opacity-50"
+            <Link
+              href={`/?from=${encodeURIComponent(preview.id)}&step=pick`}
+              className="flex h-12 items-center justify-center rounded-[14px] border border-[#dcd4ca] bg-white text-[15px] font-medium"
             >
-              {remaking ? "만드는 중…" : "다른 배치 보기"}
-            </button>
+              다른 모양 보기
+            </Link>
           </div>
           {shareNotice && (
             <p aria-live="polite" className="text-center text-[13px] font-medium text-accent">
               {shareNotice}
-            </p>
-          )}
-          {remakeError && (
-            <p role="alert" className="text-center text-[13px] text-[#8a1c1c]">
-              {remakeError}
             </p>
           )}
           <p className="mt-1 text-center text-xs leading-normal text-muted">

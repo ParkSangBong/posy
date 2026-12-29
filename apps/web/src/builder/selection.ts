@@ -66,11 +66,17 @@ export type Selection = {
   items: ItemInput[];
 };
 
-/** 고른 값 → POST /api/previews의 입력. 한 송이 모양이면 size는 null이다(서버 규칙) */
+/**
+ * 고른 값 → API 입력. 한 송이 모양이면 size는 null이고(서버 규칙), 꽃 줄은 서버가 저장하는 순서(꽃, 색)로 놓는다.
+ * 순서까지 같아야 모양 고르는 화면과 결과 화면의 꽃다발 이름이 같다
+ */
 export function toInput(selection: Selection): BouquetInput {
+  const key = (item: ItemInput) => `${item.flower} ${item.color}`;
   return {
     ...selection,
     size: selection.shape === "single" ? null : selection.size,
+    // toSorted: 원래 배열은 그대로 두고 정렬한 새 배열을 준다
+    items: selection.items.toSorted((a, b) => (key(a) < key(b) ? -1 : 1)),
   };
 }
 
