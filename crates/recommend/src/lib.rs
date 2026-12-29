@@ -131,6 +131,27 @@ mod tests {
         assert_eq!(stems(&outcome), 5);
     }
 
+    // 모델은 답 형식에 적힌 순서대로 칸을 채운다. JSON으로 읽으면 순서를 알 수 없어서 보낸 글자 그대로 본다
+    #[tokio::test]
+    async fn the_model_picks_the_flower_before_its_color_and_the_size_after_the_flowers() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(roses(5))
+            .mount(&server)
+            .await;
+        ask(&server, None).await.unwrap();
+        let requests = server.received_requests().await.unwrap();
+        let body = String::from_utf8(requests[0].body.clone()).unwrap();
+        let places = [
+            "items", "flower", "color", "stems", "reason", "shape", "size", "wrapping",
+        ]
+        .map(|key| body.find(&format!("\"{key}\":")));
+        assert!(
+            places.iter().all(Option::is_some) && places.is_sorted(),
+            "{places:?}: {body}"
+        );
+    }
+
     #[tokio::test]
     async fn a_fixed_second_answer_stops_the_loop() {
         let server = MockServer::start().await;
