@@ -324,6 +324,7 @@ fn number(n: usize) -> String {
 }
 
 /// 모양마다 다른 설명: 어디서 어떻게 찍었는지, 종이를 어떻게 감쌌는지, 꽃이 어떻게 모였는지.
+/// "어떤 것은 더 작고", "줄지어 쏟아진다", "한둘은 떨어져"처럼 꽃이 더 있을 것 같은 말은 쓰지 않는다. 그 자리에 꽃을 더 그렸다
 /// `flowers`는 꽃을 세어 적은 문장이다
 fn scene_text(form: Form, paper: &str, ribbon: &str, flowers: &str) -> String {
     let (a_ribbon, start_paper) = (capital(&with_article(ribbon)), capital(paper));
@@ -371,9 +372,9 @@ fn scene_text(form: Form, paper: &str, ribbon: &str, flowers: &str) -> String {
             "Full-color indoor photograph taken from above, a bouquet lying diagonally on a warm beige surface, the \
              flowers at the upper right and the stems at the lower left, bright daylight from the window. A sheet of \
              {paper} <paper_1> is folded across it in flat overlapping folds that leave the right side open. \
-             {flowers} The blooms spill out of the open side in a loose row, some reaching farther out than others, \
-             with green leaves between them. {a_ribbon} <ribbon_1> is wound around the stems, and the cut stem ends \
-             stick out below it."
+             {flowers} The blooms rest close together on the folded paper at different heights, with green leaves \
+             between them, and the open side of the paper stays empty. {a_ribbon} <ribbon_1> is wound around the \
+             stems, and the cut stem ends stick out below it."
         ),
         Form::TallBack => format!(
             "Full-color indoor photograph, a hand-tied bouquet standing against a plain off-white wall, soft daylight \
@@ -386,8 +387,8 @@ fn scene_text(form: Form, paper: &str, ribbon: &str, flowers: &str) -> String {
         Form::FromAbove => format!(
             "Full-color photograph taken from above, looking down into a loose bouquet on a pale stone floor in open \
              shade. Wide, softly crumpled sheets of {paper} <paper_1> fill most of the frame. {flowers} The blooms \
-             are gathered loosely and slightly off center, a few of them touching and one or two standing apart, with \
-             a few of their own green leaves underneath and wide bare paper all around them."
+             are gathered loosely and slightly off center, with a few of their own green leaves underneath and wide \
+             bare paper all around them."
         ),
         Form::Leaning => format!(
             "Full-color indoor photograph, a rustic bouquet leaning to one side in front of a pale cream wall, bright \
@@ -400,8 +401,8 @@ fn scene_text(form: Form, paper: &str, ribbon: &str, flowers: &str) -> String {
             "Full-color indoor photograph taken from above, a bouquet lying on a wrinkled pale linen cloth in bright \
              daylight. Several sheets of {paper} <paper_1> open wide around the flowers like an open envelope, one \
              long fold along each side and a little white tissue inside. {flowers} The blooms are gathered in the \
-             middle of the open paper at different heights, some large and open, some smaller, with bare paper around \
-             them. {a_ribbon} <ribbon_1> is tied in a soft bow where the paper narrows."
+             middle of the open paper at different heights, with bare paper around them. {a_ribbon} <ribbon_1> is \
+             tied in a soft bow where the paper narrows."
         ),
         Form::Wings => format!(
             "Full-color indoor photograph taken from above, a single-stem flower gift lying on a light gray table, \
@@ -649,7 +650,8 @@ mod tests {
 
     #[test]
     fn no_wording_that_made_the_ai_add_flowers_or_darken_the_room() {
-        // 풍성하다는 말은 송이를 늘렸고(10 → 12), "꽃잎 하나는 옅게"는 해바라기에 흰 꽃잎을 만들었다
+        // 풍성하다는 말은 송이를 늘렸고(10 → 12), "꽃잎 하나는 옅게"는 해바라기에 흰 꽃잎을 만들었다.
+        // "어떤 것은 더 작고", "줄지어 쏟아진다", "한둘은 떨어져"는 바로 그런 꽃을 하나둘 더 그렸다
         for form in all_forms() {
             for wrapping in ["kraft", "black"] {
                 let prompt = front_prompt(
@@ -669,6 +671,9 @@ mod tests {
                     "matte matte",
                     " a ivory",
                     "narrow wide",
+                    "some smaller",
+                    "loose row",
+                    "standing apart",
                 ] {
                     assert!(!text.contains(word), "{form:?}: {word}");
                 }
