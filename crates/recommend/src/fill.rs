@@ -6,13 +6,19 @@ use bouquet_core::input::{BouquetInput, Shape, Size};
 use bouquet_core::price::price_range;
 
 /// 고른 꽃의 비율을 지키며, 예상 가격의 최고값이 예산을 넘기 직전까지 한 송이씩 늘린다. 크기는 송이 수에 맞춰 키운다.
-/// 한 송이 모양이거나 값을 모르는 꽃이 있으면 그대로 둔다
+/// 낱송이(한 송이 모양)를 골랐어도 예산으로 작은 꽃다발을 살 수 있으면 꽃다발로 바꾼다. 값을 모르는 꽃이 있으면 그대로 둔다
 pub fn fill_budget(input: &BouquetInput, budget: u32, catalog: &Catalog) -> BouquetInput {
-    let mut filled = input.clone();
+    // is_some_and: 값을 알고(Some) 예산 안일 때만 true
+    let fits = |bouquet: &BouquetInput| {
+        price_range(bouquet, &catalog.prices).is_some_and(|p| p.max_won <= budget)
+    };
+    let first = small_bouquet(input, catalog)
+        .filter(fits)
+        .unwrap_or_else(|| input.clone());
+    let mut filled = first.clone();
     // while let: 패턴이 맞는 동안(다음 꽃다발이 Some인 동안) 되풀이한다
-    while let Some(next) = one_more(&filled, input, catalog) {
-        // is_none_or: 값을 모르거나(None) 예산을 넘으면 앞의 꽃다발에서 멈춘다
-        if price_range(&next, &catalog.prices).is_none_or(|p| p.max_won > budget) {
+    while let Some(next) = one_more(&filled, &first, catalog) {
+        if !fits(&next) {
             break;
         }
         filled = next;
@@ -61,6 +67,12 @@ const SIZES: [(Size, SizeCode); 3] = [
     (Size::M, SizeCode::M),
     (Size::L, SizeCode::L),
 ];
+
+// 낱송이를 가장 작은 꽃다발로 바꾼 것. 낱송이가 아니면 None
+fn small_bouquet(input: &BouquetInput, catalog: &Catalog) -> Option<BouquetInput> {
+    let smallest = catalog.sizes.iter().find(|s| s.code == SizeCode::S)?;
+    (input.shape == Shape::Single).then(|| set_stems(input, smallest.stems_hard_min, catalog))
+}
 
 // 처음 비율에 견줘 가장 덜 늘어난 꽃을 한 송이 더한 꽃다발. 크기가 없거나(한 송이 모양),
 // 가장 큰 크기의 권장 송이 수를 넘으면 None
@@ -182,11 +194,31 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_single_stem_gift_stays() {
-        let mut input = fixtures::answer("rose", "red", 1).unwrap().input;
+    // 낱송이(한 송이 모양) 장미
+    fn loose_roses(stems: u16) -> BouquetInput {
+        let mut input = fixtures::answer("rose", "red", stems).unwrap().input;
         (input.shape, input.size) = (Shape::Single, None);
-        assert_eq!(fill_budget(&input, 50_000, &catalog()), input);
+        input
+    }
+
+    #[test]
+    fn loose_stems_become_a_bouquet_when_the_budget_allows_it() {
+        // "꽃 한 송이도 사 본 적 없는데 … 오만원 정도요"에 모델이 장미 세 대(최고 18,000원)를 골랐다
+        for stems in 1..=3 {
+            let out = fill_budget(&loose_roses(stems), 50_000, &catalog());
+            assert_eq!((out.shape, out.size), (Shape::Round, Some(Size::S)));
+            // 장미 10송이는 최고 51,000원이다
+            assert_eq!(out.items[0].stems, 9, "{stems}");
+        }
+    }
+
+    #[test]
+    fn loose_stems_stay_when_the_smallest_bouquet_costs_too_much() {
+        // 장미 세 송이 꽃다발이 최고 20,000원이다(19,500원을 천 원 단위로 올린 값)
+        let input = loose_roses(2);
+        assert_eq!(fill_budget(&input, 19_999, &catalog()), input);
+        let out = fill_budget(&input, 20_000, &catalog());
+        assert_eq!((out.shape, out.items[0].stems), (Shape::Round, 3));
     }
 
     #[test]
