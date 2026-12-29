@@ -11,6 +11,7 @@ pub mod mixes;
 pub mod offer;
 pub mod prompt;
 pub mod queue;
+pub mod reason;
 pub mod score;
 
 // 옮긴 것들을 예전 경로(`crate::recommend::parse` 등)로도 쓸 수 있게 다시 내보낸다.

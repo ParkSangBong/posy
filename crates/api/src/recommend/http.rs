@@ -26,6 +26,7 @@ use crate::recommend::prompt::system_prompt;
 use crate::recommend::queue::{
     claim_recommend_job, complete_recommend_job, create_recommend_job, fail_recommend_job,
 };
+use crate::recommend::reason::honest_reason;
 use crate::routes::{AppState, month_in_korea};
 
 /// `POST /api/recommend` 요청 본문
@@ -171,8 +172,8 @@ pub async fn complete_recommend(
         return Err(ApiError::Invalid(report));
     }
     let rec = Recommendation {
+        reason: honest_reason(&answer.reason, &answer.input, &state.catalog_view),
         input: answer.input,
-        reason: answer.reason,
     };
     let done = complete_recommend_job(
         &state.pool,
@@ -483,6 +484,24 @@ mod tests {
             worker_json(&state, &uri, red_roses(5)).await.0,
             StatusCode::CONFLICT
         );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_reason_about_a_flower_that_was_not_chosen_is_not_shown(pool: PgPool) {
+        let state = test_state(pool).await;
+        let id = new_request(&state, "고백할 때 장미").await;
+        worker_json(&state, "/api/worker/recommend/claim", Value::Null).await;
+
+        let mut answer = red_roses(5);
+        answer["reason"] = json!("작약으로 풍성하게 골랐어요.");
+        worker_json(
+            &state,
+            &format!("/api/worker/recommend/{id}/complete"),
+            answer,
+        )
+        .await;
+        let view = json_of(get(&state, &format!("/api/recommend/{id}")).await).await;
+        assert_eq!(view["recommendation"]["reason"], "빨강 장미를 골랐어요.");
     }
 
     #[sqlx::test(migrations = "../db/migrations")]
