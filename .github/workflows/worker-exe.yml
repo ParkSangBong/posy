@@ -3,11 +3,13 @@
 name: Worker exe
 
 on:
-  # 워커가 바뀐 PR에서는 Windows에서도 빌드되는지만 확인한다
+  # 워커나 워커가 쓰는 크레이트가 바뀐 PR에서는 Windows에서도 빌드되는지만 확인한다
   pull_request:
     paths:
       - crates/worker/**
       - crates/comfy/**
+      - crates/recommend/**
+      - crates/bouquet-core/**
       - Cargo.lock
       - rust-toolchain.toml
       - .github/workflows/worker-exe.yml
@@ -17,6 +19,8 @@ on:
     paths:
       - crates/worker/**
       - crates/comfy/**
+      - crates/recommend/**
+      - crates/bouquet-core/**
       - Cargo.lock
       - rust-toolchain.toml
       - .github/workflows/worker-exe.yml
