@@ -21,6 +21,7 @@
 | 사진 바꿔치기 | 토큰으로 막음 | 사진은 `WORKER_TOKEN`이 있어야 올릴 수 있다. PNG·JPEG가 아니면 거절한다 |
 | 남용(비용) | 막힘 | 새 미리보기 하루 200개, Cloud Run 최대 2대, 예산 5,000원에서 자동 차단 |
 | 남용(한 사람이 독차지) | 막힘 (Phase 17) | 새 미리보기를 IP당 최근 24시간 50개로 제한한다. 넘으면 429 `ip_limit`. 원래 IP를 24시간만 DB에 두고 지운다([ADR-0011](adr/0011-proxy-guard.md)) |
+| 아주 무거운 요청 하나 | 막힘 (2026-12-30) | 꽃은 크기마다 정한 송이 수까지, 잎 소재는 모두 합쳐 50줄기까지만 받고 넘으면 그리기 전에 거절한다. 그전에는 잎의 수를 막지 않아, 몇만 줄기를 그리게 해서 서버를 멈출 수 있었다 |
 | Cloud Run 주소 | 거절함 (Phase 17) | 웹 서버가 붙인 비밀 헤더가 없으면 API가 403으로 거절한다. 주소 자체는 열려 있다. `/api/health`와 워커 경로는 따로 둔다 |
 | 보안 헤더 | 됨 (Phase 15) | 페이지 응답에 CSP(`unsafe-inline`), `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy를 걸고 `x-powered-by`를 없앴다([ADR-0010](adr/0010-security-headers.md)). 운영에서는 웹을 거친 `/api` 응답에도 붙는다. Cloud Run 주소로 직접 부르면 붙지 않는다 |
 | 봇·나라 차단 | 없음 | 누구나 몇 번이든 부를 수 있다 |

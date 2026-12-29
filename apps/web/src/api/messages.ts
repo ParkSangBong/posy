@@ -78,6 +78,8 @@ export function errorMessage(error: ValidationError, catalog: CatalogView): stri
       return `이 크기는 꽃이 ${error.min}송이 이상 필요해요. 지금 ${error.got}송이예요(잎 제외).`;
     case "stem_total_above_max":
       return `이 크기에는 꽃을 ${error.max}송이까지 넣을 수 있어요. 지금 ${error.got}송이예요(잎 제외).`;
+    case "leaves_above_max":
+      return `소재는 모두 합쳐 ${error.max}줄기까지 넣을 수 있어요. 지금 ${error.got}줄기예요.`;
   }
 }
 
