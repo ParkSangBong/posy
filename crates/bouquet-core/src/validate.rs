@@ -50,6 +50,11 @@ pub enum ValidationError {
         max: u16,
         got: u16,
     },
+    /// 잎 소재(송이 수에 세지 않는다)가 모두 합쳐 이만큼보다 많다
+    LeavesAboveMax {
+        max: u16,
+        got: u16,
+    },
 }
 
 /// 꽃다발은 만들 수 있지만 사용자에게 알려 줄 것
@@ -126,7 +131,7 @@ pub fn check_known_items(input: &BouquetInput, catalog: &Catalog) -> Vec<Validat
 }
 
 /// 모양·크기 조합을 확인하고, 송이 수(주인공 꽃 + 필러, 잎 제외)를 크기의 범위와 비교한다.
-/// 꽃집에서 "장미 10송이"라고 할 때 잎은 세지 않기 때문이다.
+/// 꽃집에서 "장미 10송이"라고 할 때 잎은 세지 않기 때문이다. 잎은 가장 큰 크기의 최대 송이 수까지만 받는다.
 /// 결과: 절대 범위 밖이면 에러, 권장 범위 밖이면 경고(Some), 괜찮으면 None.
 pub fn check_stem_total(
     input: &BouquetInput,
@@ -148,16 +153,20 @@ pub fn check_stem_total(
         .find(|s| s.code == code)
         .expect("카탈로그에 모든 크기의 송이 수 범위가 있어야 한다");
 
-    let got = input
-        .items
-        .iter()
-        // filter_map: Some만 남기고 None은 버린다. 없는 꽃(?로 None)과 잎은 세지 않는다
-        .filter_map(|item| {
-            let flower = catalog.flowers.iter().find(|f| f.slug == item.flower)?;
-            (flower.role != Role::Greenery).then_some(item.stems)
-        })
-        // 아주 큰 입력에서 u16 범위를 넘으면 패닉 대신 최댓값에 멈춘다(그래도 최대 초과 에러가 난다)
-        .fold(0u16, |total, stems| total.saturating_add(stems));
+    // 꽃(주인공 꽃 + 필러)이나 잎의 줄기 수 합
+    let count = |leaves: bool| {
+        input
+            .items
+            .iter()
+            // filter_map: Some만 남기고 None은 버린다. 없는 꽃(?로 None)은 세지 않는다
+            .filter_map(|item| {
+                let flower = catalog.flowers.iter().find(|f| f.slug == item.flower)?;
+                ((flower.role == Role::Greenery) == leaves).then_some(item.stems)
+            })
+            // 아주 큰 입력에서 u16 범위를 넘으면 패닉 대신 최댓값에 멈춘다(그래도 최대 초과 에러가 난다)
+            .fold(0u16, |total, stems| total.saturating_add(stems))
+    };
+    let got = count(false);
 
     if got < spec.stems_hard_min {
         return Err(ValidationError::StemTotalBelowMin {
@@ -170,6 +179,12 @@ pub fn check_stem_total(
             max: spec.stems_hard_max,
             got,
         });
+    }
+    // 잎은 위에서 세지 않으니 따로 막는다. 막지 않으면 몇만 줄기를 그리느라 서버가 멈춘다
+    let leaves = count(true);
+    let most = catalog.sizes.iter().map(|s| s.stems_hard_max).max();
+    if let Some(max) = most.filter(|max| leaves > *max) {
+        return Err(ValidationError::LeavesAboveMax { max, got: leaves });
     }
     if got < spec.stems_recommended_min {
         return Ok(Some(Warning::StemTotalBelowRecommended {
@@ -477,6 +492,28 @@ mod tests {
             size,
             items: vec![item("rose", "red", n)],
             ..valid()
+        }
+    }
+
+    #[test]
+    fn leaves_have_a_limit_of_their_own() {
+        // 잎은 송이 수에 세지 않아서 몇만 줄기를 보내도 통과했다. 그런 요청 하나를 그리느라 서버가 멈출 수 있었다
+        let with_leaves = |leaves: &[u16]| BouquetInput {
+            items: std::iter::once(item("rose", "red", 12))
+                .chain(leaves.iter().map(|n| item("eucalyptus", "sage_green", *n)))
+                .collect(),
+            ..valid()
+        };
+        let above = |got| Err(LeavesAboveMax { max: 30, got });
+        // 가장 큰 크기(시험용 카탈로그에서는 M)의 최대 송이 수와 같다
+        for (leaves, expected) in [
+            (&[30][..], Ok(None)),
+            (&[31], above(31)),
+            (&[20, 11], above(31)),
+            (&[u16::MAX, u16::MAX], above(u16::MAX)),
+        ] {
+            let got = check_stem_total(&with_leaves(leaves), &catalog());
+            assert_eq!(got, expected, "{leaves:?}");
         }
     }
 

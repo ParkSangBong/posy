@@ -107,6 +107,10 @@ describe("errorMessage", () => {
       { kind: "stem_total_above_max", max: 15, got: 16 },
       "이 크기에는 꽃을 15송이까지 넣을 수 있어요. 지금 16송이예요(잎 제외).",
     ],
+    [
+      { kind: "leaves_above_max", max: 50, got: 51 },
+      "소재는 모두 합쳐 50줄기까지 넣을 수 있어요. 지금 51줄기예요.",
+    ],
   ] as const)("%o → %s", (error, expected) => {
     expect(errorMessage(error, catalog)).toBe(expected);
   });

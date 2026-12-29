@@ -95,6 +95,7 @@ fn report_tags_each_error_and_warning_by_kind() {
                 color: "blue".into(),
             },
             ValidationError::StemTotalAboveMax { max: 30, got: 31 },
+            ValidationError::LeavesAboveMax { max: 50, got: 51 },
         ],
         warnings: vec![
             Warning::OffSeason {
@@ -113,7 +114,8 @@ fn report_tags_each_error_and_warning_by_kind() {
             "errors": [
                 { "kind": "no_items" },
                 { "kind": "unknown_color", "flower": "rose", "color": "blue" },
-                { "kind": "stem_total_above_max", "max": 30, "got": 31 }
+                { "kind": "stem_total_above_max", "max": 30, "got": 31 },
+                { "kind": "leaves_above_max", "max": 50, "got": 51 }
             ],
             "warnings": [
                 { "kind": "off_season", "flower": "tulip" },
