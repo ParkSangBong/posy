@@ -13,7 +13,6 @@ use bouquet_core::validate::validate;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::types::Json as SqlJson;
-use std::sync::Arc;
 use time::OffsetDateTime;
 use ts_rs::TS;
 
@@ -21,6 +20,7 @@ use crate::error::ApiError;
 use crate::guard::CLIENT_IP_HEADER;
 use crate::jobs::AfterFailure;
 use crate::recommend::budget_from_request;
+use crate::recommend::offer::catalogs_for;
 use crate::recommend::parse::Recommendation;
 use crate::recommend::prompt::system_prompt;
 use crate::recommend::queue::{
@@ -121,8 +121,8 @@ pub struct RecommendJob {
     pub budget: Option<u32>,
     /// 한국 시간 이번 달 (제철 검사)
     pub month: u8,
-    /// 고칠 점 찾기용 카탈로그
-    pub catalog: Arc<Catalog>,
+    /// 고칠 점 찾기용 카탈로그. 지시문에 적은 꽃과 같다
+    pub catalog: Catalog,
 }
 
 // 작업이 있으면 200 + 작업, 없으면 204
@@ -130,14 +130,15 @@ pub async fn claim_recommend(State(state): State<AppState>) -> Result<Response, 
     let Some(job) = claim_recommend_job(&state.pool).await? else {
         return Ok(StatusCode::NO_CONTENT.into_response());
     };
+    let (view, catalog) = catalogs_for(&job.request, &state.catalog_view, &state.catalog);
     Ok(Json(RecommendJob {
         budget: budget_from_request(&job.request),
         id: job.id,
         request: job.request,
         attempt: job.attempt,
-        system: system_prompt(&state.catalog_view, &state.catalog.prices),
+        system: system_prompt(&view, &catalog.prices),
         month: month_in_korea(OffsetDateTime::now_utc()),
-        catalog: Arc::clone(&state.catalog),
+        catalog,
     })
     .into_response())
 }
@@ -229,6 +230,7 @@ mod tests {
     use wiremock::ResponseTemplate;
 
     use crate::guard::CLIENT_IP_HEADER;
+    use crate::recommend::offer::catalogs_for;
     use crate::recommend::queue::tests::roses;
     use crate::recommend::queue::{
         IP_RECOMMEND_LIMIT, claim_recommend_job, complete_recommend_job,
@@ -411,11 +413,12 @@ mod tests {
         assert_eq!(status, StatusCode::NO_CONTENT);
         assert_eq!(body, Value::Null);
 
-        let id = new_request(&state, "엄마 생신, 3만 원 안쪽").await;
+        let text = "엄마 생신, 3만 원 안쪽";
+        let id = new_request(&state, text).await;
         let (status, job) = worker_json(&state, "/api/worker/recommend/claim", Value::Null).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(job["id"], id);
-        assert_eq!(job["request"], "엄마 생신, 3만 원 안쪽");
+        assert_eq!(job["request"], text);
         assert_eq!(job["attempt"], 1);
         assert_eq!(job["budget"], 30_000);
         assert!((1..=12).contains(&job["month"].as_u64().unwrap()));
@@ -424,7 +427,30 @@ mod tests {
         assert!(system.contains("- rose:") && system.contains("Approximate florist prices"));
         // 카탈로그는 워커가 그대로 core Catalog로 읽을 수 있다
         let catalog: Catalog = serde_json::from_value(job["catalog"].clone()).unwrap();
-        assert_eq!(catalog, *state.catalog);
+        let (_, offered) = catalogs_for(text, &state.catalog_view, &state.catalog);
+        assert_eq!(catalog, offered);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn claim_offers_white_carnations_only_for_a_memorial(pool: PgPool) {
+        let state = test_state(pool).await;
+        for (text, offered) in [("엄마 생신", false), ("엄마 제사에 올릴 꽃", true)] {
+            new_request(&state, text).await;
+            let (_, job) = worker_json(&state, "/api/worker/recommend/claim", Value::Null).await;
+            assert_eq!(job["request"], text);
+            // 지시문과 검사용 카탈로그에서 함께 빠져야 한다
+            let system = job["system"].as_str().unwrap();
+            let line = system.lines().find(|l| l.starts_with("- carnation |"));
+            assert_eq!(
+                line.unwrap().contains("white="),
+                offered,
+                "{text}: {line:?}"
+            );
+            let catalog: Catalog = serde_json::from_value(job["catalog"].clone()).unwrap();
+            let carnation = catalog.flowers.iter().find(|f| f.slug == "carnation");
+            let white = carnation.unwrap().colors.iter().any(|c| c.slug == "white");
+            assert_eq!(white, offered, "{text}");
+        }
     }
 
     #[sqlx::test(migrations = "../db/migrations")]
