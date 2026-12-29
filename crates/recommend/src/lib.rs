@@ -4,6 +4,7 @@
 
 pub mod budget;
 pub mod fix;
+pub mod memorial;
 pub mod ollama;
 pub mod parse;
 
