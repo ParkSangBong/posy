@@ -18,8 +18,9 @@ const LONG_FLOWERS: &[&str] = &["stock", "delphinium", "freesia"];
 const LONG_PART: f64 = 0.55;
 /// 꽃잎이 지름보다 넓게 벌어지는 꽃. 그림 전체를 자리로 쓴다
 const WIDE_FLOWERS: &[&str] = &["lily"];
-/// 튤립·카라는 그림 위쪽 끝에서 폭의 이 배수까지가 꽃송이고, 그 아래는 줄기다
-const CUP_HEIGHT: f64 = 1.15;
+/// 튤립·카라는 그림 위쪽 끝에서 폭의 CUP_HEIGHT배까지가 꽃송이고, 그 아래는 줄기다. 꽃송이의 폭은 그림 폭의 CUP_WIDTH배다
+const CUP_HEIGHT: f64 = 0.85;
+const CUP_WIDTH: f64 = 0.82;
 /// 묶은 곳에서 리본이 차지하는 범위(px): 양옆, 위, 아래
 const RIBBON_PX: (f64, f64, f64) = (95.0, 45.0, 120.0);
 /// 종이 아래쪽 끝의 절반 폭(px). 바깥 점들이 이보다 좁아도 이만큼은 종이로 본다
@@ -218,10 +219,15 @@ fn bloom(p: &PlacedFlower, picture: &FlowerBox, frame: &Frame) -> Rect {
     let flower = p.flower.as_str();
     match p.role {
         Role::Main if LONG_FLOWERS.contains(&flower) => drawn(picture, frame, LONG_PART),
-        Role::Main if SIDE_VIEW.contains(&flower) => Rect {
-            bottom: whole.bottom.min(whole.top + whole.width() * CUP_HEIGHT),
-            ..whole
-        },
+        Role::Main if SIDE_VIEW.contains(&flower) => {
+            let ((x, _), half) = (whole.middle(), whole.width() * CUP_WIDTH / 2.0);
+            Rect {
+                left: x - half,
+                right: x + half,
+                bottom: whole.bottom.min(whole.top + whole.width() * CUP_HEIGHT),
+                ..whole
+            }
+        }
         // 안개꽃과 잎은 송이를 세지 않는다. 그림이 차지하는 곳을 통째로 쓴다
         Role::Main | Role::Filler | Role::Greenery => whole,
     }
@@ -590,7 +596,8 @@ mod tests {
             for f in &areas.flowers {
                 let (w, h) = size(f.area);
                 // 화면 비율(4:5)을 되돌려 px로 견준다
-                assert!(h <= w * 0.8 * 1.15 + 2.0, "{flower}: {w} x {h}");
+                // 꽃송이는 폭보다 조금 길 뿐이다. 자리가 크면 옆 꽃과 겹쳐 한 송이로 합쳐진다
+                assert!(h <= w * 0.8 * 1.10 + 2.0, "{flower}: {w} x {h}");
             }
         }
     }
