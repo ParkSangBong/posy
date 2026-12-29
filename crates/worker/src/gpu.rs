@@ -25,7 +25,8 @@ pub fn read_free_mib() -> Option<u64> {
     parse_free_mib(&String::from_utf8_lossy(&output.stdout))
 }
 
-/// 사진을 만들려면 남아 있어야 하는 VRAM. Qwen이 약 5GB를 쓰고 1GB를 여유로 둔다
+/// 사진을 만들려면 남아 있어야 하는 VRAM. Qwen이 약 5GB를 쓰고 1GB를 여유로 둔다.
+/// FLUX 3은 넉넉할 때 다른 프로그램까지 합쳐 최대 약 7.3GB를 썼다. 6GB만 남았을 때는 아직 재지 않았다(ADR-0025)
 pub const MIN_FREE_MIB: u64 = 6 * 1024;
 
 /// 추천을 하려면 남아 있어야 하는 VRAM. qwen3-vl:8b-instruct가 약 6.5GB를 썼다(2026-12-17 측정, 최대 7,323MiB − 기본 758MiB). 여유를 조금 더한다
@@ -97,7 +98,7 @@ mod tests {
     }
 
     #[test]
-    fn while_gaming_means_wait() {
+    fn while_another_program_uses_the_gpu_means_wait() {
         // 다른 프로그램이 GPU를 쓰는 데스크톱에서 잰 값: 8192 - 5293
         assert!(!can_work(Some(2899), MIN_FREE_MIB));
     }

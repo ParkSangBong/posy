@@ -3,6 +3,7 @@
 
 use bouquet_core::input::BouquetInput;
 use serde::Serialize;
+use serde_json::Value;
 use sqlx::PgPool;
 use sqlx::types::Json as SqlJson;
 
@@ -27,6 +28,10 @@ pub struct ClaimedJob {
     pub flowers: Vec<JobFlower>,
     /// 포장지 영어 이름 (예: "brown kraft paper")
     pub wrapping_en: String,
+    /// 미리보기와 함께 저장해 둔 장면. 워커에게는 그대로 보내지 않고 자리 표로 바꿔 보낸다(`worker::claim`)
+    // serde(skip): JSON으로 바꿀 때 이 필드를 뺀다
+    #[serde(skip)]
+    pub scene: Value,
 }
 
 /// 작업의 꽃 한 줄
@@ -96,7 +101,8 @@ pub async fn claim_job(pool: &PgPool, angles: bool) -> Result<Option<ClaimedJob>
     // 그래서 동시에 불러도 같은 작업을 두 워커가 받지 않는다(Postgres로 만드는 작업 대기열의 기본 패턴)
     // 기본키가 (미리보기, 각도) 두 칸이라 고른 행도 두 칸 짝으로 맞춘다.
     // ORDER BY view <> 'front': false(정면)가 true(각도)보다 앞에 온다
-    let row: Option<(String, String, i16, SqlJson<BouquetInput>, i64)> = sqlx::query_as(
+    type Row = (String, String, i16, SqlJson<BouquetInput>, i64, Value);
+    let row: Option<Row> = sqlx::query_as(
         "WITH claimed AS (
              UPDATE photo_jobs
              SET status = 'running', attempts = attempts + 1, claimed_at = now()
@@ -111,7 +117,7 @@ pub async fn claim_job(pool: &PgPool, angles: bool) -> Result<Option<ClaimedJob>
              )
              RETURNING preview_id, view, attempts
          )
-         SELECT c.preview_id, c.view, c.attempts, p.input, p.seed
+         SELECT c.preview_id, c.view, c.attempts, p.input, p.seed, p.scene
          FROM claimed c JOIN previews p ON p.id = c.preview_id",
     )
     .bind(CLAIM_TIMEOUT_MINUTES)
@@ -119,7 +125,7 @@ pub async fn claim_job(pool: &PgPool, angles: bool) -> Result<Option<ClaimedJob>
     .fetch_optional(pool)
     .await?;
 
-    let Some((preview_id, view, attempt, SqlJson(input), seed)) = row else {
+    let Some((preview_id, view, attempt, SqlJson(input), seed, scene)) = row else {
         return Ok(None);
     };
     let (flowers, wrapping_en) = english_names(pool, &input).await?;
@@ -132,6 +138,7 @@ pub async fn claim_job(pool: &PgPool, angles: bool) -> Result<Option<ClaimedJob>
         attempt,
         flowers,
         wrapping_en,
+        scene,
     }))
 }
 
@@ -286,6 +293,7 @@ mod tests {
     use crate::routes::AppState;
     use crate::test_support::test_state;
     use bouquet_core::input::{ItemInput, Shape, Size};
+    use bouquet_core::layout::layout;
 
     fn roses() -> BouquetInput {
         BouquetInput {
@@ -369,6 +377,7 @@ mod tests {
                     stems: 10,
                 }],
                 wrapping_en: "brown kraft paper".into(),
+                scene: serde_json::to_value(layout(&roses(), &state.catalog, 1)).unwrap(),
             }
         );
         assert_eq!(status(&pool, &first).await, ("running".into(), 1, None));

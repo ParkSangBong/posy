@@ -251,8 +251,6 @@ mod tests {
     use wiremock::matchers::{method, path, path_regex};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 1];
-
     fn fast() -> LoopOptions {
         LoopOptions {
             idle: Duration::from_secs(10),
@@ -269,7 +267,7 @@ mod tests {
         }
     }
 
-    // claim이 `claim`으로 답하는 가짜 API (밑그림·결과 올리기도 받는다)
+    // claim이 `claim`으로 답하는 가짜 API (결과 올리기도 받는다)
     async fn fake_api(
         claim: ResponseTemplate,
         expected_claims: impl Into<wiremock::Times>,
@@ -279,11 +277,6 @@ mod tests {
             .and(path("/api/worker/jobs/claim"))
             .respond_with(claim)
             .expect(expected_claims)
-            .mount(&server)
-            .await;
-        Mock::given(method("GET"))
-            .and(path_regex("guide.png$"))
-            .respond_with(ResponseTemplate::new(200).set_body_bytes(PNG))
             .mount(&server)
             .await;
         Mock::given(method("POST"))
@@ -300,9 +293,13 @@ mod tests {
             "input": { "shape": "single", "size": null, "wrapping": "kraft",
                        "items": [{ "flower": "rose", "color": "red", "stems": 1 }] },
             "seed": 7, "attempt": 1,
-            "guide_url": "/api/previews/Ab3dE6gH9k/guide.png",
             "flowers": [{ "flower_en": "rose", "color_en": "red", "role": "main", "stems": 1 }],
-            "wrapping_en": "brown kraft paper"
+            "wrapping_en": "brown kraft paper",
+            "areas": {
+                "form": "sleeve", "paper": [50, 300, 950, 700], "ribbon": [600, 400, 760, 600],
+                "flowers": [{ "flower": "rose", "color": "red", "area": [100, 400, 250, 600] }],
+                "bare": []
+            }
         }))
     }
 

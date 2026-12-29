@@ -1,13 +1,13 @@
 //! 꽃다발 모양의 변형. 모양(라운드·원사이드·내추럴·한 송이)마다 꽃집에서 볼 수 있는
 //! 포장을 몇 가지씩 두고, seed가 하나를 고른다. 사용자는 모양 고르는 화면에서 그림을 보고 고른다(ADR-0024).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::input::Shape;
 use crate::rng::Rng;
 
 /// 꽃다발 모양의 변형 12가지
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Form {
     /// 라운드: 종이 두 겹. 묶은 아래가 치마처럼 퍼진다

@@ -31,7 +31,7 @@ pub struct FlowerBox {
 }
 
 /// 줄기까지 옆에서 본 재료
-const SIDE_VIEW: &[&str] = &["tulip", "calla"];
+pub(crate) const SIDE_VIEW: &[&str] = &["tulip", "calla"];
 /// 납작한 꽃. 똑바로 세운 옆모습은 얇은 원반이라 보는 사람을 향하게 한다
 const DISC_FLOWERS: &[&str] = &["gerbera", "sunflower"];
 /// 정면도 예쁜 겹꽃. 꽃이 여럿 모인 가운데에서는 보는 사람을 향하고, 한두 송이면 옆모습이 자연스럽다
@@ -146,6 +146,32 @@ pub fn flower_svg(b: &FlowerBox, png: &[u8]) -> String {
     )
 }
 
+/// 장면의 꽃마다 쓸 재료 그림과 그릴 자리. 밑그림(`scene_svg`)과 자리 표(`areas`)가 같은 것을 본다
+// 'a: 돌려주는 그림은 library에서 빌린 것이라 library보다 오래 살 수 없다는 표시
+pub fn pictures<'a>(
+    scene: &Scene,
+    library: &'a AssetLibrary,
+) -> Result<Vec<(FlowerBox, &'a AssetImage)>, RenderError> {
+    // 같은 꽃·색이 방향별로 몇 번째 나왔는지 세서 재료를 번갈아 쓴다
+    let mut seen: BTreeMap<(&str, &str, View), usize> = BTreeMap::new();
+    let heads = scene.heads().len();
+    let mut pictures = Vec::with_capacity(scene.flowers.len());
+    for p in &scene.flowers {
+        let view = view_for(p, heads, library);
+        let turn = seen.entry((&p.flower, &p.color, view)).or_default();
+        let image = library
+            .pick_view(&p.flower, &p.color, view, *turn)
+            .ok_or_else(|| RenderError::MissingAsset {
+                flower: p.flower.clone(),
+                color: p.color.clone(),
+            })?;
+        // *turn: 빌린 값(&mut usize)이 가리키는 숫자 자체를 바꾼다
+        *turn += 1;
+        pictures.push((place_flower(p, image, view), image));
+    }
+    Ok(pictures)
+}
+
 /// 장면 하나의 밑그림 SVG 전체
 /// 순서: 배경 → 뒤 종이·줄기 → 꽃(장면 목록 순서, 뒤에서 앞으로) → 앞 종이·리본.
 /// `hex`는 포장지 색 "#RRGGBB"
@@ -160,21 +186,8 @@ pub fn scene_svg(scene: &Scene, library: &AssetLibrary, hex: &str) -> Result<Str
     );
     svg += &wrap.behind;
 
-    // 같은 꽃·색이 방향별로 몇 번째 나왔는지 세서 재료를 번갈아 쓴다
-    let mut seen: BTreeMap<(&str, &str, View), usize> = BTreeMap::new();
-    let heads = scene.heads().len();
-    for p in &scene.flowers {
-        let view = view_for(p, heads, library);
-        let turn = seen.entry((&p.flower, &p.color, view)).or_default();
-        let image = library
-            .pick_view(&p.flower, &p.color, view, *turn)
-            .ok_or_else(|| RenderError::MissingAsset {
-                flower: p.flower.clone(),
-                color: p.color.clone(),
-            })?;
-        // *turn: 빌린 값(&mut usize)이 가리키는 숫자 자체를 바꾼다
-        *turn += 1;
-        svg += &flower_svg(&place_flower(p, image, view), &image.png);
+    for (b, image) in pictures(scene, library)? {
+        svg += &flower_svg(&b, &image.png);
     }
 
     svg += &wrap.front;

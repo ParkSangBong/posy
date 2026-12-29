@@ -2,7 +2,7 @@
 //! 단위는 실제 크기(mm)다. 픽셀 변환은 render가 한다.
 //! `validate`를 통과한 입력만 받는다고 가정한다.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::catalog::{Catalog, Role};
 use crate::form::{Form, Paper, pick_form};
@@ -11,8 +11,9 @@ use crate::input::{BouquetInput, Shape};
 use crate::rng::Rng;
 
 /// 완성된 장면. render가 이대로 밑그림을 그린다.
-/// 미리보기와 함께 DB에 JSON으로 저장해 두고, 밑그림이 왜 그렇게 나왔는지 나중에 다시 본다
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// 미리보기와 함께 DB에 JSON으로 저장해 두고, 사진 작업을 내줄 때 다시 읽어 꽃 자리를 뽑는다
+// Deserialize: 저장해 둔 JSON을 다시 이 구조체로 읽는다(Serialize의 반대 방향)
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Scene {
     pub shape: Shape,
     /// 모양의 변형. seed가 고른다
@@ -24,7 +25,7 @@ pub struct Scene {
 
 /// 장면에 놓인 꽃 한 송이(또는 잎 한 줄기).
 /// 꽃 무리의 가운데가 원점이고, y는 이미지처럼 아래로 갈수록 커진다
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlacedFlower {
     pub flower: String,
     pub color: String,
@@ -569,6 +570,26 @@ mod tests {
         // 가장 많이 가려진 꽃이 기준이다
         assert!(min_visibility(&[&red, &white, &at("pink", 100.0, 0.0)]) < 0.05);
         assert_close(min_visibility(&[]), 1.0);
+    }
+
+    #[test]
+    fn a_saved_scene_reads_back_the_same() {
+        // 사진 작업을 내줄 때 DB에 저장해 둔 장면(JSON)을 다시 읽어 꽃 자리를 뽑는다
+        for shape in [Shape::Round, Shape::OneSide, Shape::Natural] {
+            for seed in 0..20 {
+                let scene = layout(&t1(shape), &catalog(), seed);
+                let saved = serde_json::to_string(&scene).unwrap();
+                let read: Scene = serde_json::from_str(&saved).unwrap();
+                assert_eq!(read, scene, "{shape:?} {seed}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_scene_from_before_the_forms_is_an_error_not_a_guess() {
+        // 엔진 6까지의 장면에는 변형(form)이 없다. 엉뚱한 모양으로 읽지 않고 에러여야 한다
+        let old = r#"{"shape":"round","wrapping":"kraft","flowers":[]}"#;
+        assert!(serde_json::from_str::<Scene>(old).is_err());
     }
 }
 

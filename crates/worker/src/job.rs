@@ -1,5 +1,6 @@
 //! API가 내주는 사진화 작업 (`POST /api/worker/jobs/claim`의 응답).
 
+use bouquet_core::areas::Areas;
 use bouquet_core::catalog::Catalog;
 use bouquet_core::input::BouquetInput;
 use serde::Deserialize;
@@ -11,8 +12,6 @@ pub struct Job {
     pub seed: u32,
     /// 이번이 몇 번째 시도인가 (1부터)
     pub attempt: i16,
-    /// 밑그림 주소 (API 기준 경로, 예: /api/previews/{id}/guide.png)
-    pub guide_url: String,
     /// 꽃 줄마다 영어 이름과 송이 수
     pub flowers: Vec<JobFlower>,
     /// 포장지 영어 이름 (예: "brown kraft paper")
@@ -20,9 +19,11 @@ pub struct Job {
     /// 어느 각도의 사진인가. 예전 API는 보내지 않으니 없으면 정면
     #[serde(default)]
     pub view: View,
+    /// 꽃마다의 자리 표. 예전 API의 작업이나 예전 엔진의 미리보기에는 없다
+    pub areas: Option<Areas>,
 }
 
-/// 사진의 각도. 정면은 밑그림을, 왼쪽·오른쪽은 정면 사진을 다시 그린다
+/// 사진의 각도. 정면은 글과 자리 표로 새로 그리고, 왼쪽·오른쪽은 정면 사진을 다시 그린다
 // enum: 정해진 값 중 하나. rename_all이 JSON의 "left"를 View::Left로 읽고, 모르는 글자는 읽기 오류가 된다.
 // Default + #[default]: 값이 없을 때 쓸 기본값(Front)
 #[derive(Debug, Clone, Copy, PartialEq, Default, Deserialize)]
@@ -57,6 +58,7 @@ pub struct JobFlower {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bouquet_core::form::Form;
     use serde_json::json;
 
     fn job_json(view: Option<&str>) -> serde_json::Value {
@@ -68,6 +70,7 @@ mod tests {
             },
             "seed": 7,
             "attempt": 1,
+            // 밑그림을 받던 예전 워커가 쓰는 칸. API가 아직 보내지만 읽지 않고 지나간다
             "guide_url": "/api/previews/Ab3dE6gH9k/guide.png",
             "flowers": [{ "flower_en": "rose", "color_en": "red", "role": "main", "stems": 10 }],
             "wrapping_en": "brown kraft paper"
@@ -83,6 +86,24 @@ mod tests {
         // 예전 API는 view를 보내지 않는다
         let job: Job = serde_json::from_value(job_json(None)).unwrap();
         assert_eq!(job.view, View::Front);
+    }
+
+    #[test]
+    fn a_job_may_carry_the_place_of_every_flower() {
+        let mut json = job_json(None);
+        // 예전 API는 자리 표를 보내지 않는다
+        assert_eq!(
+            serde_json::from_value::<Job>(json.clone()).unwrap().areas,
+            None
+        );
+        json["areas"] = json!({
+            "form": "from_above", "paper": [0, 0, 1000, 1000], "ribbon": null,
+            "flowers": [{ "flower": "rose", "color": "red", "area": [300, 400, 420, 550] }],
+            "bare": [[100, 100, 200, 225]]
+        });
+        let areas = serde_json::from_value::<Job>(json).unwrap().areas.unwrap();
+        assert_eq!(areas.form, Form::FromAbove);
+        assert_eq!(areas.flowers[0].area, [300, 400, 420, 550]);
     }
 
     #[test]

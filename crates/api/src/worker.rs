@@ -9,12 +9,15 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
-use serde::Deserialize;
+use bouquet_core::areas::Areas;
+use bouquet_core::layout::Scene;
+use render::areas::areas;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 
 use crate::error::ApiError;
-use crate::jobs::{AfterFailure, claim_job, complete_job, complete_left_job, fail_job};
+use crate::jobs::{AfterFailure, ClaimedJob, claim_job, complete_job, complete_left_job, fail_job};
 use crate::photo::mirror_photo;
 use crate::routes::AppState;
 
@@ -130,16 +133,32 @@ pub(crate) fn view_of(query: Result<Query<ViewQuery>, QueryRejection>) -> Result
     }
 }
 
+/// 워커에게 보내는 작업: 작업 내용에 사진 AI가 쓸 자리 표를 더한 것
+#[derive(Debug, Serialize)]
+struct JobWithAreas {
+    // flatten: 안의 필드들을 한 단계 위로 펼친다. JSON에는 job이라는 이름 없이 바로 보인다
+    #[serde(flatten)]
+    job: ClaimedJob,
+    /// 저장해 둔 장면을 읽을 수 없으면 null (모양 변형이 없던 엔진 6까지의 미리보기)
+    areas: Option<Areas>,
+}
+
 // 작업이 있으면 200 + 작업, 없으면 204(본문 없음). 워커는 204면 잠시 쉬었다 다시 묻는다
 async fn claim(
     State(state): State<AppState>,
     query: Result<Query<ClaimQuery>, QueryRejection>,
 ) -> Result<Response, ApiError> {
     let Query(query) = query.map_err(|rejection| ApiError::BadRequest(rejection.body_text()))?;
-    Ok(match claim_job(&state.pool, query.angles).await? {
-        Some(job) => Json(job).into_response(),
-        None => StatusCode::NO_CONTENT.into_response(),
-    })
+    let Some(mut job) = claim_job(&state.pool, query.angles).await? else {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    };
+    // take(): 값을 꺼내 가져오고 그 자리에는 기본값(null)을 남긴다. 큰 JSON을 복사하지 않는다
+    let areas = serde_json::from_value::<Scene>(job.scene.take())
+        .map_err(|e| e.to_string())
+        .and_then(|scene| areas(&scene, &state.library).map_err(|e| e.to_string()))
+        .inspect_err(|e| tracing::warn!(preview = %job.preview_id, "자리 표를 만들지 못했다: {e}"))
+        .ok();
+    Ok(Json(JobWithAreas { job, areas }).into_response())
 }
 
 // 본문은 사진(PNG·JPEG) 그대로(Bytes), 워크플로 버전과 사진 seed는 헤더로 받는다(base64 JSON보다 작고 단순하다)
@@ -214,6 +233,9 @@ pub(crate) mod tests {
     use crate::wake::SubscriberTokens;
     use axum::body::{Body, to_bytes};
     use axum::http::{Request, StatusCode};
+    use bouquet_core::input::BouquetInput;
+    use bouquet_core::layout::layout;
+    use render::areas::areas;
     use serde_json::{Value, json};
     use sqlx::PgPool;
     use std::sync::Arc;
@@ -597,6 +619,38 @@ pub(crate) mod tests {
     ];
 
     #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_job_tells_the_worker_where_every_flower_goes(pool: PgPool) {
+        let state = test_state(pool).await;
+        new_preview(&state, 7).await;
+        let (_, job) = claim(&state).await;
+
+        // 화면에서 본 밑그림과 같은 장면(같은 입력, 같은 seed)의 자리 표다
+        let input: BouquetInput = serde_json::from_value(job["input"].clone()).unwrap();
+        let scene = layout(&input, &state.catalog, 7);
+        let expected = areas(&scene, &state.library).unwrap();
+        assert_eq!(expected.flowers.len(), 10);
+        assert_eq!(job["areas"], serde_json::to_value(&expected).unwrap());
+        // 장면은 크고 워커가 쓰지 않으니 보내지 않는다
+        assert_eq!(job.get("scene"), None);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_preview_from_before_the_forms_has_no_areas(pool: PgPool) {
+        // 엔진 6까지의 장면에는 변형(form)이 없다. 배포할 때 기다리던 작업이 이럴 수 있다.
+        // 작업을 내주는 일 자체가 에러가 되면 뒤에 기다리는 작업까지 막힌다
+        let state = test_state(pool.clone()).await;
+        new_preview(&state, 7).await;
+        sqlx::query("UPDATE previews SET scene = scene - 'form'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (status, job) = claim(&state).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(job["areas"], Value::Null);
+        assert_eq!(job["seed"], 7);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
     async fn only_a_worker_asking_for_angles_gets_angle_jobs(pool: PgPool) {
         let state = test_state(pool).await;
         let id = new_preview(&state, 7).await;
@@ -613,6 +667,8 @@ pub(crate) mod tests {
             (job["preview_id"].as_str(), job["view"].as_str()),
             (Some(id.as_str()), Some("left"))
         );
+        // 누운 꽃다발인지 알아야 옆모습 문장을 고를 수 있다
+        assert!(job["areas"]["form"].is_string(), "{}", job["areas"]);
     }
 
     #[sqlx::test(migrations = "../db/migrations")]

@@ -35,6 +35,15 @@ test("AI 사진이 실제와 다를 수 있고 저장 파일에 AI 표시가 붙
   expect(text).toContain("posy · AI 생성");
 });
 
+test("정면과 옆에서 본 사진을 어느 AI가 만드는지 알린다", () => {
+  // 정면은 FLUX 3, 각도는 Qwen이 만든다(ADR-0025). FLUX의 사용 조건은 AI가 만들었다는 표시를 요구한다
+  render(<TermsPage />);
+  const text = document.body.textContent ?? "";
+
+  expect(text).toContain("정면 사진은 AI(FLUX 3 Image Klein)가");
+  expect(text).toContain("옆에서 본 사진은 AI(Qwen-Image-Edit)가");
+});
+
 test("예상 가격은 어림값이라 실제 가격과 다를 수 있다고 알린다", () => {
   render(<TermsPage />);
   const text = document.body.textContent ?? "";
