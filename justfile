@@ -65,7 +65,7 @@ eval-db: db-up
     DATABASE_URL=postgres://posy:posy@127.0.0.1:5433/posy_eval cargo run -q -p db --bin seed
 
 # 추천 평가: 질문 20개를 Ollama 모델에 묻고 채점한다(데스크톱 Ollama SSH 터널 필요). 평가용 DB를 새로 만들어 쓴다. 결과표는 target/recommend-eval/.
-# 예: just recommend-eval qwen3-vl:8b-instruct, 처음 보는 질문으로: just recommend-eval --holdout qwen3-vl:8b-instruct
+# 예: just recommend-eval qwen3-vl:8b-instruct, 처음 보는 질문으로: just recommend-eval --holdout qwen3-vl:8b-instruct, 부모님 질문으로: just recommend-eval --parents qwen3-vl:8b-instruct
 [positional-arguments]
 recommend-eval *args: eval-db
     DATABASE_URL=postgres://posy:posy@127.0.0.1:5433/posy_eval cargo run -q -p api --bin recommend_eval -- "$@"

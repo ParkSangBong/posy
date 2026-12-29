@@ -76,14 +76,12 @@ struct AnswerItem {
     stems: u16,
 }
 
-/// Ollama에 넘길 답 JSON 스키마. Ollama가 이 모양대로 답을 만든다. 그래도 parse_answer와 validate로 다시 본다
+/// Ollama에 넘길 답 JSON 스키마. Ollama가 이 모양대로 답을 만든다. 그래도 parse_answer와 validate로 다시 본다.
+/// 모델은 적힌 순서대로 칸을 채운다. 색을 먼저 고르면 흰 꽃으로 몰려서 꽃을 먼저, 크기는 송이 수를 정한 뒤에 고르게 한다
 pub fn answer_schema() -> Value {
     serde_json::json!({
         "type": "object",
         "properties": {
-            "shape": {"type": "string", "enum": ["round", "one_side", "natural", "single"]},
-            "size": {"type": ["string", "null"], "enum": ["s", "m", "l", null]},
-            "wrapping": {"type": "string"},
             "items": {
                 "type": "array",
                 "items": {
@@ -96,9 +94,12 @@ pub fn answer_schema() -> Value {
                     "required": ["flower", "color", "stems"]
                 }
             },
-            "reason": {"type": "string"}
+            "reason": {"type": "string"},
+            "shape": {"type": "string", "enum": ["round", "one_side", "natural", "single"]},
+            "size": {"type": ["string", "null"], "enum": ["s", "m", "l", null]},
+            "wrapping": {"type": "string"}
         },
-        "required": ["shape", "size", "wrapping", "items", "reason"]
+        "required": ["items", "reason", "shape", "size", "wrapping"]
     })
 }
 

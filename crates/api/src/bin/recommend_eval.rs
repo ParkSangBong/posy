@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use api::catalog::{load_catalog, load_catalog_view};
 use api::recommend::eval::{
-    HOLDOUT_QUESTIONS, QUESTIONS, Row, parse_questions, render_report, summarize,
+    HOLDOUT_QUESTIONS, PARENT_QUESTIONS, QUESTIONS, Row, parse_questions, render_report, summarize,
 };
 use api::recommend::offer::catalogs_for;
 use api::recommend::ollama::OllamaClient;
@@ -23,7 +23,7 @@ use sqlx::PgPool;
 const TIMEOUT: Duration = Duration::from_secs(180);
 /// validate의 제철 검사에 넘기는 달. 제철은 점수에 쓰지 않아서 고정해 둔다(같은 입력이면 같은 결과)
 const MONTH: u8 = 12;
-const USAGE: &str = "사용법: just recommend-eval [--holdout] <모델> [모델…] (예: just recommend-eval qwen3-vl:8b-instruct)";
+const USAGE: &str = "사용법: just recommend-eval [--holdout | --parents] <모델> [모델…] (예: just recommend-eval qwen3-vl:8b-instruct)";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -38,9 +38,13 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut models: Vec<String> = std::env::args().skip(1).collect();
-    // --holdout: 처음 보는 질문으로 돌린다. 결과 파일 이름 뒤에 -holdout을 붙인다
-    let holdout = models.first().is_some_and(|a| a == "--holdout");
-    if holdout {
+    // 첫 인자로 질문 묶음을 고른다(없으면 고정 질문). 결과 파일 이름 뒤에 묶음 이름을 붙인다
+    let (file, suffix) = match models.first().map(String::as_str) {
+        Some("--holdout") => (HOLDOUT_QUESTIONS, "-holdout"),
+        Some("--parents") => (PARENT_QUESTIONS, "-parents"),
+        _ => (QUESTIONS, ""),
+    };
+    if !suffix.is_empty() {
         models.remove(0);
     }
     if models.is_empty() {
@@ -53,11 +57,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let pool = PgPool::connect(&db_url).await?;
     let view = load_catalog_view(&pool).await?;
     let catalog = load_catalog(&pool).await?;
-    let questions = parse_questions(if holdout {
-        HOLDOUT_QUESTIONS
-    } else {
-        QUESTIONS
-    })?;
+    let questions = parse_questions(file)?;
     let client = OllamaClient::new(&ollama_url, TIMEOUT);
     std::fs::create_dir_all("target/recommend-eval")?;
 
@@ -67,7 +67,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         for q in &questions {
             // 운영과 똑같이 요청에 맞춘 꽃 목록으로 묻고 채점한다
             let (view, catalog) = catalogs_for(&q.request, &view, &catalog);
-            let system = system_prompt(&view, &catalog.prices);
+            let system = system_prompt(&view, &catalog.prices, MONTH);
             // 묻지 못한 것(연결 실패, 시간 초과)도 그 질문의 형식 실패로 치고 다음 질문으로 넘어간다
             // 이유 칸에는 묻지 못한 이유를 그대로 쓴다(JSON 모양 오류와 헷갈리지 않게)
             let (answer, duration_ms, attempts, failure) = match recommend(
@@ -108,13 +108,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         let report = render_report(model, &rows, &summarize(&scores));
         // 모델 이름의 ':'와 '/'는 파일 이름에 쓰지 않는다
         let path = format!(
-            "target/recommend-eval/{}{}.md",
-            model.replace([':', '/'], "_"),
-            if holdout { "-holdout" } else { "" }
+            "target/recommend-eval/{}{suffix}.md",
+            model.replace([':', '/'], "_")
         );
         std::fs::write(&path, &report)?;
-        // 결과표 앞부분(합계 다섯 줄)만 화면에 보여 준다
-        for line in report.lines().take(8) {
+        // 결과표 앞부분(합계 여섯 줄과 다시 물음)만 화면에 보여 준다
+        for line in report.lines().take(9) {
             println!("{line}");
         }
         println!("결과표: {path}");

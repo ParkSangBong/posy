@@ -1,4 +1,4 @@
-//! 추천 답 하나를 채점한다. 질문마다 기대 조건(`Expect`)을 두고 5항목을 본다.
+//! 추천 답 하나를 채점한다. 질문마다 기대 조건(`Expect`)을 두고 6항목을 본다.
 //! "느낌이 맞는가"는 자동으로 볼 수 없어 사람이 결과표를 보고 판단한다(ADR-0019).
 
 use bouquet_core::catalog::{Catalog, Culture};
@@ -16,6 +16,8 @@ pub struct Expect {
     pub celebration: bool,
     /// 말한 색에 맞는 색 slug (예: "분홍" → light_pink, hot_pink). 비면 색을 말하지 않은 질문
     pub colors: Vec<String>,
+    /// 한 송이나 한 종류를 바란 질문인지 (섞지 않아도 된다)
+    pub one_kind: bool,
 }
 
 /// 한 답의 점수.
@@ -32,6 +34,8 @@ pub struct Score {
     pub no_caution: Option<bool>,
     /// 5. 말한 색이 하나라도 들어 있다
     pub color_match: Option<bool>,
+    /// 6. 꽃이 두 종류 이상이다(같은 꽃의 다른 색은 한 종류로 센다)
+    pub mixed: Option<bool>,
 }
 
 /// 답 하나를 채점한다. `month`는 validate의 제철 검사용이고 점수에는 쓰지 않는다
@@ -53,6 +57,7 @@ pub fn score(
             in_budget: expect.budget_won.map(|_| false),
             no_caution: expect.celebration.then_some(false),
             color_match: asked_colors.then_some(false),
+            mixed: (!expect.one_kind).then_some(false),
         };
     };
 
@@ -82,6 +87,13 @@ pub fn score(
                 .iter()
                 .any(|item| expect.colors.contains(&item.color))
         }),
+        mixed: (!expect.one_kind).then(|| {
+            let mut items = rec.input.items.iter();
+            // 첫 꽃과 다른 꽃이 하나라도 있으면 두 종류 이상이다
+            items
+                .next()
+                .is_some_and(|first| items.any(|item| item.flower != first.flower))
+        }),
     }
 }
 
@@ -90,6 +102,7 @@ pub fn score(
 mod tests {
     use super::*;
     use ::recommend::fixtures::{answer, catalog};
+    use bouquet_core::input::ItemInput;
 
     fn score_of(answer: &Result<Recommendation, ParseError>, expect: &Expect) -> Score {
         score(answer, expect, &catalog(), 12)
@@ -101,6 +114,7 @@ mod tests {
             budget_won: Some(30_000),
             celebration: true,
             colors: vec!["red".into()],
+            one_kind: false,
         };
         assert_eq!(
             score_of(&Err(ParseError::NoJson), &expect),
@@ -110,22 +124,43 @@ mod tests {
                 in_budget: Some(false),
                 no_caution: Some(false),
                 color_match: Some(false),
+                mixed: Some(false),
             }
         );
     }
 
     #[test]
     fn checks_that_do_not_apply_are_none() {
+        let one_kind = Expect {
+            one_kind: true,
+            ..Expect::default()
+        };
         assert_eq!(
-            score_of(&answer("rose", "red", 5), &Expect::default()),
+            score_of(&answer("rose", "red", 5), &one_kind),
             Score {
                 parsed: true,
                 valid: true,
                 in_budget: None,
                 no_caution: None,
                 color_match: None,
+                mixed: None,
             }
         );
+    }
+
+    #[test]
+    fn two_kinds_of_flowers_are_mixed_but_two_colors_of_one_are_not() {
+        let with = |flower: &str, color: &str| {
+            let mut rec = answer("rose", "red", 5).unwrap();
+            rec.input.items.push(ItemInput {
+                flower: flower.into(),
+                color: color.into(),
+                stems: 2,
+            });
+            score_of(&Ok(rec), &Expect::default()).mixed
+        };
+        assert_eq!(with("gypsophila", "white"), Some(true));
+        assert_eq!(with("rose", "yellow"), Some(false));
     }
 
     #[test]

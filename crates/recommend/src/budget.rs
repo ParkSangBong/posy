@@ -3,23 +3,92 @@
 
 /// 문장에서 예산(원)을 꺼낸다. 없으면 None. 금액이 여럿이면 가장 큰 값(예산의 위쪽).
 /// 알아듣는 꼴: "3만 원", "3만원", "10만"(만은 원 없이도 돈), "1만 5천 원", "1만5천원", "5천 원",
-/// "15,000원", "15000원"(숫자만 쓴 금액은 원이 있어야 한다. "10주년", "장미 10송이"는 돈이 아니다)
+/// "15,000원", "15000원"(숫자만 쓴 금액은 원이 있어야 한다. "10주년", "장미 10송이"는 돈이 아니다),
+/// 한글로 쓴 "만 원으로", "오만원", "만오천 원"
 pub fn budget_from_request(text: &str) -> Option<u32> {
     // Vec<char>: 한글은 한 글자가 여러 바이트라, 글자 단위로 앞뒤를 보려고 글자 목록으로 바꾼다
     let chars: Vec<char> = text.chars().collect();
     let mut amounts = Vec::new();
     let mut i = 0;
     while i < chars.len() {
-        if chars[i].is_ascii_digit() {
-            let (won, next) = amount_at(&chars, i);
-            // extend(Option): Some이면 그 값을 넣고 None이면 아무것도 넣지 않는다
-            amounts.extend(won);
-            i = next;
+        let (won, next) = if chars[i].is_ascii_digit() {
+            amount_at(&chars, i)
         } else {
-            i += 1;
-        }
+            words_at(&chars, i)
+        };
+        // extend(Option): Some이면 그 값을 넣고 None이면 아무것도 넣지 않는다
+        amounts.extend(won);
+        i = next;
     }
     amounts.into_iter().max()
+}
+
+/// 앞에 수가 없는 "만 원" 뒤에 이런 말이 오거나 문장이 끝날 때만 돈으로 본다. "만원 버스"는 돈이 아니다
+const AFTER_MONEY: [&str; 11] = [
+    "으로", "짜리", "정도", "안쪽", "대", "까지", "어치", "쯤", "선", "이", "에",
+];
+
+// i에서 시작하는 한글 금액 "오만 원", "만오천 원", "오천 원"을 읽는다. (돈이면 Some(원), 다음에 볼 자리)
+fn words_at(chars: &[char], i: usize) -> (Option<u32>, usize) {
+    let none = (None, i + 1);
+    let digit = |k: usize| {
+        let c = chars.get(k)?;
+        "일이삼사오육칠팔구"
+            .chars()
+            .zip(1u32..)
+            .find_map(|(name, n)| (name == *c).then_some(n))
+    };
+    let skip_spaces = |mut k: usize| {
+        while chars.get(k) == Some(&' ') {
+            k += 1;
+        }
+        k
+    };
+    // "수만 원", "몇만 원", "백만 원"의 뒷부분만 읽지 않는다
+    let before = i.checked_sub(1).map(|k| chars[k]);
+    if before.is_some_and(|c| "수몇십백천만".contains(c)) {
+        return none;
+    }
+
+    // 만 앞의 수: "오", "십", "이십", "십오". 없으면 0
+    let mut k = i;
+    let mut n = 0;
+    if let Some(d) = digit(k) {
+        (n, k) = (d, k + 1);
+    }
+    if chars.get(k) == Some(&'십') {
+        (n, k) = (n.max(1) * 10, k + 1);
+        if let Some(d) = digit(k) {
+            (n, k) = (n + d, k + 1);
+        }
+    }
+    let named = n > 0;
+    let mut won = 0;
+    if chars.get(skip_spaces(k)) == Some(&'만') {
+        (won, k) = (n.max(1) * 10_000, skip_spaces(k) + 1);
+        // 만 뒤의 천: "만오천", "사만 오천"
+        let thousands = skip_spaces(k);
+        if let Some(d) = digit(thousands).filter(|_| chars.get(thousands + 1) == Some(&'천')) {
+            (won, k) = (won + d * 1_000, thousands + 2);
+        }
+    } else if named && n < 10 && chars.get(k) == Some(&'천') {
+        (won, k) = (n * 1_000, k + 1);
+    }
+    k = skip_spaces(k);
+    if won == 0 || chars.get(k) != Some(&'원') {
+        return none;
+    }
+    if !named {
+        // "꽃만 원해요"의 "만 원"은 돈이 아니다. 앞이 낱말의 끝이고, 뒤에 돈을 말하는 말이 와야 한다
+        let after: String = chars[k + 1..].iter().collect();
+        let after = after.trim_start();
+        let starts = before.is_none_or(|c| !c.is_alphanumeric());
+        let ends = after.is_empty() || AFTER_MONEY.iter().any(|word| after.starts_with(word));
+        if !(starts && ends) {
+            return none;
+        }
+    }
+    (Some(won), k + 1)
 }
 
 // i(숫자)에서 시작하는 금액 하나를 읽고 뒤의 단위(만·천·원)를 본다.
@@ -132,6 +201,46 @@ mod tests {
         ];
         for (text, expected) in cases {
             assert_eq!(budget_from_request(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn an_amount_written_in_words_is_read_too() {
+        let cases = [
+            ("만 원으로 살 수 있는 꽃다발", Some(10_000)),
+            ("예산은 만원이요", Some(10_000)),
+            ("사무실 책상에 둘 작은 꽃 만오천원", Some(15_000)),
+            ("오만원", Some(50_000)),
+            ("삼만 원 정도로요", Some(30_000)),
+            ("예산오만원", Some(50_000)),
+            ("사만 오천 원까지요", Some(45_000)),
+            ("십만원 이하", Some(100_000)),
+            ("십오만 원", Some(150_000)),
+            ("이십만 원까지 괜찮아요", Some(200_000)),
+            ("오천 원짜리", Some(5_000)),
+            ("이만 원에서 5만 원 사이", Some(50_000)),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(budget_from_request(text), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn words_that_only_look_like_money_are_not() {
+        for text in [
+            "꽃만 원해요",
+            "장미만 원합니다",
+            "만원 버스",
+            "이만 마칠게요",
+            "오만 가지 꽃이요",
+            "병원에 가요",
+            "이 원장님께 드려요",
+            "수만 원짜리",
+            "몇만 원이면 될까요",
+            "몇십만 원이면 될까요",
+            "수십만 원짜리",
+        ] {
+            assert_eq!(budget_from_request(text), None, "{text}");
         }
     }
 

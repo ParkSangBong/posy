@@ -26,6 +26,7 @@ use crate::recommend::prompt::system_prompt;
 use crate::recommend::queue::{
     claim_recommend_job, complete_recommend_job, create_recommend_job, fail_recommend_job,
 };
+use crate::recommend::reason::honest_reason;
 use crate::routes::{AppState, month_in_korea};
 
 /// `POST /api/recommend` 요청 본문
@@ -131,13 +132,14 @@ pub async fn claim_recommend(State(state): State<AppState>) -> Result<Response, 
         return Ok(StatusCode::NO_CONTENT.into_response());
     };
     let (view, catalog) = catalogs_for(&job.request, &state.catalog_view, &state.catalog);
+    let month = month_in_korea(OffsetDateTime::now_utc());
     Ok(Json(RecommendJob {
         budget: budget_from_request(&job.request),
         id: job.id,
         request: job.request,
         attempt: job.attempt,
-        system: system_prompt(&view, &catalog.prices),
-        month: month_in_korea(OffsetDateTime::now_utc()),
+        system: system_prompt(&view, &catalog.prices, month),
+        month,
         catalog,
     })
     .into_response())
@@ -170,8 +172,8 @@ pub async fn complete_recommend(
         return Err(ApiError::Invalid(report));
     }
     let rec = Recommendation {
+        reason: honest_reason(&answer.reason, &answer.input, &state.catalog_view),
         input: answer.input,
-        reason: answer.reason,
     };
     let done = complete_recommend_job(
         &state.pool,
@@ -425,6 +427,7 @@ mod tests {
         // 프롬프트는 평가 명령과 같은 함수로 만든다(꽃 목록과 가격 줄이 있다)
         let system = job["system"].as_str().unwrap();
         assert!(system.contains("- rose:") && system.contains("Approximate florist prices"));
+        assert!(system.contains(&format!("This month is {}.", job["month"])));
         // 카탈로그는 워커가 그대로 core Catalog로 읽을 수 있다
         let catalog: Catalog = serde_json::from_value(job["catalog"].clone()).unwrap();
         let (_, offered) = catalogs_for(text, &state.catalog_view, &state.catalog);
@@ -481,6 +484,24 @@ mod tests {
             worker_json(&state, &uri, red_roses(5)).await.0,
             StatusCode::CONFLICT
         );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_reason_about_a_flower_that_was_not_chosen_is_not_shown(pool: PgPool) {
+        let state = test_state(pool).await;
+        let id = new_request(&state, "고백할 때 장미").await;
+        worker_json(&state, "/api/worker/recommend/claim", Value::Null).await;
+
+        let mut answer = red_roses(5);
+        answer["reason"] = json!("작약으로 풍성하게 골랐어요.");
+        worker_json(
+            &state,
+            &format!("/api/worker/recommend/{id}/complete"),
+            answer,
+        )
+        .await;
+        let view = json_of(get(&state, &format!("/api/recommend/{id}")).await).await;
+        assert_eq!(view["recommendation"]["reason"], "빨강 장미를 골랐어요.");
     }
 
     #[sqlx::test(migrations = "../db/migrations")]

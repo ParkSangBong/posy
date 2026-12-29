@@ -16,7 +16,9 @@ bouquet-core = { path = "../bouquet-core" }
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 # serde / serde_json: Ollama 요청·응답과 답 JSON
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+# preserve_order: json!에 적은 칸 순서를 그대로 둔다(기본은 가나다순). 모델은 답 형식에 적힌 순서대로 채우므로
+# 순서가 추천 결과를 바꾼다(ADR-0019)
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
 # thiserror: 에러 enum에 메시지를 붙인다
 thiserror = "2.0.21"
 
