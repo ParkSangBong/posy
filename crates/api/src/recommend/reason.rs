@@ -4,8 +4,13 @@ use bouquet_core::input::{BouquetInput, ItemInput};
 
 use crate::catalog::CatalogView;
 
-/// 손님에게 보여 줄 이유. 고르지 않은 꽃이나 다른 색을 적었으면, 고른 꽃을 그대로 적은 문장으로 바꾼다
+/// 손님에게 보여 줄 이유. 예산과 송이 수를 말하는 문장은 빼고, 고르지 않은 꽃이나 다른 색을 적었으면
+/// 고른 꽃을 그대로 적은 문장으로 바꾼다
 pub fn honest_reason(reason: &str, input: &BouquetInput, view: &CatalogView) -> String {
+    // split_inclusive: 마침표를 앞 문장에 붙여 둔 채로 나눈다
+    let sentences = reason.split_inclusive(['.', '!']);
+    let reason: String = sentences.filter(|s| !is_about_numbers(s)).collect();
+    let reason = reason.trim();
     let chosen = |flower: &str, color: &str| {
         let mut items = input.items.iter();
         items.any(|i| i.flower == flower && i.color == color)
@@ -19,7 +24,7 @@ pub fn honest_reason(reason: &str, input: &BouquetInput, view: &CatalogView) -> 
             !chosen(&f.slug, &c.slug) && reason.contains(&format!("{} {}", c.name_ko, f.name_ko))
         })
     });
-    if !is_wrong {
+    if !is_wrong && !reason.is_empty() {
         return reason.to_string();
     }
     // ?: 목록에 없는 꽃이나 색이면 None으로 빠져나가고, filter_map이 건너뛴다(검사를 통과한 답에는 없다)
@@ -31,6 +36,22 @@ pub fn honest_reason(reason: &str, input: &BouquetInput, view: &CatalogView) -> 
     let names: Vec<String> = input.items.iter().filter_map(name).collect();
     let names = names.join(", ");
     format!("{names}{} 골랐어요.", object_particle(&names))
+}
+
+// 예산이나 송이 수를 말하는 문장인가. 다시 물은 답에는 "예산을 넘지 않게 송이 수를 줄였어요"처럼 고친 과정이 적혀
+// 있곤 했다. 송이 수는 그 뒤에 코드가 또 바꾸므로 맞지도 않는다
+fn is_about_numbers(sentence: &str) -> bool {
+    // "2송이", "7,000원", "5천 원"은 숫자 이야기고, "응원"이나 "열 송이"는 아니다
+    let after_number = |word: &str| {
+        let mut found = sentence.match_indices(word);
+        found.any(|(at, _)| {
+            let before = sentence[..at].trim_end();
+            before.ends_with(|c: char| c.is_ascii_digit() || c == '만' || c == '천')
+        })
+    };
+    ["예산", "송이 수"].iter().any(|w| sentence.contains(w))
+        || after_number("송이")
+        || after_number("원")
 }
 
 // 받침이 있으면 "을", 없으면 "를". 한글은 가(U+AC00)부터 받침 28가지씩 차례로 놓여 있다
@@ -65,6 +86,35 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn talk_about_the_budget_or_the_number_of_stems_is_left_out(pool: PgPool) {
+        // 다시 물은 답에는 고친 과정이 적혀 있곤 했다. 송이 수는 그 뒤에 코드가 또 바꿔서 맞지도 않는다
+        let view = test_state(pool).await.catalog_view;
+        let input = bouquet(&[("gypsophila", "white")]);
+        for (reason, want) in [
+            (
+                "안개꽃은 친구 응원에 딱 맞아요. 예산 15,000원을 넘지 않도록 송이 수를 줄여서 단일 모양으로 조정했어요.",
+                "안개꽃은 친구 응원에 딱 맞아요.",
+            ),
+            (
+                "안개꽃을 1송이로 줄여 7,000원 내외로 맞췄어요. 깔끔한 느낌이에요.",
+                "깔끔한 느낌이에요.",
+            ),
+            (
+                "안개꽃 2송이로 깔끔하게, 예산에 맞게 줄였어요.",
+                "화이트 안개꽃을 골랐어요.",
+            ),
+            (
+                "안개꽃으로 1만 5천 원 이내에 맞췄어요!",
+                "화이트 안개꽃을 골랐어요.",
+            ),
+        ] {
+            assert_eq!(honest_reason(reason, &input, &view), want);
+        }
+        let reason = "안개꽃은 100일 선물에도, 응원하는 마음에도 어울려요.";
+        assert_eq!(honest_reason(reason, &input, &view), reason);
     }
 
     #[sqlx::test(migrations = "../db/migrations")]
