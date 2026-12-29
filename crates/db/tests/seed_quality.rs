@@ -38,6 +38,7 @@ struct Meaning {
     flower_slug: String,
     color_slug: Option<String>,
     culture: String,
+    is_caution: bool,
 }
 
 #[derive(Deserialize)]
@@ -95,6 +96,21 @@ fn main_and_filler_flowers_have_whole_flower_meanings_in_both_cultures() {
             );
         }
     }
+}
+
+#[test]
+fn white_carnations_carry_a_korean_caution() {
+    // 한국에서는 돌아가신 부모님을 기리는 꽃이라, 직접 고를 때도 알려 준다(추천에서는 뺀다, ADR-0019)
+    let white = read::<Meaning>("flower_meanings.csv")
+        .into_iter()
+        .find(|m| {
+            // as_deref(): Option<String>을 Option<&str>로 빌려 봐서 글자와 바로 비교한다
+            m.flower_slug == "carnation"
+                && m.color_slug.as_deref() == Some("white")
+                && m.culture == "KR"
+        })
+        .expect("흰 카네이션의 한국 꽃말이 있어야 한다");
+    assert!(white.is_caution);
 }
 
 #[test]
