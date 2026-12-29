@@ -26,28 +26,34 @@ pub fn fill_budget(input: &BouquetInput, budget: u32, catalog: &Catalog) -> Bouq
     filled
 }
 
-/// 손님이 말한 송이 수를 주인공 꽃(첫 줄)에 쓰고, 다른 꽃은 고른 비율대로 따라가게 한다. 모양과 크기도 송이 수에 맞춘다.
+/// 손님이 말한 송이 수를 주인공 꽃(첫 번째 꽃)에 쓰고, 나머지는 고른 비율대로 따라가게 한다. 모양과 크기도 송이 수에 맞춘다.
 /// 만들 수 있는 가장 많은 송이를 넘으면 곁들이는 꽃부터 줄이고, 그래도 넘으면 거기까지만 담는다
 pub fn set_stems(input: &BouquetInput, stems: u16, catalog: &Catalog) -> BouquetInput {
     let mut next = input.clone();
-    let Some(star) = input.items.first() else {
+    let (flowers, leaves) = flowers_and_leaves(input, catalog);
+    // 잎만 고른 답에는 셀 송이가 없다. 그대로 두면 검사에서 걸린다
+    let Some(&star) = flowers.first() else {
         return next;
     };
-    let most = catalog.sizes.iter().map(|s| s.stems_hard_max).max();
-    let most = most.unwrap_or(stems);
-    let scale = f64::from(stems.min(most)) / f64::from(star.stems);
+    let most = most_stems(catalog);
+    // 모델이 0송이라고 답해도 나눌 수 있게 1송이로 본다
+    let scale = f64::from(stems.min(most)) / f64::from(input.items[star].stems.max(1));
     for item in &mut next.items {
-        // 모델이 0송이라고 답해도(검사에서 걸린다) 여기서는 1과 최대 사이의 수로 둔다
         item.stems = ((f64::from(item.stems) * scale).round() as u16).clamp(1, most);
     }
-    while stem_total(&next, catalog) > most {
-        // 곁들이는 꽃 가운데 가장 많은 것을 줄인다. 모두 한 송이면 주인공을 줄인다
-        let more = (1..next.items.len()).filter(|&i| next.items[i].stems > 1);
-        let i = more.max_by_key(|&i| next.items[i].stems).unwrap_or(0);
-        next.items[i].stems -= 1;
+    for rows in [&flowers, &leaves] {
+        while total(&next, rows) > most {
+            // 곁들이는 것 가운데 가장 많은 것을 줄이고, 모두 한 송이면 주인공을 줄인다.
+            // 종류가 너무 많아 줄일 것이 없으면 그대로 둔다. 검사에서 걸려 다시 묻는다
+            let more = rows.iter().copied().filter(|&i| next.items[i].stems > 1);
+            let Some(i) = more.max_by_key(|&i| (i != star, next.items[i].stems)) else {
+                break;
+            };
+            next.items[i].stems -= 1;
+        }
     }
 
-    let total = stem_total(&next, catalog);
+    let total = total(&next, &flowers);
     let smallest = catalog.sizes.iter().find(|s| s.code == SizeCode::S);
     if smallest.is_some_and(|s| total < s.stems_hard_min) {
         (next.shape, next.size) = (Shape::Single, None);
@@ -75,15 +81,20 @@ fn small_bouquet(input: &BouquetInput, catalog: &Catalog) -> Option<BouquetInput
 }
 
 // 처음 비율에 견줘 가장 덜 늘어난 꽃을 한 송이 더한 꽃다발. 크기가 없거나(한 송이 모양),
-// 가장 큰 크기의 권장 송이 수를 넘으면 None
+// 가장 큰 크기의 권장 송이 수를 넘거나, 잎이 너무 많아지면 None
 fn one_more(now: &BouquetInput, first: &BouquetInput, catalog: &Catalog) -> Option<BouquetInput> {
     let mut next = now.clone();
     let grown = |i: usize| f64::from(now.items[i].stems) / f64::from(first.items[i].stems);
     // min_by는 똑같이 작은 것이 여럿이면 앞의 것을 준다. 그래서 주인공 꽃(첫 줄)부터 늘어난다
     let least = (0..now.items.len()).min_by(|&a, &b| grown(a).total_cmp(&grown(b)))?;
-    next.items[least].stems += 1;
+    next.items[least].stems = now.items[least].stems.saturating_add(1);
+    let (flowers, leaves) = flowers_and_leaves(&next, catalog);
+    // 잎은 크기를 정할 때 세지 않아서 따로 막는다. 막지 않으면 잎만 고른 답이 끝없이 늘어난다
+    if total(&next, &leaves) > most_stems(catalog) {
+        return None;
+    }
     let from = SIZES.iter().position(|(size, _)| now.size == Some(*size))?;
-    next.size = Some(size_for(stem_total(&next, catalog), from, catalog)?);
+    next.size = Some(size_for(total(&next, &flowers), from, catalog)?);
     Some(next)
 }
 
@@ -97,14 +108,26 @@ fn size_for(total: u16, from: usize, catalog: &Catalog) -> Option<Size> {
     sizes.find(|(_, code)| fits(*code)).map(|(size, _)| *size)
 }
 
-// 잎을 뺀 송이 수
-fn stem_total(input: &BouquetInput, catalog: &Catalog) -> u16 {
+// 답의 몇 번째 줄이 꽃(주인공 꽃과 필러)이고 몇 번째 줄이 잎인가. 잎은 송이 수에 세지 않는다
+fn flowers_and_leaves(input: &BouquetInput, catalog: &Catalog) -> (Vec<usize>, Vec<usize>) {
     let is_leaf = |slug: &str| {
         let flower = catalog.flowers.iter().find(|f| f.slug == slug);
         flower.is_some_and(|f| f.role == Role::Greenery)
     };
-    let counted = input.items.iter().filter(|i| !is_leaf(&i.flower));
-    counted.map(|i| i.stems).sum()
+    // partition: 조건이 참인 것과 거짓인 것으로 나눠 목록 두 개를 만든다
+    (0..input.items.len()).partition(|&i| !is_leaf(&input.items[i].flower))
+}
+
+// 그 줄들의 송이 수 합. 아주 큰 수면 넘치지 않고 u16의 최댓값에 멈춘다
+fn total(input: &BouquetInput, rows: &[usize]) -> u16 {
+    let stems = rows.iter().map(|&i| input.items[i].stems);
+    stems.fold(0, u16::saturating_add)
+}
+
+// 만들 수 있는 가장 큰 꽃다발의 송이 수
+fn most_stems(catalog: &Catalog) -> u16 {
+    let most = catalog.sizes.iter().map(|s| s.stems_hard_max);
+    most.fold(1, u16::max)
 }
 
 #[cfg(test)]
@@ -278,8 +301,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn leaves_grow_too_but_do_not_count_toward_the_size() {
+    // 위 카탈로그에 잎 소재인 라그라스를 더한 것
+    fn catalog_with_leaves() -> Catalog {
         let mut catalog = catalog();
         catalog.flowers.push(FlowerSpec {
             slug: "lagurus".into(),
@@ -291,8 +314,66 @@ mod tests {
             won_per_bunch: 10_000,
             stems_per_bunch: 10,
         });
+        catalog
+    }
+
+    #[test]
+    fn leaves_grow_too_but_do_not_count_toward_the_size() {
         // 장미 9 + 라그라스 3: 모두 12줄기지만 송이 수로는 9라서 S다. 최고 60,000원
         let input = three_roses_and("lagurus", "red");
-        assert_eq!(filled(&input, 60_000, &catalog), (9, 3, Some(Size::S)));
+        assert_eq!(
+            filled(&input, 60_000, &catalog_with_leaves()),
+            (9, 3, Some(Size::S))
+        );
+    }
+
+    #[test]
+    fn the_star_is_the_first_flower_even_when_leaves_come_first() {
+        let mut input = three_roses_and("lagurus", "red");
+        input.items.swap(0, 1);
+        let out = set_stems(&input, 9, &catalog_with_leaves());
+        assert_eq!((out.items[0].stems, out.items[1].stems), (3, 9));
+    }
+
+    // 아래 네 개는 손님의 말이나 모델의 답이 아무리 이상해도 끝나는지 본다. 끝나지 않으면 워커가 멈춰 사진까지 못 만든다
+
+    #[test]
+    fn a_huge_budget_ends_even_when_only_leaves_were_picked() {
+        let mut input = three_roses_and("lagurus", "red");
+        input.items.remove(0);
+        let out = fill_budget(&input, u32::MAX, &catalog_with_leaves());
+        assert_eq!(out.items[0].stems, 50);
+    }
+
+    #[test]
+    fn leaves_stop_at_the_most_stems_of_the_biggest_bouquet() {
+        // 비율대로면 장미 6에 라그라스 60이 된다
+        let mut input = three_roses_and("lagurus", "red");
+        (input.items[0].stems, input.items[1].stems) = (1, 10);
+        let catalog = catalog_with_leaves();
+        assert_eq!(filled(&input, u32::MAX, &catalog).1, 50);
+        let out = set_stems(&input, 30, &catalog);
+        assert_eq!((out.items[0].stems, out.items[1].stems), (30, 50));
+    }
+
+    #[test]
+    fn more_kinds_than_can_be_made_are_left_for_the_checks() {
+        // "모든 꽃을 한 송이씩"에 쉰 종류를 넘게 답하면 줄일 송이가 없다
+        let mut input = three_roses_and("gypsophila", "white");
+        input.items = vec![input.items[1].clone(); 60];
+        let out = set_stems(&input, 1, &catalog());
+        assert!(out.items.iter().all(|i| i.stems == 1), "{out:?}");
+        assert!(!validate(&out, &catalog(), 12).errors.is_empty());
+    }
+
+    #[test]
+    fn numbers_too_big_to_add_up_do_not_stop_it() {
+        let mut input = three_roses_and("gypsophila", "white");
+        for item in &mut input.items {
+            item.stems = u16::MAX;
+        }
+        assert_eq!(fill_budget(&input, u32::MAX, &catalog()), input);
+        let out = set_stems(&input, 10, &catalog());
+        assert_eq!((out.items[0].stems, out.items[1].stems), (10, 10));
     }
 }
