@@ -14,8 +14,14 @@ use crate::wrap::outline;
 
 /// 꽃이 줄기를 따라 길게 달리는 꽃
 const LONG_FLOWERS: &[&str] = &["stock", "delphinium", "freesia"];
-/// 긴 꽃의 자리로 쓰는 위쪽 부분. 전체를 쓰면 자리가 서로 많이 겹쳐 AI가 몇 대를 하나로 합쳤다
+/// 긴 꽃은 위쪽의 이만큼으로 서로 벌린다. 전체를 쓰면 자리가 서로 많이 겹쳐 AI가 몇 대를 하나로 합쳤다
 const LONG_PART: f64 = 0.55;
+/// 꽃이 꽃대를 따라 아래까지 이어지는 꽃. 다 벌린 뒤에 자리를 LONG_LENGTH배로 늘여 꽃의 길이를 알려 준다.
+/// 위쪽만 알려 주면 AI가 그 아래를 종이로 덮어서, 꽃이 종이 사이에 한 대씩 꽂힌 것처럼 나왔다
+const SPIKES: &[&str] = &["stock", "delphinium"];
+const LONG_LENGTH: f64 = 1.6;
+/// 이 꽃이 이만큼을 넘고 다른 꽃과 섞이면 늘이지 않는다. 위아래로 놓인 자리가 맞닿아 두세 대가 긴 한 대로 그려졌다
+const MOST_SPIKES: usize = 8;
 /// 꽃잎이 지름보다 넓게 벌어지는 꽃. 그림 전체를 자리로 쓴다
 const WIDE_FLOWERS: &[&str] = &["lily"];
 /// 튤립·카라는 그림 위쪽 끝에서 폭의 CUP_HEIGHT배까지가 꽃송이고, 그 아래는 줄기다. 꽃송이의 폭은 그림 폭의 CUP_WIDTH배다
@@ -126,6 +132,18 @@ pub fn areas(scene: &Scene, library: &AssetLibrary) -> Result<Areas, RenderError
     } else {
         mains.iter().map(|&i| wholes[i].bottom).fold(0.0, f64::max)
     };
+    // 벌리기를 마쳤으니 꽃대를 따라 이어지는 꽃의 자리를 꽃의 길이만큼 늘인다. 거의 그 꽃뿐인 다발은 많아도 늘인다.
+    // 꽃대 앞을 채울 다른 꽃이 없어서 그 자리에 종이가 들어온다
+    let is_spike = |i: &usize| SPIKES.contains(&scene.flowers[*i].flower.as_str());
+    let spikes: Vec<usize> = long.iter().copied().filter(is_spike).collect();
+    let rest = mains.len() - spikes.len();
+    if spikes.len() <= MOST_SPIKES || rest * 4 < spikes.len() {
+        for i in spikes {
+            blooms[i] = full_length(blooms[i], lowest);
+            wholes[i] = blooms[i];
+        }
+    }
+
     // 꽃 무리의 크기와 가운데로, 꽃이 하나 더 들어갈 만한 빈 종이를 찾는다
     let mean = |of: fn(&Rect) -> f64| discs.iter().map(of).sum::<f64>() / discs.len() as f64;
     let stems = long.iter().map(|&i| {
@@ -549,6 +567,15 @@ fn push_apart(
     at
 }
 
+// 위쪽 절반만 재어 둔 긴 꽃의 자리를 꽃의 길이만큼 아래로 늘인다. 꽃 무리의 맨 아래(`lowest`)까지만
+fn full_length(upper: Rect, lowest: f64) -> Rect {
+    let end = upper.top + upper.height() * LONG_LENGTH;
+    Rect {
+        bottom: end.min(lowest),
+        ..upper
+    }
+}
+
 // 종이 양옆을 벗어나지 않게, 위로는 종이 끝에서 꽃대의 절반까지만 솟게 한다. 더 솟으면 다발에서 떨어져 보였다.
 // 밑그림에서 이미 더 위에 있던 꽃(`first_top`)은 그 자리까지 둔다
 fn keep_near_paper(r: Rect, first_top: f64, sides: &Rect, paper: &[(f64, f64)]) -> Rect {
@@ -960,11 +987,18 @@ mod tests {
                 for seed in 0..3 {
                     let scene = scene(form, &[(flower, 5), ("rose", 5)], seed);
                     let areas = areas(&scene, &library).unwrap();
+                    let is_spike = SPIKES.contains(&flower);
+                    let length = if is_spike { LONG_LENGTH } else { 1.0 };
                     let long: Vec<Rect> = areas
                         .flowers
                         .iter()
                         .filter(|f| f.flower == flower)
+                        // 서로 떨어져야 하는 것은 꽃대의 위쪽이다. 아래쪽은 앞의 꽃에 가려도 된다
                         .map(|f| to_px(f.area))
+                        .map(|r| Rect {
+                            bottom: r.top + r.height() / length,
+                            ..r
+                        })
                         .collect();
                     assert!(
                         joined_pairs(&long) <= left,
@@ -973,6 +1007,63 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_long_flower_gets_its_whole_length_once_they_are_apart() {
+        // 위쪽 절반만 알려 주니 그 아래를 종이로 덮어, 꽃이 종이 사이에 한 대씩 꽂힌 것처럼 그렸다
+        let library = library();
+        for form in [Form::Skirt, Form::Collar, Form::TallBack, Form::Standing] {
+            let scene = scene(form, &[("stock", 8), ("delphinium", 7)], 1);
+            let areas = areas(&scene, &library).unwrap();
+            let long: Vec<Rect> = areas.flowers.iter().map(|f| to_px(f.area)).collect();
+            let lowest = long.iter().map(|r| r.bottom).fold(0.0, f64::max);
+            for r in &long {
+                let is_long = r.height() >= r.width() * 1.8;
+                assert!(is_long || r.bottom >= lowest - 3.0, "{form:?} {r:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn many_long_flowers_among_others_keep_their_short_places() {
+        let library = library();
+        // 스토크 자리의 높이를 폭으로 나눈 값의 가운데 값
+        let shape = |stocks: u16, roses: u16| {
+            let scene = scene(Form::Collar, &[("stock", stocks), ("rose", roses)], 1);
+            let areas = areas(&scene, &library).unwrap();
+            let stocks = areas.flowers.iter().filter(|f| f.flower == "stock");
+            let mut shapes: Vec<f64> = stocks
+                .map(|f| to_px(f.area))
+                .map(|r| r.height() / r.width())
+                .collect();
+            shapes.sort_by(f64::total_cmp);
+            shapes[shapes.len() / 2]
+        };
+        // 12대가 장미와 섞인 다발에서 자리를 늘이니, 위아래로 놓인 세 대가 긴 한 대로 이어졌다
+        let short = shape(12, 9);
+        assert!(shape(8, 9) > short * 1.4);
+        // 거의 스토크뿐이면 많아도 늘인다. 그대로 두면 사이에 종이가 들어온다
+        assert!(shape(12, 2) > short * 1.4);
+    }
+
+    #[test]
+    fn a_freesia_keeps_the_place_of_its_bloom() {
+        // 프리지아는 꽃이 꽃대 끝에만 가로로 달린다. 자리를 늘이니 꽃이 뭉치고 수가 틀어졌다
+        let scene = scene(Form::Skirt, &[("freesia", 5), ("rose", 3)], 1);
+        let areas = areas(&scene, &library()).unwrap();
+        for f in areas.flowers.iter().filter(|f| f.flower == "freesia") {
+            let r = to_px(f.area);
+            assert!(r.height() < r.width(), "{r:?}");
+        }
+    }
+
+    #[test]
+    fn a_longer_place_stops_at_the_lowest_flower() {
+        // 꽃 무리의 맨 아래보다 낮은 곳은 앞 포장지가 가린다
+        let upper = rect(400.0, 100.0, 80.0, 100.0);
+        assert_eq!(full_length(upper, 900.0), rect(400.0, 100.0, 80.0, 160.0));
+        assert_eq!(full_length(upper, 230.0), rect(400.0, 100.0, 80.0, 130.0));
     }
 
     // ---- loosen ----
@@ -1261,7 +1352,7 @@ mod tests {
             .filter(|c| c[3] == "main")
             .map(|c| c[0])
             .collect();
-        for flower in LONG_FLOWERS.iter().chain(WIDE_FLOWERS) {
+        for flower in LONG_FLOWERS.iter().chain(WIDE_FLOWERS).chain(SPIKES) {
             assert!(mains.contains(flower), "{flower}");
         }
     }
