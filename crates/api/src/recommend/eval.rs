@@ -13,6 +13,8 @@ use super::score::{Expect, Score};
 pub const QUESTIONS: &str = include_str!("../../eval/recommend_questions.csv");
 /// 처음 보는 질문 20개(Phase 31). 고정 질문에만 맞춘 것이 아닌지 확인할 때만 쓰고, 이 질문을 보고 프롬프트를 고치지 않는다
 pub const HOLDOUT_QUESTIONS: &str = include_str!("../../eval/recommend_questions_holdout.csv");
+/// 살아 계신 부모님과 어른께 드릴 꽃을 묻는 질문 20개(Phase 44). 흰 카네이션과 한 종류만 고르는 답이 많았던 자리다
+pub const PARENT_QUESTIONS: &str = include_str!("../../eval/recommend_questions_parents.csv");
 
 /// 고정 질문 하나 (`crates/api/eval/recommend_questions.csv`의 한 줄)
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,7 +47,7 @@ pub struct Tally {
     pub total: u32,
 }
 
-/// 다섯 항목의 합계
+/// 여섯 항목의 합계
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Summary {
     pub parsed: Tally,
@@ -53,6 +55,7 @@ pub struct Summary {
     pub in_budget: Tally,
     pub no_caution: Tally,
     pub color_match: Tally,
+    pub mixed: Tally,
 }
 
 /// 질문 CSV를 읽는다. 예산 빈칸은 없음, 색은 공백으로 나눈다. 잘못된 줄은 질문 id와 함께 알린다
@@ -68,16 +71,17 @@ pub fn parse_questions(csv: &str) -> Result<Vec<Question>, String> {
                     .map_err(|_| format!("{}: 예산 '{won}'을 숫자로 읽지 못했다", row.id))?,
             ),
         };
-        let celebration = match row.celebration.trim() {
-            "true" => true,
-            "false" => false,
-            other => {
-                return Err(format!(
-                    "{}: celebration '{other}'은 true나 false여야 한다",
-                    row.id
-                ));
-            }
+        // 클로저: 아래 두 칸을 같은 방법으로 읽는다. 잘못된 값이면 질문 id와 칸 이름을 알린다
+        let flag = |column: &str, text: &str| match text.trim() {
+            "true" => Ok(true),
+            "false" => Ok(false),
+            other => Err(format!(
+                "{}: {column} '{other}'은 true나 false여야 한다",
+                row.id
+            )),
         };
+        let celebration = flag("celebration", &row.celebration)?;
+        let one_kind = flag("one_kind", &row.one_kind)?;
         questions.push(Question {
             id: row.id,
             request: row.request,
@@ -86,6 +90,7 @@ pub fn parse_questions(csv: &str) -> Result<Vec<Question>, String> {
                 celebration,
                 // split_whitespace: 공백 여러 개나 빈 글도 알아서 나눈다(빈 글이면 빈 목록)
                 colors: row.colors.split_whitespace().map(String::from).collect(),
+                one_kind,
             },
         });
     }
@@ -100,6 +105,7 @@ struct QuestionRow {
     budget_won: String,
     celebration: String,
     colors: String,
+    one_kind: String,
 }
 
 /// 항목마다 통과 수와 해당 질문 수를 센다
@@ -111,6 +117,7 @@ pub fn summarize(scores: &[Score]) -> Summary {
         add(&mut summary.in_budget, s.in_budget);
         add(&mut summary.no_caution, s.no_caution);
         add(&mut summary.color_match, s.color_match);
+        add(&mut summary.mixed, s.mixed);
     }
     summary
 }
@@ -134,6 +141,7 @@ pub fn render_report(model: &str, rows: &[Row], summary: &Summary) -> String {
         ("예산", summary.in_budget),
         ("주의 꽃말", summary.no_caution),
         ("색", summary.color_match),
+        ("여러 종류", summary.mixed),
     ] {
         out.push_str(&format!("- {name} {}/{}\n", t.pass, t.total));
     }
@@ -144,8 +152,8 @@ pub fn render_report(model: &str, rows: &[Row], summary: &Summary) -> String {
         .count();
     out.push_str(&format!("- 다시 물음 {retried}/{}\n", rows.len()));
     out.push_str(
-        "\n| id | 요청 | 형식 | 검사 | 예산 | 주의 | 색 | 꽃다발 | 예상 가격 | 시간 | 답 | 이유·오류 |\n\
-         |---|---|---|---|---|---|---|---|---|---|---|---|\n",
+        "\n| id | 요청 | 형식 | 검사 | 예산 | 주의 | 색 | 여러 종류 | 꽃다발 | 예상 가격 | 시간 | 답 | 이유·오류 |\n\
+         |---|---|---|---|---|---|---|---|---|---|---|---|---|\n",
     );
     for r in rows {
         let price = r
@@ -161,7 +169,7 @@ pub fn render_report(model: &str, rows: &[Row], summary: &Summary) -> String {
             .map(|n| format!("{n}번째 답"))
             .unwrap_or_default();
         out.push_str(&format!(
-            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
             r.id,
             r.request,
             mark(Some(r.score.parsed)),
@@ -169,6 +177,7 @@ pub fn render_report(model: &str, rows: &[Row], summary: &Summary) -> String {
             mark(r.score.in_budget),
             mark(r.score.no_caution),
             mark(r.score.color_match),
+            mark(r.score.mixed),
             r.bouquet,
             price,
             time,
@@ -191,6 +200,7 @@ fn mark(result: Option<bool>) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::recommend::allows_white_carnation;
 
     fn score(parsed: bool, valid: bool, in_budget: Option<bool>) -> Score {
         Score {
@@ -199,6 +209,7 @@ mod tests {
             in_budget,
             no_caution: None,
             color_match: None,
+            mixed: Some(valid),
         }
     }
 
@@ -213,9 +224,9 @@ mod tests {
 
     #[test]
     fn questions_are_read_with_optional_budget_and_colors() {
-        let csv = "id,request,budget_won,celebration,colors\n\
-                   q01,\"엄마 생신, 따뜻하게\",30000,true,\n\
-                   q02,분홍 꽃,,false,light_pink hot_pink\n";
+        let csv = "id,request,budget_won,celebration,colors,one_kind\n\
+                   q01,\"엄마 생신, 따뜻하게\",30000,true,,false\n\
+                   q02,분홍 꽃 한 송이,,false,light_pink hot_pink,true\n";
         let questions = parse_questions(csv).unwrap();
         assert_eq!(
             questions,
@@ -227,15 +238,17 @@ mod tests {
                         budget_won: Some(30_000),
                         celebration: true,
                         colors: vec![],
+                        one_kind: false,
                     },
                 },
                 Question {
                     id: "q02".into(),
-                    request: "분홍 꽃".into(),
+                    request: "분홍 꽃 한 송이".into(),
                     expect: Expect {
                         budget_won: None,
                         celebration: false,
                         colors: vec!["light_pink".into(), "hot_pink".into()],
+                        one_kind: true,
                     },
                 },
             ]
@@ -244,9 +257,16 @@ mod tests {
 
     #[test]
     fn a_bad_budget_names_the_row() {
-        let csv = "id,request,budget_won,celebration,colors\nq07,꽃,삼만,true,\n";
+        let csv = "id,request,budget_won,celebration,colors,one_kind\nq07,꽃,삼만,true,,false\n";
         let err = parse_questions(csv).unwrap_err();
         assert!(err.contains("q07"), "{err}");
+    }
+
+    #[test]
+    fn a_bad_true_or_false_names_the_row_and_the_column() {
+        let csv = "id,request,budget_won,celebration,colors,one_kind\nq08,꽃,,true,,네\n";
+        let err = parse_questions(csv).unwrap_err();
+        assert!(err.contains("q08") && err.contains("one_kind"), "{err}");
     }
 
     #[test]
@@ -256,21 +276,27 @@ mod tests {
         assert_eq!(summary.valid, Tally { pass: 2, total: 3 });
         assert_eq!(summary.in_budget, Tally { pass: 1, total: 2 });
         assert_eq!(summary.no_caution, Tally { pass: 0, total: 0 });
+        assert_eq!(summary.mixed, Tally { pass: 2, total: 3 });
     }
 
     #[test]
-    fn both_question_files_have_20_questions_with_distinct_ids() {
-        let fixed = parse_questions(QUESTIONS).unwrap();
-        let holdout = parse_questions(HOLDOUT_QUESTIONS).unwrap();
-        assert_eq!(fixed.len(), 20);
-        assert_eq!(holdout.len(), 20);
-        // 두 묶음을 합쳐도 id가 겹치지 않는다(결과표에서 헷갈리지 않게)
-        let ids: std::collections::HashSet<&str> = fixed
-            .iter()
-            .chain(&holdout)
-            .map(|q| q.id.as_str())
-            .collect();
-        assert_eq!(ids.len(), 40);
+    fn every_question_file_has_20_questions_with_distinct_ids() {
+        // 세 묶음을 합쳐도 id가 겹치지 않는다(결과표에서 헷갈리지 않게)
+        let mut ids = std::collections::HashSet::new();
+        for file in [QUESTIONS, HOLDOUT_QUESTIONS, PARENT_QUESTIONS] {
+            let questions = parse_questions(file).unwrap();
+            assert_eq!(questions.len(), 20);
+            ids.extend(questions.into_iter().map(|q| q.id));
+        }
+        assert_eq!(ids.len(), 60);
+    }
+
+    #[test]
+    fn no_parent_question_may_be_offered_white_carnations() {
+        // 이 묶음은 살아 계신 부모님과 어른께 드리는 꽃만 묻는다
+        for q in parse_questions(PARENT_QUESTIONS).unwrap() {
+            assert!(!allows_white_carnation(&q.request), "{}", q.request);
+        }
     }
 
     #[test]
@@ -301,6 +327,7 @@ mod tests {
             "-",
             "형식 3/3",
             "예산 1/2",
+            "여러 종류 2/3",
             "17,000~29,000원",
             "다시 물음 1/3",
             "3번째 답",
