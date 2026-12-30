@@ -80,13 +80,19 @@ pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
         }
     }
 
-    let mut text = scene_text(areas.form, paper, ribbon, &flower_text(&groups, has_mains));
+    let liner = has_liner(areas.form, &job.input.wrapping);
+    let flowers = flower_text(&groups, has_mains);
+    let mut text = scene_text(areas.form, paper, ribbon, &flowers, liner);
+    let bare_desc = if liner {
+        "only soft bare paper and tissue, no flower here".to_string()
+    } else {
+        format!("only the smooth bare inner side of the {paper}, no flower here")
+    };
     let bare: Vec<String> = (1..=areas.bare.len())
         .map(|i| format!("bare_{i}"))
         .collect();
     for (id, area) in bare.iter().zip(&areas.bare) {
-        let desc = format!("only the smooth bare inner side of the {paper}, no flower here");
-        table.push(entry(id, *area, &desc));
+        table.push(entry(id, *area, &bare_desc));
     }
     match bare.len() {
         0 => {}
@@ -269,6 +275,12 @@ fn wrap(slug: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
+/// 포장지 안에 흰 속지를 한 겹 더 넣을지. 넣으면 꽃집에서 받은 꽃다발에 가까워 보인다.
+/// 흰 종이에서는 속지가 보이지 않는다. 고깔과 날개는 글에 이미 속지가 있고, 한 송이 소매에 넣으면 찢긴 종이처럼 나왔다
+fn has_liner(form: Form, wrapping: &str) -> bool {
+    wrapping != "white" && !matches!(form, Form::Cone | Form::Wings | Form::Sleeve)
+}
+
 // "ivory satin ribbon" → "an ivory satin ribbon"
 fn with_article(noun: &str) -> String {
     let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) {
@@ -325,8 +337,8 @@ fn number(n: usize) -> String {
 
 /// 모양마다 다른 설명: 어디서 어떻게 찍었는지, 종이를 어떻게 감쌌는지, 꽃이 어떻게 모였는지.
 /// "어떤 것은 더 작고", "줄지어 쏟아진다", "한둘은 떨어져"처럼 꽃이 더 있을 것 같은 말은 쓰지 않는다. 그 자리에 꽃을 더 그렸다
-/// `flowers`는 꽃을 세어 적은 문장이다
-fn scene_text(form: Form, paper: &str, ribbon: &str, flowers: &str) -> String {
+/// `flowers`는 꽃을 세어 적은 문장, `liner`는 흰 속지를 한 겹 더 넣을지
+fn scene_text(form: Form, paper: &str, ribbon: &str, flowers: &str, liner: bool) -> String {
     let (a_ribbon, start_paper) = (capital(&with_article(ribbon)), capital(paper));
     let scene = match form {
         Form::Skirt => format!(
@@ -416,8 +428,16 @@ fn scene_text(form: Form, paper: &str, ribbon: &str, flowers: &str) -> String {
              {flowers} A narrow {ribbon} <ribbon_1> is tied around the middle of the sleeve with two long tails."
         ),
     };
+    let liner = if liner {
+        format!(
+            " Inside the {paper} a second layer of thin white tissue paper peeks out around the flowers with a soft \
+             ruffled edge."
+        )
+    } else {
+        String::new()
+    };
     format!(
-        "{scene} The picture is bright and airy, exposed for the petals, with fresh clear natural colors. The paper \
+        "{scene}{liner} The picture is bright and airy, exposed for the petals, with fresh clear natural colors. The paper \
          and the ribbon are plain and unprinted, and the bouquet is alone in the frame. No two blooms are quite \
          alike: some are more open than others and some petal edges curl."
     )
@@ -544,10 +564,11 @@ mod tests {
              <gypsophila_2> fill the opening of the paper, and they are the only flowers. The blooms are gathered low \
              in the middle, touching each other at different heights, with a wide area of bare paper above and beside \
              them and a few green stems showing below. A cream satin ribbon <ribbon_1> is tied around the waist, its \
-             tails uneven. The picture is bright and airy, exposed for the petals, with fresh clear natural colors. \
-             The paper and the ribbon are plain and unprinted, and the bouquet is alone in the frame. No two blooms \
-             are quite alike: some are more open than others and some petal edges curl. The open place <bare_1> shows \
-             only bare paper."
+             tails uneven. Inside the brown kraft paper a second layer of thin white tissue paper peeks out around the \
+             flowers with a soft ruffled edge. The picture is bright and airy, exposed for the petals, with fresh \
+             clear natural colors. The paper and the ribbon are plain and unprinted, and the bouquet is alone in the \
+             frame. No two blooms are quite alike: some are more open than others and some petal edges curl. The open \
+             place <bare_1> shows only bare paper."
         );
         assert_eq!(table[0]["id"], "paper_1");
         assert_eq!(table[0]["bbox"], serde_json::json!([50, 100, 950, 900]));
@@ -569,7 +590,78 @@ mod tests {
         );
         assert_eq!(
             table[6]["desc"],
-            "only the smooth bare inner side of the brown kraft paper, no flower here"
+            "only soft bare paper and tissue, no flower here"
+        );
+    }
+
+    // 이 모양과 포장지로 만든 글에 우리가 넣는 속지 문장이 몇 번 나오는지
+    fn liners(form: Form, wrapping: &str) -> usize {
+        let prompt = front_prompt(
+            &job(form, (wrapping, "plain paper"), &[ROSES]),
+            &row(form, &[ROSES], 1),
+            1,
+        );
+        prompt
+            .matches("a second layer of thin white tissue paper")
+            .count()
+    }
+
+    #[test]
+    fn colored_paper_gets_a_white_tissue_liner() {
+        for form in [
+            Form::Skirt,
+            Form::Collar,
+            Form::Standing,
+            Form::Funnel,
+            Form::Diagonal,
+            Form::TallBack,
+            Form::FromAbove,
+            Form::Leaning,
+            Form::Envelope,
+        ] {
+            for wrapping in [
+                "kraft", "pink", "lavender", "sky", "mint", "burgundy", "black",
+            ] {
+                assert_eq!(liners(form, wrapping), 1, "{form:?} {wrapping}");
+            }
+        }
+    }
+
+    #[test]
+    fn no_liner_where_it_would_not_show_or_is_already_there() {
+        // 흰 종이에서는 속지가 보이지 않았다
+        for form in all_forms() {
+            assert_eq!(liners(form, "white"), 0, "{form:?}");
+        }
+        // 고깔과 날개는 글에 이미 속지가 있고, 한 송이 소매에 넣으면 찢긴 종이처럼 나왔다
+        for form in [Form::Cone, Form::Wings, Form::Sleeve] {
+            assert_eq!(liners(form, "black"), 0, "{form:?}");
+        }
+    }
+
+    #[test]
+    fn the_empty_places_mention_the_tissue_only_when_there_is_a_liner() {
+        let bare = |wrapping| {
+            let prompt = front_prompt(
+                &job(Form::Skirt, (wrapping, "plain paper"), &[ROSES]),
+                &row(Form::Skirt, &[ROSES], 2),
+                1,
+            );
+            let (_, table) = split(&prompt);
+            let places = table
+                .iter()
+                .filter(|r| r["id"].as_str().unwrap().starts_with("bare_"));
+            places
+                .map(|r| r["desc"].as_str().unwrap().to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            bare("mint"),
+            ["only soft bare paper and tissue, no flower here"; 2]
+        );
+        assert_eq!(
+            bare("white"),
+            ["only the smooth bare inner side of the soft white paper, no flower here"; 2]
         );
     }
 
