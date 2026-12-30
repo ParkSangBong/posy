@@ -51,6 +51,7 @@ pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
         .map(|(.., area)| middle(*area))
         .collect();
     let has_mains = !middles.is_empty();
+    let mains = middles.len();
 
     // 같은 꽃·색끼리 묶어 문장에 적는다. 번호는 꽃 종류마다 이어서 센다(색이 달라도)
     let mut groups: Vec<Group> = vec![];
@@ -62,10 +63,10 @@ pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
         let desc = if line.role == "main" {
             bloom(slug, line, side(middle(area), &middles), &mut rng)
         } else {
-            let behind = if has_mains {
-                ", partly behind the larger flowers"
-            } else {
-                ""
+            let behind = match mains {
+                0 => "",
+                1 => ", partly behind the large flower",
+                _ => ", partly behind the larger flowers",
             };
             sprig_or_name(slug, line).1 + behind
         };
@@ -82,7 +83,19 @@ pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
 
     let liner = has_liner(areas.form, &job.input.wrapping);
     let flowers = flower_text(&groups, has_mains);
-    let mut text = scene_text(areas.form, paper, ribbon, &flowers, liner, sunlit(seed));
+    let mut text = scene_text(
+        areas.form,
+        paper,
+        ribbon,
+        &flowers,
+        mains,
+        liner,
+        sunlit(seed),
+    );
+    // 큰 꽃이 한두 송이인데 이 문장을 적으면, 비교할 꽃이 있다고 보고 꽃을 더 그리기도 한다
+    if !matches!(mains, 1 | 2) {
+        text += " No two blooms are quite alike: some are more open than others and some petal edges curl.";
+    }
     let bare_desc = if liner {
         "only soft bare paper and tissue, no flower here".to_string()
     } else {
@@ -160,10 +173,13 @@ fn flower_text(groups: &[Group], has_mains: bool) -> String {
         (false, false) => format!("{}, with {}", join_and(&mains), join_and(&sprigs)),
         (true, _) => join_and(&sprigs),
     };
-    if stems == 1 {
-        format!("Exactly {what} rises out of the paper, the only flower.")
-    } else {
-        format!("Exactly {what} fill the opening of the paper, and they are the only flowers.")
+    match stems {
+        1 => format!("Exactly {what} rises out of the paper, the only flower."),
+        // 두 송이가 종이 입구를 채운다고 적으면 꽃을 더 그렸다
+        2 => format!("Exactly {what} rise out of the paper, the only flowers."),
+        _ => {
+            format!("Exactly {what} fill the opening of the paper, and they are the only flowers.")
+        }
     }
 }
 
@@ -360,90 +376,128 @@ fn number(n: usize) -> String {
 
 /// 모양마다 다른 설명: 어디서 어떻게 찍었는지, 종이를 어떻게 감쌌는지, 꽃이 어떻게 모였는지.
 /// "어떤 것은 더 작고", "줄지어 쏟아진다", "한둘은 떨어져"처럼 꽃이 더 있을 것 같은 말은 쓰지 않는다. 그 자리에 꽃을 더 그렸다
-/// `flowers`는 꽃을 세어 적은 문장, `liner`는 흰 속지를 한 겹 더 넣을지, `sunlit`은 창가 햇빛으로 그릴지
+/// `flowers`는 꽃을 세어 적은 문장, `mains`는 큰 꽃이 몇 송이인지, `liner`는 흰 속지를 한 겹 더 넣을지, `sunlit`은 창가 햇빛으로 그릴지
 fn scene_text(
     form: Form,
     paper: &str,
     ribbon: &str,
     flowers: &str,
+    mains: usize,
     liner: bool,
     sunlit: bool,
 ) -> String {
     let (a_ribbon, start_paper) = (capital(&with_article(ribbon)), capital(paper));
+    // 꽃이 어떻게 모였는지. 큰 꽃이 한두 송이인데 "꽃들이 서로 닿아 있다"고 적으면 꽃을 더 그렸다. 그때는 몇 송이인지 다시 말한다
+    let gathered = match form {
+        _ if mains == 1 => {
+            "The single bloom sits in the middle with the small sprigs close around it, and bare paper shows \
+             around them."
+        }
+        _ if mains == 2 => {
+            "The two blooms sit close together in the middle with the small sprigs around them, and bare paper \
+             shows around them all."
+        }
+        Form::Skirt => {
+            "The blooms stand close together with their petals touching, the upper ones a little higher and the \
+             lower ones resting on the rim of the paper, and a strip of bare paper shows behind them."
+        }
+        Form::Collar => {
+            "The blooms are gathered in the middle of the frame and touch each other at different heights, and a \
+             strip of bare paper shows between them and the rim."
+        }
+        Form::Standing => {
+            "The blooms stand close together at slightly different heights, and bare paper shows between them and \
+             the pointed corners."
+        }
+        Form::Cone => {
+            "The blooms are stacked along the length of the bouquet: the lowest ones rest on the paper edge and \
+             the highest ones reach up on longer bare stems."
+        }
+        Form::Funnel => {
+            "The blooms peek out just above the paper, close together at slightly different heights, with a few of \
+             their own long green leaves between them."
+        }
+        Form::Diagonal => {
+            "The blooms rest close together on the folded paper at different heights, with green leaves between \
+             them, and the open side of the paper stays empty."
+        }
+        Form::TallBack => {
+            "The blooms are gathered low in the middle, touching each other at different heights, with a wide area \
+             of bare paper above and beside them and a few green stems showing below."
+        }
+        Form::FromAbove => {
+            "The blooms are gathered loosely and slightly off center, with a few of their own green leaves \
+             underneath and wide bare paper all around them."
+        }
+        Form::Leaning => {
+            "The blooms lean outward in different directions, overlapping, some seen from the side."
+        }
+        Form::Envelope => {
+            "The blooms are gathered in the middle of the open paper at different heights, with bare paper around \
+             them."
+        }
+        Form::Wings | Form::Sleeve => "",
+    };
     let scene = match form {
         Form::Skirt => format!(
             "Full-color indoor photograph, a hand-tied gift bouquet standing upright against a pale cream wall, \
              soft window light from the left, camera at chest height and slightly above. Two matte layers of {paper} \
              <paper_1> wrap it: the inner sheet opens like a wide cup around the flowers, and the outer sheet is \
-             gathered at the waist and flares out below like a long skirt. {flowers} The blooms stand close together \
-             with their petals touching, the upper ones a little higher and the lower ones resting on the rim of the \
-             paper, and a strip of bare paper shows behind them. {a_ribbon} <ribbon_1> is tied around the waist, one \
-             tail longer than the other."
+             gathered at the waist and flares out below like a long skirt. {flowers} {gathered} {a_ribbon} \
+             <ribbon_1> is tied around the waist, one tail longer than the other."
         ),
         Form::Collar => format!(
             "Full-color indoor photograph, a round florist bouquet seen from the front against a warm ivory wall, \
              soft light from the upper left. Wide sheets of {paper} <paper_1> fold outward all around the flowers \
-             like a loose collar with rounded, curling edges. {flowers} The blooms are gathered in the middle of the \
-             frame and touch each other at different heights, and a strip of bare paper shows between them and the \
-             rim. {a_ribbon} <ribbon_1> is tied under the collar, its tails hanging to the right."
+             like a loose collar with rounded, curling edges. {flowers} {gathered} {a_ribbon} <ribbon_1> is tied \
+             under the collar, its tails hanging to the right."
         ),
         Form::Standing => format!(
             "Full-color indoor photograph, a bouquet standing on a white painted table, seen from table height, \
              window light from the right, the room behind it blurred into pale shapes. Stiff sheets of {paper} \
              <paper_1> rise around the flowers and end in several pointed corners at different heights. {flowers} \
-             The blooms stand close together at slightly different heights, and bare paper shows between them and \
-             the pointed corners. {a_ribbon} <ribbon_1> is tied into a large bow at the base, its ends lying on the \
-             table."
+             {gathered} {a_ribbon} <ribbon_1> is tied into a large bow at the base, its ends lying on the table."
         ),
         Form::Cone => format!(
             "Full-color indoor photograph taken straight from above, a long slim bouquet lying flat on a white \
              surface, bright warm daylight, a soft shadow along its right side. One sheet of {paper} <paper_1> is \
              rolled into a narrow cone with a smooth folded front, and a crumpled edge of white tissue shows at its \
-             opening. {flowers} The blooms are stacked along the length of the bouquet: the lowest ones rest on the \
-             paper edge and the highest ones reach up on longer bare stems. A narrow {ribbon} <ribbon_1> is tied \
-             around the waist, and the paper below it is twisted and creased."
+             opening. {flowers} {gathered} A narrow {ribbon} <ribbon_1> is tied around the waist, and the paper \
+             below it is twisted and creased."
         ),
         Form::Funnel => format!(
             "Full-color indoor photograph, a slim tall bouquet standing upright against a pale gray wall, soft \
              morning light. Crisp, slightly translucent {paper} <paper_1> forms a narrow funnel with straight folded \
-             edges, and the green stems show faintly through it. {flowers} The blooms peek out just above the paper, \
-             close together at slightly different heights, with a few of their own long green leaves between them. \
-             {a_ribbon} <ribbon_1> is tied into a loose bow, its long tails falling down the front."
+             edges, and the green stems show faintly through it. {flowers} {gathered} {a_ribbon} <ribbon_1> is tied \
+             into a loose bow, its long tails falling down the front."
         ),
         Form::Diagonal => format!(
             "Full-color indoor photograph taken from above, a bouquet lying diagonally on a warm beige surface, the \
              flowers at the upper right and the stems at the lower left, bright daylight from the window. A sheet of \
              {paper} <paper_1> is folded across it in flat overlapping folds that leave the right side open. \
-             {flowers} The blooms rest close together on the folded paper at different heights, with green leaves \
-             between them, and the open side of the paper stays empty. {a_ribbon} <ribbon_1> is wound around the \
-             stems, and the cut stem ends stick out below it."
+             {flowers} {gathered} {a_ribbon} <ribbon_1> is wound around the stems, and the cut stem ends stick out \
+             below it."
         ),
         Form::TallBack => format!(
             "Full-color indoor photograph, a hand-tied bouquet standing against a plain off-white wall, soft daylight \
              from the left. One large sheet of {paper} <paper_1> rises behind the flowers to a tall point, and its \
              two sides fold loosely across the front and narrow down to the waist, with natural creases. {flowers} \
-             The blooms are gathered low in the middle, touching each other at different heights, with a wide area of \
-             bare paper above and beside them and a few green stems showing below. {a_ribbon} <ribbon_1> is tied \
-             around the waist, its tails uneven."
+             {gathered} {a_ribbon} <ribbon_1> is tied around the waist, its tails uneven."
         ),
         Form::FromAbove => format!(
             "Full-color photograph taken from above, looking down into a loose bouquet on a pale stone floor in open \
-             shade. Wide, softly crumpled sheets of {paper} <paper_1> fill most of the frame. {flowers} The blooms \
-             are gathered loosely and slightly off center, with a few of their own green leaves underneath and wide \
-             bare paper all around them."
+             shade. Wide, softly crumpled sheets of {paper} <paper_1> fill most of the frame. {flowers} {gathered}"
         ),
         Form::Leaning => format!(
             "Full-color indoor photograph, a rustic bouquet leaning to one side in front of a pale cream wall, bright \
              soft light from the left. {start_paper} <paper_1> is wrapped loosely around it: one corner stands up \
-             high behind the flowers, and the front is crumpled and folded down. {flowers} The blooms lean outward in \
-             different directions, overlapping, some seen from the side. Thin natural twine <ribbon_1> is wound \
-             several times around the stems."
+             high behind the flowers, and the front is crumpled and folded down. {flowers} {gathered} Thin natural \
+             twine <ribbon_1> is wound several times around the stems."
         ),
         Form::Envelope => format!(
             "Full-color indoor photograph taken from above, a bouquet lying on a wrinkled pale linen cloth in bright \
              daylight. Several sheets of {paper} <paper_1> open wide around the flowers like an open envelope, one \
-             long fold along each side and a little white tissue inside. {flowers} The blooms are gathered in the \
-             middle of the open paper at different heights, with bare paper around them. {a_ribbon} <ribbon_1> is \
+             long fold along each side and a little white tissue inside. {flowers} {gathered} {a_ribbon} <ribbon_1> is \
              tied in a soft bow where the paper narrows."
         ),
         Form::Wings => format!(
@@ -469,7 +523,7 @@ fn scene_text(
     let light = light_text(form, sunlit);
     format!(
         "{scene}{liner} {light} The paper and the ribbon are plain and unprinted, and the bouquet is alone in the \
-         frame. No two blooms are quite alike: some are more open than others and some petal edges curl."
+         frame."
     )
 }
 
@@ -579,10 +633,11 @@ mod tests {
 
     #[test]
     fn a_whole_prompt_reads_like_this() {
-        let lines = [("rose", "rose", "red", "red", "main", 2), BREATH];
+        let lines = [ROSES, BREATH];
         let mut areas = row(Form::TallBack, &lines, 1);
-        // 한가운데 꽃은 방향을 seed로 고르므로, 양옆으로 벌려 문장이 정해지게 한다
-        areas.flowers[1].area = [310, 700, 410, 780];
+        // 한가운데 꽃은 방향을 seed로 고르므로, 첫째와 셋째를 양옆으로 벌려 문장이 정해지게 한다
+        areas.flowers[1].area = [310, 400, 410, 480];
+        areas.flowers[2].area = [310, 700, 410, 780];
         // 2는 밝고 고른 빛이 나오는 seed다
         let prompt = front_prompt(&job(Form::TallBack, KRAFT, &lines), &areas, 2);
         let (text, table) = split(&prompt);
@@ -591,11 +646,11 @@ mod tests {
             "Full-color indoor photograph, a hand-tied bouquet standing against a plain off-white wall, soft daylight \
              from the left. One large sheet of brown kraft paper <paper_1> rises behind the flowers to a tall point, \
              and its two sides fold loosely across the front and narrow down to the waist, with natural creases. \
-             Exactly two red roses <rose_1> <rose_2>, with two sprigs of white baby's breath <gypsophila_1> \
-             <gypsophila_2> fill the opening of the paper, and they are the only flowers. The blooms are gathered low \
-             in the middle, touching each other at different heights, with a wide area of bare paper above and beside \
-             them and a few green stems showing below. A cream satin ribbon <ribbon_1> is tied around the waist, its \
-             tails uneven. Inside the brown kraft paper a second layer of thin white tissue paper peeks out around the \
+             Exactly three red roses <rose_1> <rose_2> <rose_3>, with two sprigs of white baby's breath \
+             <gypsophila_1> <gypsophila_2> fill the opening of the paper, and they are the only flowers. The blooms \
+             are gathered low in the middle, touching each other at different heights, with a wide area of bare paper \
+             above and beside them and a few green stems showing below. A cream satin ribbon <ribbon_1> is tied \
+             around the waist, its tails uneven. Inside the brown kraft paper a second layer of thin white tissue paper peeks out around the \
              flowers with a soft ruffled edge. The picture is bright and airy, exposed for the petals, with fresh \
              clear natural colors. The paper and the ribbon are plain and unprinted, and the bouquet is alone in the \
              frame. No two blooms are quite alike: some are more open than others and some petal edges curl. The open \
@@ -610,17 +665,17 @@ mod tests {
             "{left}"
         );
         assert!(
-            table[3]["desc"]
+            table[4]["desc"]
                 .as_str()
                 .unwrap()
                 .ends_with(", turned to the right")
         );
         assert_eq!(
-            table[4]["desc"],
+            table[5]["desc"],
             "a thin airy sprig of white baby's breath, partly behind the larger flowers"
         );
         assert_eq!(
-            table[6]["desc"],
+            table[7]["desc"],
             "only soft bare paper and tissue, no flower here"
         );
     }
@@ -673,7 +728,15 @@ mod tests {
     // 이 모양의 장면 문장. 꽃은 빛과 상관없으니 짧게 적는다
     fn scene(form: Form, sunlit: bool) -> String {
         let (paper, ribbon) = ("brown kraft paper", "cream satin ribbon");
-        scene_text(form, paper, ribbon, "Exactly one red rose.", false, sunlit)
+        scene_text(
+            form,
+            paper,
+            ribbon,
+            "Exactly three red roses.",
+            3,
+            false,
+            sunlit,
+        )
     }
 
     #[test]
@@ -815,6 +878,57 @@ mod tests {
                 prompt.contains("Exactly one yellow sunflower <sunflower_1> rises out of the paper, the only flower."),
                 "{prompt}"
             );
+        }
+    }
+
+    #[test]
+    fn one_or_two_blooms_are_not_compared_with_others() {
+        // "두 송이도 서로 똑같지 않고 어떤 것은 더 피었다"고 적으면 한두 송이 주문에 꽃을 더 그리기도 했다
+        let compared = |form, lines: &[Line]| {
+            front_prompt(&job(form, KRAFT, lines), &row(form, lines, 0), 1)
+                .contains("No two blooms are quite alike")
+        };
+        let one = ("lisianthus", "lisianthus", "white", "white", "main", 1);
+        for form in [Form::Wings, Form::Sleeve] {
+            assert!(!compared(form, &[one]), "{form:?}");
+        }
+        // 안개꽃을 곁들여도 큰 꽃만 센다. 한 송이씩 두 가지도 두 송이다
+        let tulip = ("tulip", "tulip", "pink", "pink", "main", 1);
+        assert!(!compared(Form::Skirt, &[one, BREATH]));
+        assert!(!compared(Form::Skirt, &[one, tulip, BREATH]));
+        assert!(compared(Form::Skirt, &[ROSES]));
+        // 큰 꽃이 없는 안개꽃 다발은 그대로다
+        assert!(compared(Form::Skirt, &[BREATH]));
+    }
+
+    #[test]
+    fn one_or_two_blooms_among_sprigs_are_counted_again() {
+        // "꽃들이 서로 닿아 있다", "입구를 채운다"고 적으면 장미 한두 송이에 안개꽃을 곁들인 주문에 장미를 더 그렸다
+        for form in all_forms().filter(|f| f.shape() != Shape::Single) {
+            let text = |n| {
+                let lines = [("rose", "rose", "red", "red", "main", n), BREATH];
+                front_prompt(&job(form, KRAFT, &lines), &row(form, &lines, 2), 1)
+            };
+            let (one, two, three) = (text(1), text(2), text(3));
+            for (few, sentence) in [
+                (
+                    &one,
+                    " The single bloom sits in the middle with the small sprigs close around it",
+                ),
+                (
+                    &two,
+                    " The two blooms sit close together in the middle with the small sprigs around them",
+                ),
+            ] {
+                assert!(few.contains(sentence), "{form:?}: {few}");
+                for more in ["The blooms", "fill the opening", "No two blooms"] {
+                    assert!(!few.contains(more), "{form:?}: {few}");
+                }
+            }
+            assert!(!one.contains("larger flowers"), "{form:?}: {one}");
+            // 세 송이부터는 모양마다 다른 문장을 그대로 쓴다
+            assert!(three.contains(" The blooms "), "{form:?}: {three}");
+            assert!(three.contains("larger flowers"), "{form:?}: {three}");
         }
     }
 
