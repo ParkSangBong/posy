@@ -82,7 +82,7 @@ pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
 
     let liner = has_liner(areas.form, &job.input.wrapping);
     let flowers = flower_text(&groups, has_mains);
-    let mut text = scene_text(areas.form, paper, ribbon, &flowers, liner);
+    let mut text = scene_text(areas.form, paper, ribbon, &flowers, liner, sunlit(seed));
     let bare_desc = if liner {
         "only soft bare paper and tissue, no flower here".to_string()
     } else {
@@ -281,6 +281,29 @@ fn has_liner(form: Form, wrapping: &str) -> bool {
     wrapping != "white" && !matches!(form, Form::Cone | Form::Wings | Form::Sleeve)
 }
 
+/// 창가 햇빛으로 그릴 사진인지. 절반은 창틀 그림자가 지는 햇빛, 절반은 밝고 고른 빛이라 사진마다 분위기가 다르다
+fn sunlit(seed: u32) -> bool {
+    // 모양은 같은 seed의 첫 난수로 고른다. 그 난수를 또 쓰면 모양마다 빛이 정해지니 다른 데서 시작한다.
+    // seed는 32비트라, 2^32를 더하면 어떤 사진의 seed와도 겹치지 않는다
+    Rng::new(u64::from(seed) + (1 << 32)).next_f64() < 0.5
+}
+
+// 빛을 말하는 문장. 햇빛이면 그림자가 지는 곳까지 적는다: 누운 꽃다발은 바닥, 선 꽃다발은 벽
+fn light_text(form: Form, sunlit: bool) -> String {
+    if !sunlit {
+        return "The picture is bright and airy, exposed for the petals, with fresh clear natural colors."
+            .to_string();
+    }
+    let place = match form {
+        Form::Cone | Form::Diagonal | Form::FromAbove | Form::Envelope | Form::Wings => "surface",
+        _ => "wall",
+    };
+    format!(
+        "Low warm sunlight comes in through a window and throws soft blurred shadows of the window frame across the \
+         {place}, and the petals glow at their edges, with fresh clear natural colors."
+    )
+}
+
 // "ivory satin ribbon" → "an ivory satin ribbon"
 fn with_article(noun: &str) -> String {
     let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) {
@@ -337,8 +360,15 @@ fn number(n: usize) -> String {
 
 /// 모양마다 다른 설명: 어디서 어떻게 찍었는지, 종이를 어떻게 감쌌는지, 꽃이 어떻게 모였는지.
 /// "어떤 것은 더 작고", "줄지어 쏟아진다", "한둘은 떨어져"처럼 꽃이 더 있을 것 같은 말은 쓰지 않는다. 그 자리에 꽃을 더 그렸다
-/// `flowers`는 꽃을 세어 적은 문장, `liner`는 흰 속지를 한 겹 더 넣을지
-fn scene_text(form: Form, paper: &str, ribbon: &str, flowers: &str, liner: bool) -> String {
+/// `flowers`는 꽃을 세어 적은 문장, `liner`는 흰 속지를 한 겹 더 넣을지, `sunlit`은 창가 햇빛으로 그릴지
+fn scene_text(
+    form: Form,
+    paper: &str,
+    ribbon: &str,
+    flowers: &str,
+    liner: bool,
+    sunlit: bool,
+) -> String {
     let (a_ribbon, start_paper) = (capital(&with_article(ribbon)), capital(paper));
     let scene = match form {
         Form::Skirt => format!(
@@ -436,10 +466,10 @@ fn scene_text(form: Form, paper: &str, ribbon: &str, flowers: &str, liner: bool)
     } else {
         String::new()
     };
+    let light = light_text(form, sunlit);
     format!(
-        "{scene}{liner} The picture is bright and airy, exposed for the petals, with fresh clear natural colors. The paper \
-         and the ribbon are plain and unprinted, and the bouquet is alone in the frame. No two blooms are quite \
-         alike: some are more open than others and some petal edges curl."
+        "{scene}{liner} {light} The paper and the ribbon are plain and unprinted, and the bouquet is alone in the \
+         frame. No two blooms are quite alike: some are more open than others and some petal edges curl."
     )
 }
 
@@ -447,7 +477,7 @@ fn scene_text(form: Form, paper: &str, ribbon: &str, flowers: &str, liner: bool)
 mod tests {
     use super::*;
     use bouquet_core::areas::{Area, FlowerArea};
-    use bouquet_core::form::forms_of;
+    use bouquet_core::form::{forms_of, seed_for};
     use bouquet_core::input::{BouquetInput, ItemInput, Shape, Size};
     use std::collections::BTreeSet;
 
@@ -553,7 +583,8 @@ mod tests {
         let mut areas = row(Form::TallBack, &lines, 1);
         // 한가운데 꽃은 방향을 seed로 고르므로, 양옆으로 벌려 문장이 정해지게 한다
         areas.flowers[1].area = [310, 700, 410, 780];
-        let prompt = front_prompt(&job(Form::TallBack, KRAFT, &lines), &areas, 7);
+        // 2는 밝고 고른 빛이 나오는 seed다
+        let prompt = front_prompt(&job(Form::TallBack, KRAFT, &lines), &areas, 2);
         let (text, table) = split(&prompt);
         assert_eq!(
             text,
@@ -636,6 +667,72 @@ mod tests {
         // 고깔과 날개는 글에 이미 속지가 있고, 한 송이 소매에 넣으면 찢긴 종이처럼 나왔다
         for form in [Form::Cone, Form::Wings, Form::Sleeve] {
             assert_eq!(liners(form, "black"), 0, "{form:?}");
+        }
+    }
+
+    // 이 모양의 장면 문장. 꽃은 빛과 상관없으니 짧게 적는다
+    fn scene(form: Form, sunlit: bool) -> String {
+        let (paper, ribbon) = ("brown kraft paper", "cream satin ribbon");
+        scene_text(form, paper, ribbon, "Exactly one red rose.", false, sunlit)
+    }
+
+    #[test]
+    fn half_of_the_photos_of_every_shape_get_window_sunlight() {
+        // 모양은 같은 seed의 첫 난수로 고른다. 빛까지 그 난수로 고르면 어떤 모양은 늘 햇빛이 된다
+        for form in all_forms() {
+            let sunny = (0..200)
+                .filter(|i| sunlit(seed_for(form, i * 1000)))
+                .count();
+            assert!((70..=130).contains(&sunny), "{form:?} {sunny}/200");
+        }
+    }
+
+    #[test]
+    fn the_seed_decides_the_light() {
+        let (job, areas) = (
+            job(Form::Skirt, KRAFT, &[ROSES]),
+            row(Form::Skirt, &[ROSES], 1),
+        );
+        for seed in 0..50 {
+            let prompt = front_prompt(&job, &areas, seed);
+            assert_eq!(
+                prompt.contains("shadows of the window frame"),
+                sunlit(seed),
+                "{seed}"
+            );
+        }
+    }
+
+    #[test]
+    fn sunlight_falls_on_the_wall_or_on_the_surface_the_bouquet_lies_on() {
+        for form in all_forms() {
+            let place = match form {
+                Form::Cone | Form::Diagonal | Form::FromAbove | Form::Envelope | Form::Wings => {
+                    "surface"
+                }
+                _ => "wall",
+            };
+            let light = format!(
+                " Low warm sunlight comes in through a window and throws soft blurred shadows of the window frame \
+                 across the {place}, and the petals glow at their edges, with fresh clear natural colors. The paper \
+                 and the ribbon are plain"
+            );
+            let text = scene(form, true);
+            assert!(text.contains(&light), "{form:?} {text}");
+            // 고른 빛과 햇빛을 함께 말하면 어느 쪽도 아니게 된다
+            assert!(!text.contains("bright and airy"), "{form:?}");
+        }
+    }
+
+    #[test]
+    fn the_other_photos_keep_the_bright_even_light() {
+        for form in all_forms() {
+            let text = scene(form, false);
+            assert!(
+                text.contains(" The picture is bright and airy, "),
+                "{form:?}"
+            );
+            assert!(!text.contains("window frame"), "{form:?}");
         }
     }
 
