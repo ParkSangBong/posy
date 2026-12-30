@@ -12,6 +12,8 @@ const LYING: &[Form] = &[Form::Cone, Form::Diagonal, Form::FromAbove, Form::Enve
 /// Phase 35(angle-3): 정면 사진(photo-4)이 실제 사진에 가까워지자 30도 문장으로는 카메라가 거의 돌지 않았다.
 /// 45도 + 돌았을 때 보일 모습 + "같은 사진이면 안 된다"로 33장 모두 돌았다. 빛·배경은 정면 그대로 따른다.
 /// Phase 43(angle-4): 누운 꽃다발은 세워 둔 꽃다발의 문장으로 돌지 않아서, 탁자를 돌아가 앉은 높이에서 본 문장을 쓴다
+/// Phase 45(angle-5): "왼쪽 가장자리의 꽃이 앞으로 온다"를 사진의 가장자리로 읽고, 가늘고 작은 꽃다발 옆에 꽃을 더 그리기도 했다.
+/// 꽃다발의 그쪽 꽃이 카메라에 가장 가깝다고 적는다
 pub fn angle_prompt(job: &Job) -> String {
     let side = job.view.as_str();
     let far = if job.view == View::Right {
@@ -36,8 +38,8 @@ pub fn angle_prompt(job: &Job) -> String {
             "Show the exact same bouquet photographed from a clearly different camera position. The camera has \
              moved about 45 degrees around the bouquet to its {side} and is slightly higher, looking down at about \
              20 degrees; the bouquet still stands upright in the same place. Because the camera moved, the bouquet \
-             is now seen from its {side} side: the wrapping and ribbon are seen at an angle, the flowers on the {side} \
-             edge come to the front, and some flowers partly hide others."
+             is now seen from its {side} side: the wrapping and ribbon are seen at an angle, the flowers on that side \
+             of the bouquet are nearest to the camera, and some flowers partly hide others."
         )
     };
     format!(
@@ -158,9 +160,9 @@ mod tests {
             "Show the exact same bouquet photographed from a clearly different camera position. The camera has \
              moved about 45 degrees around the bouquet to its left and is slightly higher, looking down at about \
              20 degrees; the bouquet still stands upright in the same place. Because the camera moved, the bouquet \
-             is now seen from its left side: the wrapping and ribbon are seen at an angle, the flowers on the left \
-             edge come to the front, and some flowers partly hide others. It must not look like the same photo as \
-             before. Keep exactly 3 cream roses and 4 hot pink roses, plus white baby's breath. \
+             is now seen from its left side: the wrapping and ribbon are seen at an angle, the flowers on that side \
+             of the bouquet are nearest to the camera, and some flowers partly hide others. It must not look like \
+             the same photo as before. Keep exactly 3 cream roses and 4 hot pink roses, plus white baby's breath. \
              Do not change the flower types, colors or count, and do not add or remove any flowers. \
              Keep the same brown kraft paper and ribbon, the same light and the same background, \
              realistic photo."

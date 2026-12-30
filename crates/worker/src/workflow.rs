@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 pub const WORKFLOW_VERSION: &str = "flux3-image-klein-fp8/photo-6";
 
 /// 각도 사진(정면 사진을 다른 각도로 다시 그리기) 버전
-pub const ANGLE_WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/angle-4";
+pub const ANGLE_WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/angle-5";
 
 /// 사진을 저장하는 노드 번호. `wait_for_output`에 넘긴다
 pub const SAVE_NODE: &str = "16";
