@@ -65,6 +65,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         catalog_view: Arc::new(catalog_view),
         library: Arc::new(library),
         sketches: Arc::default(),
+        drafts: Arc::default(),
         worker_token: worker_token.map(Arc::from),
         proxy_secret: proxy_secret.map(Arc::from),
         waker: topic.map(|t| Arc::new(Waker::on_cloud_run(t))),

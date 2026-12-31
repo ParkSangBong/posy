@@ -28,6 +28,8 @@ pub enum ApiError {
     IpLimit,
     /// 오늘 모양 그림을 그릴 몫을 다 썼다. 웹은 모양 고르기 없이 바로 사진을 만들게 한다
     SketchLimit,
+    /// 오늘 모양을 사진으로 바꿀 몫을 다 썼다. 웹은 그림을 그대로 둔다
+    DraftLimit,
     /// 서버 쪽 문제. 자세한 내용은 로그에만 남기고 응답에는 숨긴다
     Internal(String),
 }
@@ -75,6 +77,11 @@ impl IntoResponse for ApiError {
             ApiError::SketchLimit => (
                 StatusCode::TOO_MANY_REQUESTS,
                 Json(json!({ "error": "sketch_limit" })),
+            )
+                .into_response(),
+            ApiError::DraftLimit => (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({ "error": "draft_limit" })),
             )
                 .into_response(),
             ApiError::Internal(detail) => {

@@ -21,6 +21,7 @@ async fn app(pool: &PgPool) -> axum::Router {
         // 카탈로그 응답에는 꽃 재료가 필요 없다
         library: Arc::new(render::assets::AssetLibrary::default()),
         sketches: Arc::default(),
+        drafts: Arc::default(),
         worker_token: None,
         proxy_secret: None,
         waker: None,
