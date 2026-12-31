@@ -33,7 +33,7 @@ posy에서는 이걸 고르면
 
 | 꽃 고르기 | 모양 고르기 | 결과 (사진화 중) | 결과 (AI 사진) |
 |---|---|---|---|
-| <img src="docs/images/web-builder.jpg" width="220" alt="꽃 고르기 화면: 종류·크기·꽃 목록과 아래 송이 수·예상 가격 바"> | <img src="docs/images/web-shapes.jpg" width="220" alt="모양 고르기 화면: 같은 꽃을 네 가지 모양으로 그린 그림과 모양 더 보기 버튼"> | <img src="docs/images/web-pending.jpg" width="220" alt="결과 화면: 고른 밑그림과 사진을 만들 차례를 기다린다는 안내"> | <img src="docs/images/web-result.jpg" width="220" alt="결과 화면: AI 사진, 사진·밑그림 전환, 꽃다발 제목"> |
+| <img src="docs/images/web-builder.jpg" width="220" alt="꽃 고르기 화면: 종류·크기·꽃 목록과 아래 송이 수·예상 가격 바"> | <img src="docs/images/web-shapes.jpg" width="220" alt="모양 고르기 화면: 같은 꽃을 네 가지 모양으로 보여 주는 작은 AI 사진과 모양 더 보기 버튼"> | <img src="docs/images/web-pending.jpg" width="220" alt="결과 화면: 고른 작은 AI 사진과 큰 사진을 만들 차례를 기다린다는 안내"> | <img src="docs/images/web-result.jpg" width="220" alt="결과 화면: 큰 AI 사진, 사진·밑그림 전환, 왼쪽·정면·오른쪽 보기, 꽃다발 제목"> |
 
 - 꽃을 고르면 아래 바에 송이 수와 크기별 권장 범위가 보이고, 서버가 거절할 송이 수면 버튼이 막혀요.
 - 모양 고르기는 같은 꽃을 네 가지 모양으로 그려 보여 줘요. 데스크톱이 켜져 있으면 그림이 한 장씩 작은 AI 사진으로 바뀌고(시험에서 네 장에 40초쯤), 바뀌기 전에 골라도 돼요. "모양 더 보기"로 열 가지까지 볼 수 있고, 고른 하나만 큰 사진으로 만들어요.
