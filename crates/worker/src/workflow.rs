@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 pub const WORKFLOW_VERSION: &str = "flux3-image-klein-fp8/photo-7";
 
 /// 각도 사진(정면 사진을 다른 각도로 다시 그리기) 버전
-pub const ANGLE_WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/angle-5";
+pub const ANGLE_WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/angle-6";
 
 /// 모양 고르는 화면의 작은 사진 버전. 글은 정면 사진과 같다
 pub const DRAFT_WORKFLOW_VERSION: &str = "flux3-image-klein-fp8/draft-1";
