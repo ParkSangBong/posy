@@ -5,10 +5,10 @@ use comfy::{flux3, qwen};
 use serde_json::{Map, Value};
 
 /// 정면 사진 버전(모델·설정·글). 사진과 함께 저장한다. 모델이나 설정, 글의 틀, 자리 표의 규칙을 바꾸면 올린다
-pub const WORKFLOW_VERSION: &str = "flux3-image-klein-fp8/photo-5";
+pub const WORKFLOW_VERSION: &str = "flux3-image-klein-fp8/photo-6";
 
 /// 각도 사진(정면 사진을 다른 각도로 다시 그리기) 버전
-pub const ANGLE_WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/angle-4";
+pub const ANGLE_WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/angle-5";
 
 /// 사진을 저장하는 노드 번호. `wait_for_output`에 넘긴다
 pub const SAVE_NODE: &str = "16";
