@@ -20,6 +20,7 @@
    - (Phase 39 보충) 내용을 빼는 표는 `scripts/db-backup.filter` 한곳에 적는다: `preview_requests`, `recommend_requests`,
      `recommend_jobs`. 처음에는 스크립트 안에 `preview_requests` 하나만 적혀 있어서, Phase 32에서 추천 표 두 개가 생긴 뒤
      추천 요청 IP와 문장이 백업에 들어갔다. 표를 새로 만들면 백업할지 정하기 전까지 `crates/db/tests/backup.rs`가 실패한다.
+     Phase 46에서 생긴 `drafts`(모양 고르는 화면의 작은 사진)도 뺀다. 개인정보는 없지만 하루 뒤 지울 사진이다.
    - `postgres:18` 이미지 안에서 돌려 서버와 버전을 맞춘다.
 2. **비공개 GCS 버킷 `posy-prod-516520-db-backups`(서울)에 올린다.**
    공개 접근 막음, 균일한 버킷 수준 접근, 30일 지난 파일 자동 삭제.
