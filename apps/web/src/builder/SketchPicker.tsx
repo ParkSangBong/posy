@@ -1,14 +1,17 @@
 "use client";
 // 모양 고르는 화면(ADR-0024): 고른 꽃을 여러 모양으로 그린 작은 그림을 보여 주고, 고른 하나만 사진으로 만든다.
-// 그림은 서버(POST /api/sketches)가 그리고 저장하지 않는다. 사진을 만들 때 고른 그림의 모양과 seed를 보내면 같은 꽃다발이 된다
+// 그림은 서버(POST /api/sketches)가 그리고 저장하지 않는다. 사진을 만들 때 고른 그림의 모양과 seed를 보내면 같은 꽃다발이 된다.
+// 데스크톱이 켜져 있으면 그림이 10초에 한 장씩 작은 AI 사진으로 바뀐다(ADR-0026). 기다리지 않고 골라도 된다
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createPreview, drawSketches } from "@/api/client";
 import { DAILY_LIMIT_MESSAGE, IP_LIMIT_MESSAGE, errorMessage } from "@/api/messages";
 import type { CatalogView } from "@/api/types/CatalogView";
+import type { SketchesRequest } from "@/api/types/SketchesRequest";
 import type { SketchView } from "@/api/types/SketchView";
 import { bouquetTitle } from "@/result/title";
+import { type DraftNews, DraftPage } from "./DraftPage";
 import { type Selection, toInput } from "./selection";
 
 // 그림 받기의 지금 상태. loading이면 skip번째 그림부터 받는 중이다
@@ -18,6 +21,23 @@ type Phase =
   | { kind: "failed" }
   /** 서버가 만들 수 없는 꽃다발이라고 했다(422). 꽃을 다시 골라야 한다 */
   | { kind: "rejected" };
+
+// 그림 위에 사진을 겹쳐 서서히 나타나게 한다. 다 받기 전에는 투명해서 뒤의 그림이 보인다
+function FadeInPhoto({ src }: { src: string }) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    // API가 이미 작은 사진으로 만들어 주어 next/image의 변환을 거치지 않는다
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt=""
+      onLoad={() => setLoaded(true)}
+      className={`absolute inset-0 size-full object-cover transition-opacity duration-700 motion-reduce:transition-none ${
+        loaded ? "opacity-100" : "opacity-0"
+      }`}
+    />
+  );
+}
 
 export function SketchPicker({
   selection,
@@ -36,16 +56,33 @@ export function SketchPicker({
   const [chosen, setChosen] = useState(0);
   const [phase, setPhase] = useState<Phase>({ kind: "loading", skip: 0 });
   const [errors, setErrors] = useState<string[]>([]);
+  // 그림을 받은 요청들. 같은 요청으로 작은 AI 사진을 맡긴다
+  const [drawn, setDrawn] = useState<SketchesRequest[]>([]);
+  // 그림 번호(화면의 첫 그림 skip) → 그 묶음의 사진 소식
+  const [news, setNews] = useState<Record<number, DraftNews>>({});
+  // useCallback: 다시 그려도 같은 함수라, DraftPage의 useEffect가 다시 실행되지 않는다
+  const onNews = useCallback(
+    (skip: number, latest: DraftNews) => setNews((all) => ({ ...all, [skip]: latest })),
+    [],
+  );
+  const photos: Record<number, string | null> = {};
+  for (const { skip } of drawn) {
+    news[skip]?.photos.forEach((url, i) => (photos[skip + i] = url));
+  }
+  const working = Object.values(news).some((n) => n.working);
+  const hasPhoto = Object.values(photos).some((url) => url !== null);
 
   useEffect(() => {
     if (phase.kind !== "loading") return;
     const controller = new AbortController();
-    drawSketches({ input: toInput(selection), start, skip: phase.skip }, controller.signal).then(
+    const request = { input: toInput(selection), start, skip: phase.skip };
+    drawSketches(request, controller.signal).then(
       (result) => {
         // 화면을 떠나 취소됐으면 늦게 온 답은 버린다
         if (controller.signal.aborted) return;
         if (result.ok) {
           setSketches((shown) => [...shown, ...result.data.sketches]);
+          setDrawn((all) => [...all, request]);
           setPhase({ kind: "idle" });
         } else if (result.error.kind === "invalid") {
           setErrors(result.error.report.errors.map((e) => errorMessage(e, catalog)));
@@ -61,6 +98,11 @@ export function SketchPicker({
   // 한 장도 그리지 못했으면(하루 몫을 다 썼거나 서버 문제) 모양 고르기 없이 바로 만들게 한다
   const direct = phase.kind === "failed" && sketches.length === 0;
   const sketch: SketchView | undefined = sketches[chosen];
+
+  let notice = "";
+  if (phase.kind === "loading") notice = "모양을 그리는 중이에요";
+  else if (working) notice = "그림을 AI 사진으로 바꾸고 있어요";
+  else if (hasPhoto) notice = "사진은 AI가 만들었어요. 실제 꽃다발과 다를 수 있어요.";
 
   const router = useRouter();
   const [making, setMaking] = useState(false);
@@ -131,6 +173,7 @@ export function SketchPicker({
                   {/* 서버가 본문에 넣어 보낸 작은 PNG(data: 주소)라 next/image로 바꿀 것이 없다 */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={s.image} alt="" className="block aspect-[4/5] w-full object-cover" />
+                  {photos[i] && <FadeInPhoto src={photos[i]} />}
                   {selected && (
                     <span className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-full bg-accent text-white">
                       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -147,12 +190,16 @@ export function SketchPicker({
               ))}
           </div>
         )}
-        {phase.kind === "loading" && (
-          // role="status": 화면 읽기 프로그램이 조용히 읽어 준다
-          <p role="status" className="text-center text-[13px] text-muted">
-            모양을 그리는 중이에요
+        {!direct && (
+          // role="status": 화면 읽기 프로그램이 조용히 읽어 준다.
+          // 알릴 것이 없어도 한 줄을 비워 둔다. 누르려던 "모양 더 보기"가 안내에 밀려 움직이지 않는다
+          <p role="status" className="min-h-5 text-center text-[13px] text-muted">
+            {notice}
           </p>
         )}
+        {drawn.map((request) => (
+          <DraftPage key={request.skip} request={request} onNews={onNews} />
+        ))}
         {phase.kind === "failed" && !direct && (
           <p className="text-center text-[13px] text-muted">그림을 더 그리지 못했어요. 잠시 뒤 다시 눌러 주세요.</p>
         )}
