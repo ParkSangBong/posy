@@ -10,12 +10,22 @@ pub const WORKFLOW_VERSION: &str = "flux3-image-klein-fp8/photo-6";
 /// 각도 사진(정면 사진을 다른 각도로 다시 그리기) 버전
 pub const ANGLE_WORKFLOW_VERSION: &str = "qwen-image-edit-2511-q4km-lightning4/angle-5";
 
+/// 모양 고르는 화면의 작은 사진 버전. 글은 정면 사진과 같다
+pub const DRAFT_WORKFLOW_VERSION: &str = "flux3-image-klein-fp8/draft-1";
+
 /// 사진을 저장하는 노드 번호. `wait_for_output`에 넘긴다
 pub const SAVE_NODE: &str = "16";
 
 /// `prompt`(글과 자리 표)대로 정면 사진을 그려 저장하는 워크플로
 pub fn front_workflow(prompt: &str, seed: u64) -> Value {
-    saving(flux3::photo_nodes(prompt, seed), flux3::IMAGE_NODE)
+    let nodes = flux3::photo_nodes(prompt, seed, flux3::FULL);
+    saving(nodes, flux3::IMAGE_NODE)
+}
+
+/// 같은 사진을 작고 빠르게 그려 저장하는 워크플로
+pub fn draft_workflow(prompt: &str, seed: u64) -> Value {
+    let nodes = flux3::photo_nodes(prompt, seed, flux3::DRAFT);
+    saving(nodes, flux3::IMAGE_NODE)
 }
 
 /// 업로드한 정면 사진 `front`를 `prompt`대로 다른 각도에서 다시 그려 저장하는 워크플로

@@ -12,7 +12,8 @@ use crate::job::{Job, View};
 use crate::jpeg::png_to_jpeg;
 use crate::prompt::angle_prompt;
 use crate::workflow::{
-    ANGLE_WORKFLOW_VERSION, SAVE_NODE, WORKFLOW_VERSION, angle_workflow, front_workflow,
+    ANGLE_WORKFLOW_VERSION, DRAFT_WORKFLOW_VERSION, SAVE_NODE, WORKFLOW_VERSION, angle_workflow,
+    draft_workflow, front_workflow,
 };
 
 /// 사진화를 기다리는 방법
@@ -62,8 +63,12 @@ pub async fn process_job(
     let seed = photo_seed(job);
     let (png, version) = match job.view {
         View::Front => (
-            front_photo(comfy, job, seed, options).await,
+            front_photo(comfy, job, seed, options, front_workflow).await,
             WORKFLOW_VERSION,
+        ),
+        View::Draft => (
+            front_photo(comfy, job, seed, options, draft_workflow).await,
+            DRAFT_WORKFLOW_VERSION,
         ),
         View::Left | View::Right => {
             let front = api.front_photo(job).await?;
@@ -94,19 +99,21 @@ pub async fn process_job(
     }
 }
 
-// 정면 사진을 글과 자리 표만으로 그린다. 실패하면 이유
+// 정면 사진을 글과 자리 표만으로 그린다. 실패하면 이유.
+// workflow_of: 글과 seed로 워크플로를 만드는 함수(큰 사진이면 front_workflow, 작은 사진이면 draft_workflow)
 async fn front_photo(
     comfy: &comfy::Client,
     job: &Job,
     seed: u32,
     options: &PhotoOptions,
+    workflow_of: fn(&str, u64) -> Value,
 ) -> Result<Vec<u8>, String> {
     // ok_or: 값이 없으면(None) 이 에러로 바꾼다
     let areas = job
         .areas
         .as_ref()
         .ok_or("꽃 자리 표가 없는 작업이다 (예전 버전의 API나 예전 엔진의 미리보기)")?;
-    let workflow = front_workflow(&front_prompt(job, areas, seed), u64::from(seed));
+    let workflow = workflow_of(&front_prompt(job, areas, seed), u64::from(seed));
     draw(comfy, &workflow, options)
         .await
         .map_err(|e| e.to_string())
@@ -150,7 +157,9 @@ mod tests {
     use crate::job::View;
     use crate::jpeg::test_png;
     use crate::prompt::angle_prompt;
-    use crate::workflow::{ANGLE_WORKFLOW_VERSION, SAVE_NODE, WORKFLOW_VERSION};
+    use crate::workflow::{
+        ANGLE_WORKFLOW_VERSION, DRAFT_WORKFLOW_VERSION, SAVE_NODE, WORKFLOW_VERSION, draft_workflow,
+    };
     use serde_json::json;
     use wiremock::matchers::{body_bytes, header, method, path, path_regex, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -292,6 +301,42 @@ mod tests {
         let job = job(7, 2);
         let prompt = front_prompt(&job, job.areas.as_ref().unwrap(), 8);
         assert_eq!(workflow["prompt"], front_workflow(&prompt, 8));
+    }
+
+    #[tokio::test]
+    async fn a_draft_is_drawn_small_from_the_same_text() {
+        let mut draft = job(7, 1);
+        draft.view = View::Draft;
+        draft.preview_id = "Ab3dE6gH9k-2".into();
+        let api = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/api/worker/jobs/Ab3dE6gH9k-2/complete"))
+            .and(query_param("view", "draft"))
+            .and(header("content-type", "image/jpeg"))
+            .and(header("x-workflow-version", DRAFT_WORKFLOW_VERSION))
+            .and(header("x-photo-seed", "7"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(1)
+            .mount(&api)
+            .await;
+        let comfy = fake_comfy(finished()).await;
+        let outcome = process_job(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &draft,
+            &fast(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(outcome, Outcome::Done { photo_seed: 7 });
+
+        // 고른 뒤에 만드는 큰 사진과 글도 seed도 같고, 크기와 단계만 다르다
+        let requests = comfy.received_requests().await.unwrap();
+        let queued = requests.iter().find(|r| r.url.path() == "/prompt").unwrap();
+        let workflow: serde_json::Value = serde_json::from_slice(&queued.body).unwrap();
+        let big = job(7, 1);
+        let prompt = front_prompt(&big, big.areas.as_ref().unwrap(), 7);
+        assert_eq!(workflow["prompt"], draft_workflow(&prompt, 7));
     }
 
     #[tokio::test]
