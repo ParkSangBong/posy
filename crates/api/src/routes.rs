@@ -21,6 +21,7 @@ use time::{OffsetDateTime, UtcOffset};
 use ts_rs::TS;
 
 use crate::catalog::CatalogView;
+use crate::drafts::{DraftGate, get_draft_photo, get_drafts, post_drafts};
 use crate::error::ApiError;
 use crate::guard::{CLIENT_IP_HEADER, require_proxy};
 use crate::preview::create_preview_for;
@@ -43,6 +44,8 @@ pub struct AppState {
     pub library: Arc<AssetLibrary>,
     /// 모양 그림을 하루에 몇 번, 동시에 몇 명까지 그릴지 지킨다
     pub sketches: Arc<SketchGate>,
+    /// 한 사람이 하루에 몇 번까지 모양을 사진으로 볼지 지킨다
+    pub drafts: Arc<DraftGate>,
     /// 워커 API 토큰(`Authorization: Bearer …`). 없으면 워커 API를 모두 거절한다
     pub worker_token: Option<Arc<str>>,
     /// 웹 서버만 아는 비밀값(`x-posy-proxy-secret`). 없으면(로컬 개발) 공개 경로를 검사하지 않는다(ADR-0011)
@@ -63,6 +66,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/price", post(post_price))
         // 모양 고르는 화면의 작은 그림들(Phase 41). 저장하지 않는다
         .route("/api/sketches", post(post_sketches))
+        // 그 그림들을 진짜 사진으로 바꾸기(Phase 46): 묶음을 만들고, 끝난 사진을 물어 간다
+        .route("/api/drafts", post(post_drafts))
+        .route("/api/drafts/{id}", get(get_drafts))
+        .route("/api/drafts/{id}/{position}", get(get_draft_photo))
         .route("/api/previews/{id}", get(get_preview))
         .route("/api/previews/{id}/guide.png", get(get_guide))
         .route("/api/previews/{id}/photo", get(get_photo))
@@ -320,7 +327,7 @@ async fn get_photo(
 }
 
 // 한 번 만든 밑그림·사진은 바뀌지 않는다 → 1년 동안 다시 묻지 않아도 된다(immutable)
-fn immutable_image(content_type: &'static str, bytes: Vec<u8>) -> Response {
+pub(crate) fn immutable_image(content_type: &'static str, bytes: Vec<u8>) -> Response {
     (
         [
             (header::CONTENT_TYPE, content_type),

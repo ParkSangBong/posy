@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { SketchView } from "@/api/types/SketchView";
+import { recallDraft } from "@/result/chosenDraft";
 import type { Selection } from "./selection";
 import { SketchPicker } from "./SketchPicker";
 
@@ -42,13 +43,28 @@ const down: Answer = async () => {
 };
 const never: Answer = () => new Promise(() => {});
 
-// 경로마다 차례로 답하는 가짜 API. 보낸 본문을 경로별로 모아 돌려준다
-function stubApi(answers: { sketches: Answer[]; previews?: Answer }) {
-  const sent = { sketches: [] as Record<string, unknown>[], previews: [] as unknown[] };
+// 경로마다 차례로 답하는 가짜 API. 보낸 본문을 경로별로 모아 돌려준다.
+// drafts: 작은 사진 맡기기의 답(없으면 하루 몫이 찼다고 답한다), progress: 끝난 사진을 물을 때마다의 답(다 쓰면 마지막 것)
+function stubApi(answers: { sketches: Answer[]; previews?: Answer; drafts?: Answer[]; progress?: Answer[] }) {
+  const sent = {
+    sketches: [] as Record<string, unknown>[],
+    previews: [] as unknown[],
+    drafts: [] as Record<string, unknown>[],
+    asked: [] as string[],
+  };
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string, init: RequestInit) => {
+      if (url.startsWith("/api/drafts/")) {
+        sent.asked.push(url);
+        const progress = answers.progress ?? [never];
+        return progress[Math.min(sent.asked.length, progress.length) - 1]();
+      }
       const body = JSON.parse(init.body as string);
+      if (url === "/api/drafts") {
+        sent.drafts.push(body);
+        return (answers.drafts?.[sent.drafts.length - 1] ?? ok({ error: "draft_limit" }, 429))();
+      }
       if (url === "/api/previews") {
         sent.previews.push(body);
         return (answers.previews ?? never)();
@@ -61,7 +77,7 @@ function stubApi(answers: { sketches: Answer[]; previews?: Answer }) {
 }
 
 function show(selection = roses, onBack = () => {}) {
-  render(<SketchPicker selection={selection} catalog={catalog} onBack={onBack} />);
+  return render(<SketchPicker selection={selection} catalog={catalog} onBack={onBack} />);
 }
 
 const cards = () => within(screen.getByRole("group", { name: "모양" })).queryAllByRole("button");
@@ -76,6 +92,7 @@ const moreButton = () => screen.queryByRole("button", { name: "모양 더 보기
 afterEach(() => {
   vi.unstubAllGlobals();
   replace.mockClear();
+  sessionStorage.clear();
 });
 
 describe("SketchPicker: 그림 보여 주기", () => {
@@ -97,7 +114,8 @@ describe("SketchPicker: 그림 보여 주기", () => {
     await vi.waitFor(() => expect(cards()).toHaveLength(4));
     expect(within(card(3)).getByRole("presentation").getAttribute("src")).toBe("data:image/png;base64,3");
     expect(chosen()).toEqual(["모양 1"]);
-    expect(screen.queryByRole("status")).toBeNull();
+    // 알릴 것이 없어도 안내 자리는 비워 둔다. 나중에 안내가 나타날 때 "모양 더 보기"가 밀리지 않는다
+    expect(screen.getByRole("status").textContent).toBe("");
     // 고른 꽃과 0번째부터, 32비트 난수로 시작한다
     expect(sent.sketches).toHaveLength(1);
     expect(sent.sketches[0]).toMatchObject({ input: { shape: "round", size: "s", items: roses.items }, skip: 0 });
@@ -152,6 +170,195 @@ describe("SketchPicker: 그림 보여 주기", () => {
     fireEvent.click(screen.getByRole("button", { name: "꽃 다시 고르기" }));
 
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SketchPicker: 그림을 AI 사진으로 바꾸기", () => {
+  const set = (id: string) => ok({ id }, 201);
+  // 네 장 가운데 앞에서 n장이 끝난 상태. making이면 다음 장을 만드는 중이다
+  const ready = (id: string, n: number, making = true) =>
+    ok({
+      drafts: [0, 1, 2, 3].map((i) =>
+        i < n
+          ? { status: "done", url: `/api/drafts/${id}/${i}` }
+          : { status: making && i === n ? "running" : "queued", url: null },
+      ),
+    });
+  const four = [ok({ sketches: drawn(1, FOUR) })];
+  // 그림 카드에 겹쳐 놓인 작은 사진의 주소. 아직 없으면 null
+  const photoIn = (n: number) => card(n).querySelector('img[src^="/api/drafts/"]')?.getAttribute("src") ?? null;
+  const photos = () => cards().map((_, i) => photoIn(i + 1));
+  const WORKING = "그림을 AI 사진으로 바꾸고 있어요";
+  const MADE_BY_AI = "사진은 AI가 만들었어요. 실제 꽃다발과 다를 수 있어요.";
+
+  // 가짜 시계를 1초씩 돌린다. act는 끝날 때 화면을 다시 그리므로, 1초마다 나눠야 새로 그린 화면의 일이 이어진다
+  const pass = async (seconds: number) => {
+    for (let i = 0; i <= seconds; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(i === 0 ? 0 : 1000);
+        // 응답의 json()은 여러 번에 나눠 끝난다
+        for (let j = 0; j < 5; j++) await new Promise((resolve) => setImmediate(resolve));
+      });
+    }
+  };
+
+  beforeEach(() => {
+    // setImmediate는 진짜로 남겨 두고 settle에서 쓴다
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("그림과 같은 요청으로 맡기고, 2초마다 물어 끝난 장부터 사진으로 바꾼다", async () => {
+    const sent = stubApi({
+      sketches: four,
+      drafts: [set("Ab3dE6gH9k")],
+      progress: [ready("Ab3dE6gH9k", 0), ready("Ab3dE6gH9k", 1), ready("Ab3dE6gH9k", 4)],
+    });
+    show();
+    await pass(0);
+    expect(cards()).toHaveLength(4);
+    expect(sent.drafts).toEqual(sent.sketches);
+    expect(photos()).toEqual([null, null, null, null]);
+
+    await pass(2);
+    expect(photos()).toEqual([null, null, null, null]);
+    expect(screen.getByRole("status").textContent).toBe(WORKING);
+
+    await pass(2);
+    expect(photos()).toEqual(["/api/drafts/Ab3dE6gH9k/0", null, null, null]);
+    // 그림은 뒤에 그대로 있다. 사진을 받지 못해도 빈칸이 되지 않는다
+    expect(card(1).querySelector('img[src^="data:"]')).not.toBeNull();
+
+    await pass(2);
+    expect(photos().every((p) => p !== null)).toBe(true);
+    expect(screen.getByRole("status").textContent).toBe(MADE_BY_AI);
+  });
+
+  test("네 장이 다 끝나면 더 묻지 않는다. 만들지 못한 장은 그림으로 남는다", async () => {
+    const finished = ok({
+      drafts: [
+        { status: "done", url: "/api/drafts/Ab3dE6gH9k/0" },
+        { status: "failed", url: null },
+        { status: "done", url: "/api/drafts/Ab3dE6gH9k/2" },
+        { status: "done", url: "/api/drafts/Ab3dE6gH9k/3" },
+      ],
+    });
+    const sent = stubApi({ sketches: four, drafts: [set("Ab3dE6gH9k")], progress: [finished] });
+    show();
+    await pass(2);
+    expect(photos()).toEqual(["/api/drafts/Ab3dE6gH9k/0", null, "/api/drafts/Ab3dE6gH9k/2", "/api/drafts/Ab3dE6gH9k/3"]);
+    await pass(60);
+    expect(sent.asked).toHaveLength(1);
+  });
+
+  test.each([
+    ["하루 몫 429", ok({ error: "draft_limit" }, 429)],
+    ["서버 에러 500", ok({ error: "internal" }, 500)],
+    ["아직 없는 경로 404", ok({ error: "not_found" }, 404)],
+    ["닿지 않음", down],
+  ])("맡기지 못하면(%s) 그림을 그대로 두고 아무 말도 하지 않는다", async (_, answer) => {
+    const sent = stubApi({ sketches: four, drafts: [answer] });
+    show();
+    await pass(10);
+    expect(cards()).toHaveLength(4);
+    expect(sent.asked).toHaveLength(0);
+    expect(screen.getByRole("status").textContent).toBe("");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(makeButton().disabled).toBe(false);
+  });
+
+  test("데스크톱이 꺼져 있으면 바꾸는 중이라고 하지 않고, 90초 뒤에는 그만 묻는다", async () => {
+    const sent = stubApi({
+      sketches: four,
+      drafts: [set("Ab3dE6gH9k")],
+      progress: [ready("Ab3dE6gH9k", 0, false)],
+    });
+    show();
+    await pass(30);
+    expect(screen.getByRole("status").textContent).toBe("");
+    await pass(70);
+    const asked = sent.asked.length;
+    await pass(60);
+    expect(sent.asked).toHaveLength(asked);
+  });
+
+  test("잠깐 닿지 않아도 이어서 묻는다", async () => {
+    stubApi({
+      sketches: four,
+      drafts: [set("Ab3dE6gH9k")],
+      progress: [down, down, ready("Ab3dE6gH9k", 4)],
+    });
+    show();
+    await pass(6);
+    expect(photos().every((p) => p !== null)).toBe(true);
+  });
+
+  test("화면을 떠나면 그만 묻는다", async () => {
+    const sent = stubApi({
+      sketches: four,
+      drafts: [set("Ab3dE6gH9k")],
+      progress: [ready("Ab3dE6gH9k", 0)],
+    });
+    const { unmount } = show();
+    await pass(4);
+    unmount();
+    const asked = sent.asked.length;
+    await pass(20);
+    expect(sent.asked).toHaveLength(asked);
+  });
+
+  test("더 보기로 나온 그림도 따로 맡겨 바꾼다", async () => {
+    const sent = stubApi({
+      sketches: [...four, ok({ sketches: drawn(5, FOUR) })],
+      drafts: [set("Ab3dE6gH9k"), set("Zz3dE6gH9k")],
+      progress: [ready("Ab3dE6gH9k", 4), ready("Zz3dE6gH9k", 4)],
+    });
+    show();
+    await pass(2);
+    fireEvent.click(moreButton()!);
+    await pass(2);
+    expect(cards()).toHaveLength(8);
+    expect(sent.drafts[1]).toEqual({ ...sent.drafts[0], skip: 4 });
+    expect(photoIn(1)).toBe("/api/drafts/Ab3dE6gH9k/0");
+    expect(photoIn(5)).toBe("/api/drafts/Zz3dE6gH9k/0");
+  });
+
+  test("사진으로 바뀌어도 고른 표시는 그대로고, 고른 모습의 seed로 큰 사진을 만든다", async () => {
+    const sent = stubApi({
+      sketches: four,
+      drafts: [set("Ab3dE6gH9k")],
+      progress: [ready("Ab3dE6gH9k", 4)],
+    });
+    show();
+    await pass(0);
+    fireEvent.click(card(3));
+    await pass(2);
+    expect(chosen()).toEqual(["모양 3"]);
+    fireEvent.click(makeButton());
+    expect(sent.previews).toEqual([
+      { input: { shape: "one_side", size: "s", wrapping: "kraft", items: roses.items }, seed: 3 },
+    ]);
+  });
+
+  test.each([
+    ["사진으로 바뀐 모양을 고르면 그 사진을", 2, "/api/drafts/Ab3dE6gH9k/1"],
+    ["아직 그림인 모양을 고르면 아무것도", 3, null],
+  ])("%s 결과 화면에 넘긴다", async (_, n, url) => {
+    stubApi({
+      sketches: four,
+      previews: ok({ id: "new123XYZ0", seed: n, reused: false, warnings: [], guide_url: "/x" }, 201),
+      drafts: [set("Ab3dE6gH9k")],
+      progress: [ready("Ab3dE6gH9k", 2)],
+    });
+    show();
+    await pass(2);
+    fireEvent.click(card(n));
+    fireEvent.click(makeButton());
+    await pass(0);
+    expect(replace).toHaveBeenCalledWith("/p/new123XYZ0");
+    expect(recallDraft("new123XYZ0")).toBe(url);
   });
 });
 

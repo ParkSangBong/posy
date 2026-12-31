@@ -19,8 +19,8 @@
 | 공유 링크 추측 | 막힘 | 미리보기 주소는 암호용 난수로 만든 10글자다. 남의 꽃다발 주소를 번호 매기듯 찾아낼 수 없다 |
 | 오류 메시지 | 짧음 | 없는 주소는 `{"error":"not_found"}`만 준다. 내부 정보를 보여 주지 않는다 |
 | 사진 바꿔치기 | 토큰으로 막음 | 사진은 `WORKER_TOKEN`이 있어야 올릴 수 있다. PNG·JPEG가 아니면 거절한다 |
-| 남용(비용) | 막힘 | 새 미리보기 하루 200개, 모양 그림은 서버마다 하루 1,000번(Phase 41, [ADR-0024](adr/0024-pick-a-form.md)), Cloud Run 최대 2대, 예산 5,000원에서 자동 차단 |
-| 남용(한 사람이 독차지) | 막힘 (Phase 17) | 새 미리보기를 IP당 최근 24시간 50개로 제한한다. 넘으면 429 `ip_limit`. 원래 IP를 24시간만 DB에 두고 지운다([ADR-0011](adr/0011-proxy-guard.md)) |
+| 남용(비용) | 막힘 | 새 미리보기 하루 200개, 모양 그림은 서버마다 하루 1,000번(Phase 41, [ADR-0024](adr/0024-pick-a-form.md)), 모양을 작은 AI 사진으로 바꾸기는 하루 100번(Phase 46, [ADR-0026](adr/0026-pick-from-photos.md)), Cloud Run 최대 2대, 예산 5,000원에서 자동 차단 |
+| 남용(한 사람이 독차지) | 막힘 (Phase 17) | 새 미리보기를 IP당 최근 24시간 50개로 제한한다. 넘으면 429 `ip_limit`. 원래 IP를 24시간만 DB에 두고 지운다([ADR-0011](adr/0011-proxy-guard.md)). 작은 AI 사진은 서버마다 IP당 10번이고, 횟수는 서버 메모리에서만 세고 저장하지 않는다 |
 | 아주 무거운 요청 하나 | 막힘 (2026-12-30) | 꽃은 크기마다 정한 송이 수까지, 잎 소재는 모두 합쳐 50줄기까지만 받고 넘으면 그리기 전에 거절한다. 그전에는 잎의 수를 막지 않아, 몇만 줄기를 그리게 해서 서버를 멈출 수 있었다 |
 | Cloud Run 주소 | 거절함 (Phase 17) | 웹 서버가 붙인 비밀 헤더가 없으면 API가 403으로 거절한다. 주소 자체는 열려 있다. `/api/health`와 워커 경로는 따로 둔다 |
 | 보안 헤더 | 됨 (Phase 15) | 페이지 응답에 CSP(`unsafe-inline`), `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy를 걸고 `x-powered-by`를 없앴다([ADR-0010](adr/0010-security-headers.md)). 운영에서는 웹을 거친 `/api` 응답에도 붙는다. Cloud Run 주소로 직접 부르면 붙지 않는다 |
@@ -129,6 +129,8 @@ CSP는 Next.js가 넣는 인라인 스크립트 때문에 잘못 걸면 사이�
   GitHub 예약 실행은 몇 시간씩 늦어서 지우기를 맡기지 않는다. Scheduler 호출이 실패하면 메일 없이 로그에만 남고, 그만큼 더 남는다.
 - 위 표들(`preview_requests`, `recommend_requests`, `recommend_jobs`)의 내용은 매일 받는 DB 백업에 넣지 않는다
   (`scripts/db-backup.filter`, [ADR-0014](adr/0014-db-backup.md), Phase 39).
+- 모양 고르는 화면의 작은 사진(`drafts`)에는 누가 맡겼는지 남기지 않는다. 하루가 지나면 다음에 누가 맡길 때 지우고, 백업에도 넣지
+  않는다(Phase 46).
 - 운영자가 운영 DB에서 직접 하는 일 중 삭제는 `just delete-preview`로만 해서 `deletions`에 남긴다.
   시드 넣기는 GitHub의 시드 파일 변경과 Deploy API 실행 기록으로 따라갈 수 있다.
 - 관리 감사 로그 보기: `gcloud logging read 'logName:"cloudaudit.googleapis.com%2Factivity"' --freshness=30d --limit=20`

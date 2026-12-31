@@ -82,7 +82,10 @@ pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
     }
 
     let liner = has_liner(areas.form, &job.input.wrapping);
-    let flowers = flower_text(&groups, has_mains);
+    let mut flowers = flower_text(&groups, has_mains);
+    if areas.form == Form::Wings {
+        flowers += stem_text(&groups);
+    }
     let mut text = scene_text(
         areas.form,
         paper,
@@ -180,6 +183,15 @@ fn flower_text(groups: &[Group], has_mains: bool) -> String {
         _ => {
             format!("Exactly {what} fill the opening of the paper, and they are the only flowers.")
         }
+    }
+}
+
+// 날개 모양에서는 꽃대가 다 보인다. 거베라와 카라는 꽃대에 잎이 없는데, 잎이 있다고 적으면 없는 잎을 그렸다
+fn stem_text(groups: &[Group]) -> &'static str {
+    if groups.iter().any(|g| matches!(g.slug, "gerbera" | "calla")) {
+        " Its long smooth green stem has no leaves and runs down into the paper."
+    } else {
+        " Its long green stem with a few of its own leaves runs down into the paper."
     }
 }
 
@@ -503,8 +515,8 @@ fn scene_text(
         Form::Wings => format!(
             "Full-color indoor photograph taken from above, a single-stem flower gift lying on a light gray table, \
              soft daylight. White tissue opens like two wings around the stem inside a small cone of {paper} \
-             <paper_1>. {flowers} Its long green stem with a few of its own leaves runs down into the paper. Thin \
-             natural twine <ribbon_1> is wound around the narrow end, and a loose piece of twine lies beside it."
+             <paper_1>. {flowers} Thin natural twine <ribbon_1> is wound around the narrow end, and a loose piece of \
+             twine lies beside it."
         ),
         Form::Sleeve => format!(
             "Full-color indoor photograph, a single-stem flower gift standing upright against a plain pale wall, soft \
@@ -930,6 +942,32 @@ mod tests {
             assert!(three.contains(" The blooms "), "{form:?}: {three}");
             assert!(three.contains("larger flowers"), "{form:?}: {three}");
         }
+    }
+
+    #[test]
+    fn a_flower_without_stem_leaves_is_not_given_any() {
+        // 거베라와 카라는 꽃대에 잎이 없는데, 잎이 있다고 적어서 없는 잎을 그렸다
+        let stem = |slug: &'static str| {
+            let one = [(slug, slug, "white", "white", "main", 1)];
+            front_prompt(
+                &job(Form::Wings, KRAFT, &one),
+                &row(Form::Wings, &one, 0),
+                1,
+            )
+        };
+        for slug in ["gerbera", "calla"] {
+            let text = stem(slug);
+            assert!(
+                text.contains(
+                    " Its long smooth green stem has no leaves and runs down into the paper."
+                ),
+                "{text}"
+            );
+            assert!(!text.contains("its own leaves"), "{text}");
+        }
+        assert!(stem("rose").contains(
+            " Its long green stem with a few of its own leaves runs down into the paper."
+        ));
     }
 
     #[test]

@@ -144,15 +144,10 @@ pub async fn post_sketches(
 /// 한 번에 보여 주는 그림 수
 const PAGE: usize = 4;
 
-fn draw(
-    state: &AppState,
-    input: &BouquetInput,
-    start: u32,
-    skip: u32,
-) -> Result<Vec<SketchView>, RenderError> {
-    let hex = wrapping_hex(state, &input.wrapping);
+/// 한 화면에 나오는 그림들: 모양까지 정한 입력과 배치 seed.
+/// 그림(`draw`)과 작은 사진(`drafts`)이 같은 꽃다발이 되게 함께 쓴다
+pub(crate) fn page(input: &BouquetInput, start: u32, skip: u32) -> Vec<(BouquetInput, u32)> {
     let page = browse_order(input.shape).len().min(PAGE) as u32;
-    // Result의 모음도 collect할 수 있다: 하나라도 Err면 그 에러를, 아니면 Ok(Vec)를 준다
     (skip..skip + page)
         .map(|index| {
             let (form, seed) = browse(input.shape, start, index);
@@ -160,10 +155,26 @@ fn draw(
                 shape: form.shape(),
                 ..input.clone()
             };
+            (input, seed)
+        })
+        .collect()
+}
+
+fn draw(
+    state: &AppState,
+    input: &BouquetInput,
+    start: u32,
+    skip: u32,
+) -> Result<Vec<SketchView>, RenderError> {
+    let hex = wrapping_hex(state, &input.wrapping);
+    // Result의 모음도 collect할 수 있다: 하나라도 Err면 그 에러를, 아니면 Ok(Vec)를 준다
+    page(input, start, skip)
+        .into_iter()
+        .map(|(input, seed)| {
             let scene = layout(&input, &state.catalog, u64::from(seed));
             let png = svg_to_small_png(&scene_svg(&scene, &state.library, &hex)?)?;
             Ok(SketchView {
-                shape: form.shape(),
+                shape: input.shape,
                 seed,
                 image: data_url(&png),
             })

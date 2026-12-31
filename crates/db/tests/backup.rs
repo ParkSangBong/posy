@@ -41,7 +41,7 @@ async fn every_table_is_either_backed_up_or_left_out(pool: PgPool) {
     assert_eq!(
         BTreeSet::from_iter(tables),
         decided,
-        "새 표는 백업할지 정한다: 개인정보가 있으면 db-backup.filter에, 없으면 BACKED_UP에 적는다"
+        "새 표는 백업할지 정한다: 개인정보가 있거나 곧 지울 내용이면 db-backup.filter에, 아니면 BACKED_UP에 적는다"
     );
 }
 

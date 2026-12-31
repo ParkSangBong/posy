@@ -44,6 +44,14 @@ test("정면과 옆에서 본 사진을 어느 AI가 만드는지 알린다", ()
   expect(text).toContain("옆에서 본 사진은 AI(Qwen-Image-Edit)가");
 });
 
+test("모양 고르는 화면의 작은 사진도 AI가 만들고 하루 한도가 있다고 알린다", () => {
+  render(<TermsPage />);
+  const text = document.body.textContent ?? "";
+
+  expect(text).toContain("모양을 고르는 화면의 작은 사진도 같은 AI(FLUX 3 Image Klein)가");
+  expect(text).toContain("하루에 사진으로 볼 수 있는 횟수에는 한도가 있");
+});
+
 test("예상 가격은 어림값이라 실제 가격과 다를 수 있다고 알린다", () => {
   render(<TermsPage />);
   const text = document.body.textContent ?? "";

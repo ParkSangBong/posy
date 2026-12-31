@@ -5,7 +5,7 @@ import Link from "next/link";
 export const metadata: Metadata = { title: "이용 안내" };
 
 const CONTACT_EMAIL = "privacy@quitelog.com";
-const EFFECTIVE_DATE = "2026년 12월 30일";
+const EFFECTIVE_DATE = "2026년 12월 31일";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -32,7 +32,8 @@ export default function TermsPage() {
       <Section title="2. AI로 만든 사진">
         <p>
           정면 사진은 AI(FLUX 3 Image Klein)가 고른 모양과 꽃 배치대로 그리고, 옆에서 본 사진은 AI(Qwen-Image-Edit)가
-          정면 사진을 보고 다시 그립니다. 실제 꽃다발과 다를 수 있고, 송이 수가 조금 다르게 보일 수도 있습니다. 꽃
+          정면 사진을 보고 다시 그립니다. 모양을 고르는 화면의 작은 사진도 같은 AI(FLUX 3 Image Klein)가 그리며,
+          하루에 사진으로 볼 수 있는 횟수에는 한도가 있습니다. 실제 꽃다발과 다를 수 있고, 송이 수가 조금 다르게 보일 수도 있습니다. 꽃
           종류와 송이 수는 결과 화면의 &ldquo;고른 꽃&rdquo; 목록이 기준입니다. 저장한 사진 오른쪽 아래에는
           &ldquo;posy · AI 생성&rdquo; 표시가 붙습니다.
         </p>
@@ -96,6 +97,8 @@ export default function TermsPage() {
       <Section title="10. 시행일과 변경">
         <p>이 안내는 {EFFECTIVE_DATE}부터 적용합니다. 바뀌면 이 페이지에 변경 내용을 적습니다.</p>
         <ul className="list-disc pl-5">
+          <li>2026년 12월 31일: AI로 만든 사진에 모양을 고르는 화면의 작은 사진을 더했습니다.</li>
+          <li>2026년 12월 30일: 정면 사진을 만드는 AI의 이름을 바꾸었습니다.</li>
           <li>2026년 12월 17일: 3. 한 문장 추천을 더했습니다.</li>
           <li>2026년 12월 16일: 책임의 범위의 예상 가격 안내를 고르는 화면까지 넓혔습니다.</li>
           <li>2026년 12월 15일: 책임의 범위에 예상 가격 안내를 더했습니다.</li>

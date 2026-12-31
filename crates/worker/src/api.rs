@@ -41,11 +41,11 @@ impl ApiClient {
         }
     }
 
-    /// 작업 하나를 가져온다. 할 일이 없으면(204) None. 각도 사진도 만들 수 있다고 알린다(angles=true)
+    /// 작업 하나를 가져온다. 할 일이 없으면(204) None. 각도 사진과 작은 사진도 만들 수 있다고 알린다
     pub async fn claim(&self) -> Result<Option<Job>, ApiError> {
         let response = self
             .http
-            .post(self.url("/api/worker/jobs/claim?angles=true"))
+            .post(self.url("/api/worker/jobs/claim?angles=true&drafts=true"))
             .bearer_auth(&self.token)
             // 본문이 없는 POST에도 Content-Length: 0을 붙인다. 없으면 Cloud Run 앞단이 411로 거절한다
             // (reqwest는 빈 본문만으로는 이 헤더를 붙이지 않는다)
@@ -244,6 +244,7 @@ mod tests {
             .and(header("content-length", "0"))
             // 각도 사진도 만들 수 있다고 알린다
             .and(query_param("angles", "true"))
+            .and(query_param("drafts", "true"))
             .respond_with(ResponseTemplate::new(200).set_body_json(job_json()))
             .expect(1)
             .mount(&server)

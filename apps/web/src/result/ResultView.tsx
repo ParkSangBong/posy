@@ -2,10 +2,11 @@
 // 결과 화면 본문. 사진화 상태 확인(polling)과 버튼 동작이 있어 브라우저에서 돈다
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { warningMessage } from "@/api/messages";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PreviewView } from "@/api/types/PreviewView";
+import { recallDraft } from "./chosenDraft";
 import { cautionWarnings, chosenFlowers } from "./flowers";
 import { formatPriceRange } from "./price";
 import { bouquetSubtitle, bouquetTitle } from "./title";
@@ -22,6 +23,9 @@ const ANGLES = [
   { view: "right", label: "오른쪽" },
 ] as const;
 type Angle = (typeof ANGLES)[number]["view"];
+
+// 고른 작은 사진은 화면을 연 뒤로 바뀌지 않는다. 지켜볼 것이 없으니 그만두기 함수만 돌려준다
+const neverChanges = () => () => {};
 
 function Note({ children }: { children: React.ReactNode }) {
   return (
@@ -54,13 +58,20 @@ export function ResultView({
   const photoUrl = photo.status === "done" ? (angleUrl ?? photo.url) : null;
   const showingPhoto = photoUrl !== null && !showGuide;
   const showingAngle = showingPhoto && angleUrl !== null;
-  const imageUrl = showingPhoto ? photoUrl : preview.guide_url;
   // AI 사진은 저장할 때 "posy · AI 생성" 글자와 AI 메타데이터가 붙은 저장용 주소로 받는다(밑그림은 그대로)
-  const saveUrl = showingPhoto && photoUrl ? `${photoUrl}${photoUrl.includes("?") ? "&" : "?"}download=1` : imageUrl;
+  const saveUrl =
+    showingPhoto && photoUrl ? `${photoUrl}${photoUrl.includes("?") ? "&" : "?"}download=1` : preview.guide_url;
   // 기다리는 동안의 안내. 지난 시간은 상태를 새로 받을 때마다 다시 잰다
   const elapsedSec = (checkedAt - Date.parse(preview.created_at)) / 1000;
   const wait =
     photo.status === "queued" || photo.status === "running" ? waitNotice(photo.status, elapsedSec) : null;
+  // 모양을 작은 AI 사진으로 골랐으면, 큰 사진을 기다리는 동안 그 사진을 보여 준다.
+  // useSyncExternalStore: 브라우저에만 있는 값을 읽는다. 서버가 그릴 때는 셋째 함수(null)를 써서 서로 어긋나지 않는다
+  const chosenDraft = useSyncExternalStore(neverChanges, () => recallDraft(preview.id), () => null);
+  const [draftLost, setDraftLost] = useState(false);
+  const draftUrl = wait !== null && !draftLost ? chosenDraft : null;
+  const imageUrl = showingPhoto ? photoUrl : (draftUrl ?? preview.guide_url);
+  const imageKind = showingPhoto ? "AI 사진" : draftUrl !== null ? "작은 AI 사진" : "밑그림";
 
   // 링크 공유: 휴대폰은 공유 창(Web Share), 없으면 주소 복사
   const [shareNotice, setShareNotice] = useState<string | null>(null);
@@ -115,10 +126,12 @@ export function ResultView({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={imageUrl}
-              alt={`${title} 꽃다발 ${showingPhoto ? "AI 사진" : "밑그림"}`}
+              alt={`${title} 꽃다발 ${imageKind}`}
+              // 작은 사진은 하루 뒤 지운다. 받지 못하면 밑그림을 보여 준다
+              onError={draftUrl !== null ? () => setDraftLost(true) : undefined}
               className="block aspect-[4/5] w-full object-cover"
             />
-            {showingPhoto && (
+            {(showingPhoto || draftUrl !== null) && (
               <span className="absolute top-3 left-3 rounded-full bg-ink/70 px-2.5 py-1 text-xs font-medium text-white">
                 AI 사진
               </span>

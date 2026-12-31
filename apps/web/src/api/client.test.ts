@@ -2,9 +2,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   createPreview,
   createRecommend,
+  createDrafts,
   drawSketches,
   estimatePrice,
   fetchCatalog,
+  getDrafts,
   getPreview,
   getRecommend,
 } from "./client";
@@ -229,6 +231,33 @@ describe("drawSketches", () => {
       body: JSON.stringify({ input, start: 9, skip: 4 }),
       signal,
     });
+  });
+});
+
+describe("createDrafts, getDrafts", () => {
+  test("그림을 받을 때와 같은 본문을 POST하고 묶음 번호를 돌려준다", async () => {
+    const fetchMock = stubFetch(201, { id: "Ab3dE6gH9k" });
+    const signal = new AbortController().signal;
+
+    await expect(createDrafts({ input, start: 9, skip: 4 }, signal)).resolves.toEqual({
+      ok: true,
+      data: { id: "Ab3dE6gH9k" },
+    });
+    expect(fetchMock).toHaveBeenCalledWith("/api/drafts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ input, start: 9, skip: 4 }),
+      signal,
+    });
+  });
+
+  test("묶음 번호로 끝난 사진을 묻는다", async () => {
+    const drafts = [{ status: "done", url: "/api/drafts/Ab3dE6gH9k/0" }];
+    const fetchMock = stubFetch(200, { drafts });
+    const signal = new AbortController().signal;
+
+    await expect(getDrafts("Ab3dE6gH9k", signal)).resolves.toEqual({ ok: true, data: { drafts } });
+    expect(fetchMock).toHaveBeenCalledWith("/api/drafts/Ab3dE6gH9k", { signal });
   });
 });
 

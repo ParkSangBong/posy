@@ -23,7 +23,8 @@ pub struct Job {
     pub areas: Option<Areas>,
 }
 
-/// 사진의 각도. 정면은 글과 자리 표로 새로 그리고, 왼쪽·오른쪽은 정면 사진을 다시 그린다
+/// 사진의 각도. 정면은 글과 자리 표로 새로 그리고, 왼쪽·오른쪽은 정면 사진을 다시 그린다.
+/// Draft는 모양 고르는 화면에 보여 줄 작은 정면 사진이다
 // enum: 정해진 값 중 하나. rename_all이 JSON의 "left"를 View::Left로 읽고, 모르는 글자는 읽기 오류가 된다.
 // Default + #[default]: 값이 없을 때 쓸 기본값(Front)
 #[derive(Debug, Clone, Copy, PartialEq, Default, Deserialize)]
@@ -33,6 +34,7 @@ pub enum View {
     Front,
     Left,
     Right,
+    Draft,
 }
 
 impl View {
@@ -42,6 +44,7 @@ impl View {
             View::Front => "front",
             View::Left => "left",
             View::Right => "right",
+            View::Draft => "draft",
         }
     }
 }
@@ -79,6 +82,13 @@ mod tests {
             job["view"] = json!(view);
         }
         job
+    }
+
+    #[test]
+    fn a_small_photo_for_the_shape_screen_is_a_draft() {
+        let job: Job = serde_json::from_value(job_json(Some("draft"))).unwrap();
+        assert_eq!(job.view, View::Draft);
+        assert_eq!(job.view.as_str(), "draft");
     }
 
     #[test]

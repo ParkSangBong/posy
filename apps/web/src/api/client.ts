@@ -2,6 +2,8 @@
 // 실패도 throw하지 않고 값으로 돌려줘서, 화면이 kind별로 나눠 처리하게 한다.
 import type { CatalogView } from "./types/CatalogView";
 import type { CreatePreviewRequest } from "./types/CreatePreviewRequest";
+import type { DraftsCreated } from "./types/DraftsCreated";
+import type { DraftsView } from "./types/DraftsView";
 import type { PreviewCreated } from "./types/PreviewCreated";
 import type { PreviewView } from "./types/PreviewView";
 import type { BouquetInput } from "./types/BouquetInput";
@@ -116,6 +118,24 @@ export function drawSketches(
     body: JSON.stringify(body),
     signal,
   });
+}
+
+/** 같은 요청으로 그린 그림들을 작은 AI 사진으로 바꿔 달라고 맡긴다. 하루 몫이 다 차면 실패(429)한다 */
+export function createDrafts(
+  body: SketchesRequest,
+  signal?: AbortSignal,
+): Promise<ApiResult<DraftsCreated>> {
+  return request("", "/api/drafts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
+/** 끝난 작은 사진을 묻는다. 서버는 이렇게 묻는 동안만 남은 사진을 만든다(화면을 떠나면 멈춘다) */
+export function getDrafts(id: string, signal?: AbortSignal): Promise<ApiResult<DraftsView>> {
+  return request("", `/api/drafts/${encodeURIComponent(id)}`, { signal });
 }
 
 /** 한 문장 추천 요청. 201이면 작업 id. 하루 30번을 넘으면 ip_limit */

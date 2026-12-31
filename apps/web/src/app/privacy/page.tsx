@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "개인정보처리방침" };
 
 // 보호책임자 연락처. 개인 메일이 공개되지 않도록 posy 전용 주소를 쓴다
 const CONTACT_EMAIL = "privacy@quitelog.com";
-const EFFECTIVE_DATE = "2026년 12월 17일";
+const EFFECTIVE_DATE = "2026년 12월 31일";
 
 // 처리 위탁과 국외 이전 표의 한 줄
 const processors = [
@@ -36,8 +36,8 @@ export default function PrivacyPage() {
       <Section title="1. 처리하는 정보와 목적">
         <ul className="list-disc pl-5">
           <li>
-            IP 주소: 한 사람이 하루 생성 한도를 다 써 버리지 않도록, 새 미리보기를 만들거나 한 문장 추천을 요청할 때
-            IP당 개수를 세는 데 씁니다.
+            IP 주소: 한 사람이 하루 생성 한도를 다 써 버리지 않도록, 새 미리보기를 만들거나, 모양을 AI 사진으로 보거나,
+            한 문장 추천을 요청할 때 IP당 개수를 세는 데 씁니다.
           </li>
           <li>한 문장 추천에 쓴 문장: 꽃다발을 추천하는 데 씁니다. 이름이나 연락처는 쓰지 말아 주세요.</li>
           <li>접속 기록(접속 시각, 요청 주소, 브라우저 정보, IP 주소가 포함될 수 있음): 서비스 운영과 오류·공격 확인에 씁니다.</li>
@@ -51,6 +51,10 @@ export default function PrivacyPage() {
       <Section title="2. 보유 기간과 파기">
         <ul className="list-disc pl-5">
           <li>IP 주소(데이터베이스): 24시간이 지나면 지웁니다.</li>
+          <li>
+            모양을 AI 사진으로 볼 때 센 IP 주소: 데이터베이스에 저장하지 않고 서버의 메모리에서만 셉니다. 쓰는 사람이
+            없으면 서버가 곧 꺼지고, 그때 함께 사라집니다.
+          </li>
           <li>한 문장 추천에 쓴 문장: 7일이 지나면 지웁니다. 추천한 꽃다발과 고른 이유는 남깁니다.</li>
           <li>접속 기록: Vercel 1시간, Google Cloud 30일이 지나면 자동으로 지워집니다.</li>
           <li>
@@ -94,7 +98,10 @@ export default function PrivacyPage() {
       </Section>
 
       <Section title="5. 쿠키">
-        <p>쿠키를 쓰지 않습니다. 분석 도구와 광고도 없습니다.</p>
+        <p>
+          쿠키를 쓰지 않습니다. 분석 도구와 광고도 없습니다. 모양을 고른 뒤 큰 사진을 기다리는 동안 보여 주려고, 고른
+          작은 사진의 주소를 브라우저 탭에 잠깐 둡니다. 서버로 보내지 않고 탭을 닫으면 사라집니다.
+        </p>
       </Section>
 
       <Section title="6. AI 사진과 추천">
@@ -127,6 +134,10 @@ export default function PrivacyPage() {
       <Section title="10. 시행일과 변경">
         <p>이 방침은 {EFFECTIVE_DATE}부터 적용합니다. 바뀌면 이 페이지에 변경 내용을 적습니다.</p>
         <ul className="list-disc pl-5">
+          <li>
+            2026년 12월 31일: 모양을 AI 사진으로 볼 때 IP로 횟수를 세는 것과, 고른 작은 사진의 주소를 브라우저 탭에 잠깐
+            두는 것을 더했습니다.
+          </li>
           <li>2026년 12월 17일: 한 문장 추천에 쓴 문장(7일 보관)과 추천을 만드는 곳을 더했습니다.</li>
           <li>
             2026년 12월 15일: 삭제를 요청한 뒤 백업에 남는 기간(최대 30일), 지웠다는 기록, 지울 수 없는 사본에 대한
