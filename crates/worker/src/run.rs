@@ -7,6 +7,7 @@ use tokio::sync::watch;
 
 use crate::api::ApiClient;
 use crate::gpu::{MIN_FREE_MIB, RECOMMEND_MIN_FREE_MIB, can_work};
+use crate::job::View;
 use crate::process::{Outcome, PhotoOptions, process_job};
 use crate::pubsub::Signal;
 use crate::recommend::{RecommendOutcome, process_recommend};
@@ -81,6 +82,8 @@ impl IdleBackoff {
 pub enum VramCheck {
     /// 확인하지 않는다 (맥에서 SSH 터널로 돌릴 때. 맥에는 nvidia-smi가 없다)
     Off,
+    /// 방금 작은 사진을 만들어 우리 모델이 올라가 있다. 남은 VRAM이 적은 것이 당연하니 보지 않는다
+    Warm,
     /// nvidia-smi로 읽은 남은 VRAM(MiB). 읽지 못했으면 None
     Read(Option<u64>),
 }
@@ -103,6 +106,8 @@ pub enum Tick {
     /// 할 일이 없다
     Idle,
     Processed(Outcome),
+    /// 작은 사진을 하나 만들었다. 이어서 올 사진을 위해 모델을 올려 둔 채다
+    Drafted(Outcome),
     /// 추천 작업을 하나 처리했다
     Recommended(RecommendOutcome),
     /// API에 닿지 않았다
@@ -119,15 +124,22 @@ pub async fn tick(
     recommender: Option<&Recommender>,
     vram: VramCheck,
 ) -> Tick {
+    let warm = vram == VramCheck::Warm;
     let vram_for_recommend = match vram {
-        VramCheck::Off => true,
+        // 우리 모델이면 내리고 쓰면 된다
+        VramCheck::Off | VramCheck::Warm => true,
         VramCheck::Read(free) => can_work(free, RECOMMEND_MIN_FREE_MIB),
     };
     if let Some(r) = recommender
         && vram_for_recommend
         && r.ollama.is_up().await
     {
-        match api.claim_recommend().await {
+        let claimed = api.claim_recommend().await;
+        // 추천 모델이 들어갈 자리를 비운다. 추천 작업이 없으면(Ok(None)) 올려 둔 모델을 계속 쓴다
+        if warm && !matches!(claimed, Ok(None)) {
+            unload(comfy).await;
+        }
+        match claimed {
             Ok(Some(job)) => {
                 tracing::info!(recommend = %job.id, attempt = job.attempt, "추천 시작");
                 return match process_recommend(api, &r.ollama, &r.model, &job).await {
@@ -149,20 +161,36 @@ pub async fn tick(
     if !comfy.is_up().await {
         return Tick::ComfyDown;
     }
-    let job = match api.claim().await {
+    let claimed = api.claim().await;
+    // 이어서 할 일이 같은 모델을 쓰는 정면 사진이 아니면, 작은 사진을 만들며 올려 둔 모델을 내린다.
+    // matches!의 if: 모양이 맞고 이 조건까지 참일 때만 true
+    if warm && !matches!(&claimed, Ok(Some(job)) if matches!(job.view, View::Front | View::Draft)) {
+        unload(comfy).await;
+    }
+    let job = match claimed {
         Ok(Some(job)) => job,
         Ok(None) => return Tick::Idle,
         Err(e) => return Tick::ApiDown(e.to_string()),
     };
     tracing::info!(preview = %job.preview_id, view = job.view.as_str(), attempt = job.attempt, "사진화 시작");
     let processed = process_job(api, comfy, &job, photo).await;
-    // 성공이든 실패든 모델을 내려 VRAM을 비운다. 사용자가 바로 다른 프로그램을 켜도 모자라지 않게
-    if let Err(e) = comfy.free_memory().await {
-        tracing::warn!(error = %e, "ComfyUI VRAM을 비우지 못했다");
+    // 작은 사진은 네 장이 잇달아 온다. 장마다 모델을 다시 올리면 5초씩 더 걸려서, 다음 바퀴까지 올려 둔다.
+    // 그 밖에는 성공이든 실패든 내려서 VRAM을 비운다. 사용자가 바로 다른 프로그램을 켜도 모자라지 않게
+    let drafted = job.view == View::Draft && processed.is_ok();
+    if !drafted {
+        unload(comfy).await;
     }
     match processed {
+        Ok(outcome) if drafted => Tick::Drafted(outcome),
         Ok(outcome) => Tick::Processed(outcome),
         Err(e) => Tick::ApiDown(e.to_string()),
+    }
+}
+
+// ComfyUI에 올려 둔 모델을 내린다. 실패해도 사진은 이미 올렸으니 경고만 남긴다
+async fn unload(comfy: &comfy::Client) {
+    if let Err(e) = comfy.free_memory().await {
+        tracing::warn!(error = %e, "ComfyUI VRAM을 비우지 못했다");
     }
 }
 
@@ -182,18 +210,23 @@ pub async fn run(
         options.signal_gap,
         options.token_max_age,
     );
+    // 바로 앞에서 작은 사진을 만들어 모델이 올라가 있는가
+    let mut warm = false;
     while !*stop.borrow() {
         // cfg!(windows): Windows용으로 빌드했으면 true. 데스크톱 worker.exe는 GPU 옆에서 돌고,
         // 맥 워커는 SSH 터널로 돌아 nvidia-smi가 없으므로 Windows에서만 확인한다
-        let vram = if cfg!(windows) {
+        let vram = if warm {
+            VramCheck::Warm
+        } else if cfg!(windows) {
             VramCheck::Read(crate::gpu::read_free_mib())
         } else {
             VramCheck::Off
         };
         let tick = tick(api, comfy, &options.photo, recommender, vram).await;
+        warm = matches!(tick, Tick::Drafted(_));
         let wait = match &tick {
             // 하나 끝냈으면 쉬지 않고 다음 작업을 본다
-            Tick::Processed(outcome) => {
+            Tick::Processed(outcome) | Tick::Drafted(outcome) => {
                 tracing::info!(?outcome, "작업 끝");
                 idle.reset();
                 Duration::ZERO
@@ -240,6 +273,9 @@ pub async fn run(
                 _ = stop.changed() => {}
             }
         }
+    }
+    if warm {
+        unload(comfy).await;
     }
     tracing::info!("워커를 멈춘다");
 }
@@ -288,8 +324,13 @@ mod tests {
     }
 
     fn a_job() -> ResponseTemplate {
+        a_job_of("front")
+    }
+
+    fn a_job_of(view: &str) -> ResponseTemplate {
         ResponseTemplate::new(200).set_body_json(json!({
             "preview_id": "Ab3dE6gH9k",
+            "view": view,
             "input": { "shape": "single", "size": null, "wrapping": "kraft",
                        "items": [{ "flower": "rose", "color": "red", "stems": 1 }] },
             "seed": 7, "attempt": 1,
@@ -594,6 +635,117 @@ mod tests {
         };
         tokio::join!(running, stopper);
         // fake_api의 claim mock은 expect(2..): 서버가 사라질 때 2번 이상 불렸는지 확인한다
+    }
+
+    // ---- 작은 사진 이어 만들기 (Phase 46). 네 장이 잇달아 오므로 그동안은 모델을 내리지 않는다 ----
+
+    // 가져간 작업이 `claim`일 때 한 바퀴. 모델 내리기(/free)가 정확히 `frees`번 불려야 한다
+    async fn tick_with(claim: ResponseTemplate, vram: VramCheck, frees: u64) -> Tick {
+        let api = fake_api(claim, 1).await;
+        // 각도 사진의 재료인 정면 사진
+        Mock::given(method("GET"))
+            .and(path("/api/previews/Ab3dE6gH9k/photo"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes([0xff, 0xd8, 0xff]))
+            .mount(&api)
+            .await;
+        let comfy = comfy_with_free(ResponseTemplate::new(200), frees).await;
+        tick(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &fast().photo,
+            None,
+            vram,
+        )
+        .await
+    }
+
+    const DONE: Outcome = Outcome::Done { photo_seed: 7 };
+
+    #[tokio::test]
+    async fn a_draft_leaves_the_model_loaded_for_the_next_one() {
+        let first = tick_with(a_job_of("draft"), VramCheck::Read(Some(7_000)), 0).await;
+        assert_eq!(first, Tick::Drafted(DONE));
+        // 우리 모델이 올라가 있어 남은 VRAM이 적지만, 이어서 만든다
+        let next = tick_with(a_job_of("draft"), VramCheck::Warm, 0).await;
+        assert_eq!(next, Tick::Drafted(DONE));
+    }
+
+    #[tokio::test]
+    async fn when_no_draft_follows_the_model_is_unloaded() {
+        let tick = tick_with(ResponseTemplate::new(204), VramCheck::Warm, 1).await;
+        assert_eq!(tick, Tick::Idle);
+        let tick = tick_with(ResponseTemplate::new(500), VramCheck::Warm, 1).await;
+        assert!(matches!(tick, Tick::ApiDown(_)), "{tick:?}");
+    }
+
+    #[tokio::test]
+    async fn a_big_photo_after_drafts_uses_the_loaded_model() {
+        // 같은 모델이라 내렸다 다시 올리지 않는다. 다 만들면 평소처럼 내린다
+        let tick = tick_with(a_job_of("front"), VramCheck::Warm, 1).await;
+        assert_eq!(tick, Tick::Processed(DONE));
+    }
+
+    #[tokio::test]
+    async fn a_side_view_after_drafts_starts_on_an_empty_card() {
+        // 각도 사진은 다른 모델이다. 만들기 전에 한 번, 만든 뒤에 한 번 내린다
+        let tick = tick_with(a_job_of("left"), VramCheck::Warm, 2).await;
+        assert_eq!(tick, Tick::Processed(DONE));
+    }
+
+    #[tokio::test]
+    async fn a_recommendation_after_drafts_starts_on_an_empty_card() {
+        let api = fake_api(a_job_of("draft"), 0).await;
+        mount_recommend_claim(&api, a_recommend_job(), 1).await;
+        let llm = ollama_up().await;
+        let comfy = comfy_with_free(ResponseTemplate::new(200), 1).await;
+        let tick = tick(
+            &ApiClient::new(api.uri(), "t"),
+            &comfy::Client::new(comfy.uri()),
+            &fast().photo,
+            Some(&recommender(&llm.uri())),
+            VramCheck::Warm,
+        )
+        .await;
+        assert_eq!(
+            tick,
+            Tick::Recommended(RecommendOutcome::Done { answer_no: 1 })
+        );
+    }
+
+    #[tokio::test]
+    async fn four_drafts_in_a_row_unload_the_model_once() {
+        let api = MockServer::start().await;
+        let claim = || Mock::given(method("POST")).and(path("/api/worker/jobs/claim"));
+        // 네 번은 작은 사진, 그 뒤로는 할 일이 없다
+        claim()
+            .respond_with(a_job_of("draft"))
+            .up_to_n_times(4)
+            .expect(4)
+            .mount(&api)
+            .await;
+        claim()
+            .respond_with(ResponseTemplate::new(204))
+            .mount(&api)
+            .await;
+        Mock::given(method("POST"))
+            .and(path_regex("/complete$"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(4)
+            .mount(&api)
+            .await;
+        let comfy = comfy_with_free(ResponseTemplate::new(200), 1).await;
+        let (send, stop) = watch::channel(false);
+        let (api_client, comfy_client) = (
+            ApiClient::new(api.uri(), "t"),
+            comfy::Client::new(comfy.uri()),
+        );
+        let options = fast();
+        let running = run(&api_client, &comfy_client, None, &options, stop);
+        let stopper = async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            send.send(true).unwrap();
+        };
+        tokio::join!(running, stopper);
     }
 
     // ---- 추천 작업 (Phase 32) ----
