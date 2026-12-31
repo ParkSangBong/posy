@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { SketchView } from "@/api/types/SketchView";
+import { recallDraft } from "@/result/chosenDraft";
 import type { Selection } from "./selection";
 import { SketchPicker } from "./SketchPicker";
 
@@ -91,6 +92,7 @@ const moreButton = () => screen.queryByRole("button", { name: "모양 더 보기
 afterEach(() => {
   vi.unstubAllGlobals();
   replace.mockClear();
+  sessionStorage.clear();
 });
 
 describe("SketchPicker: 그림 보여 주기", () => {
@@ -338,6 +340,25 @@ describe("SketchPicker: 그림을 AI 사진으로 바꾸기", () => {
     expect(sent.previews).toEqual([
       { input: { shape: "one_side", size: "s", wrapping: "kraft", items: roses.items }, seed: 3 },
     ]);
+  });
+
+  test.each([
+    ["사진으로 바뀐 모양을 고르면 그 사진을", 2, "/api/drafts/Ab3dE6gH9k/1"],
+    ["아직 그림인 모양을 고르면 아무것도", 3, null],
+  ])("%s 결과 화면에 넘긴다", async (_, n, url) => {
+    stubApi({
+      sketches: four,
+      previews: ok({ id: "new123XYZ0", seed: n, reused: false, warnings: [], guide_url: "/x" }, 201),
+      drafts: [set("Ab3dE6gH9k")],
+      progress: [ready("Ab3dE6gH9k", 2)],
+    });
+    show();
+    await pass(2);
+    fireEvent.click(card(n));
+    fireEvent.click(makeButton());
+    await pass(0);
+    expect(replace).toHaveBeenCalledWith("/p/new123XYZ0");
+    expect(recallDraft("new123XYZ0")).toBe(url);
   });
 });
 

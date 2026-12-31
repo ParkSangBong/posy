@@ -10,6 +10,7 @@ import { DAILY_LIMIT_MESSAGE, IP_LIMIT_MESSAGE, errorMessage } from "@/api/messa
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { SketchesRequest } from "@/api/types/SketchesRequest";
 import type { SketchView } from "@/api/types/SketchView";
+import { rememberDraft } from "@/result/chosenDraft";
 import { bouquetTitle } from "@/result/title";
 import { type DraftNews, DraftPage } from "./DraftPage";
 import { type Selection, toInput } from "./selection";
@@ -115,6 +116,8 @@ export function SketchPicker({
       sketch ? { input: { ...input, shape: sketch.shape }, seed: sketch.seed } : { input },
     );
     if (result.ok) {
+      const photo = photos[chosen];
+      if (photo) rememberDraft(result.data.id, photo);
       // push가 아니라 replace: 결과 화면에서 뒤로 가면 모양 고르기가 아니라 꽃 고르기로 간다.
       // 이동하는 동안 버튼은 계속 막아 둔다
       router.replace(`/p/${encodeURIComponent(result.data.id)}`);

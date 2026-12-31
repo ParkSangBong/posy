@@ -6,6 +6,7 @@ import type { AnglePhotoView } from "@/api/types/AnglePhotoView";
 import type { CatalogView } from "@/api/types/CatalogView";
 import type { PhotoView } from "@/api/types/PhotoView";
 import type { PreviewView } from "@/api/types/PreviewView";
+import { rememberDraft } from "./chosenDraft";
 import { ResultView } from "./ResultView";
 
 const catalog: CatalogView = {
@@ -40,6 +41,7 @@ const image = () => screen.getByRole("img", { name: /장미 4송이 꽃다발/ }
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  sessionStorage.clear();
 });
 
 describe("ResultView: 사진과 밑그림", () => {
@@ -105,6 +107,70 @@ describe("ResultView: 사진과 밑그림", () => {
     expect(screen.getByText("1분 12초 지남")).toBeDefined();
     // 지난 시간은 계속 바뀐다. 화면 읽기 프로그램이 되풀이해 읽지 않게 알림 밖에 둔다
     expect(screen.getByRole("status").textContent).not.toContain("지남");
+  });
+
+  describe("모양을 작은 AI 사진으로 골랐으면", () => {
+    const DRAFT = "/api/drafts/Ab3dE6gH9k/2";
+    const waiting = preview({ status: "running", url: null });
+
+    test("큰 사진을 기다리는 동안 밑그림 대신 그 작은 사진을 보여 준다", () => {
+      vi.useFakeTimers();
+      // 미리보기를 만든 지 20초 뒤
+      vi.setSystemTime(new Date("2026-12-01T00:00:20Z"));
+      rememberDraft("abc", DRAFT);
+      render(<ResultView preview={waiting} catalog={catalog} />);
+
+      expect(image().getAttribute("src")).toBe(DRAFT);
+      expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 작은 AI 사진");
+      expect(screen.getByText("AI 사진")).toBeDefined();
+      expect(screen.getByRole("status").textContent).toContain("사진을 만드는 중이에요");
+    });
+
+    test("다른 꽃다발의 작은 사진은 보여 주지 않는다", () => {
+      rememberDraft("other", DRAFT);
+      render(<ResultView preview={waiting} catalog={catalog} />);
+      expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
+    });
+
+    test("작은 사진을 받지 못하면(하루가 지나 지워졌으면) 밑그림을 보여 준다", () => {
+      rememberDraft("abc", DRAFT);
+      render(<ResultView preview={waiting} catalog={catalog} />);
+      fireEvent.error(image());
+      expect(image().getAttribute("src")).toBe("/api/previews/abc/guide.png");
+      expect(image().getAttribute("alt")).toBe("장미 4송이 꽃다발 밑그림");
+    });
+
+    test.each([
+      ["큰 사진이 있으면 큰 사진", done, "/api/previews/abc/photo"],
+      ["만들지 못했으면 밑그림", { status: "failed", url: null } as PhotoView, "/api/previews/abc/guide.png"],
+    ])("%s을 보여 준다", (_, photo, src) => {
+      rememberDraft("abc", DRAFT);
+      render(<ResultView preview={preview(photo)} catalog={catalog} />);
+      expect(image().getAttribute("src")).toBe(src);
+    });
+
+    test("서버가 그린 화면(밑그림)을 이어받아도 hydration 오류가 없다", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-01T00:01:12Z"));
+      const container = document.createElement("div");
+      container.innerHTML = renderToString(<ResultView preview={waiting} catalog={catalog} />);
+      expect(container.innerHTML).toContain("/api/previews/abc/guide.png");
+      document.body.appendChild(container);
+      rememberDraft("abc", DRAFT);
+      const errors: unknown[] = [];
+      let root: ReturnType<typeof hydrateRoot> | undefined;
+      onTestFinished(() => {
+        act(() => root?.unmount());
+        container.remove();
+      });
+      await act(async () => {
+        root = hydrateRoot(container, <ResultView preview={waiting} catalog={catalog} />, {
+          onRecoverableError: (e) => errors.push(e),
+        });
+      });
+      expect(errors).toEqual([]);
+      expect(within(container).getByRole("img", { name: /꽃다발/ }).getAttribute("src")).toBe(DRAFT);
+    });
   });
 
   test("만든 지 오래된 미리보기는 사진이 아직이라고 솔직하게 말하고 나중에 다시 열어 보라고 한다", () => {
