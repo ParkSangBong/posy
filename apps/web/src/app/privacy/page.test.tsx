@@ -45,10 +45,19 @@ test("위탁·국외 이전 표에 Vercel, Google, Neon과 나라가 있다", ()
   expect(rows.some((r) => r.includes("Neon") && r.includes("싱가포르"))).toBe(true);
 });
 
-test("쿠키를 쓰지 않는다고 적는다", () => {
+test("모양을 AI 사진으로 볼 때도 IP로 횟수를 세지만 저장하지 않는다고 적는다", () => {
+  render(<PrivacyPage />);
+  const text = document.body.textContent ?? "";
+
+  expect(text).toContain("모양을 AI 사진으로 보거나");
+  expect(text).toContain("모양을 AI 사진으로 볼 때 센 IP 주소: 데이터베이스에 저장하지 않고");
+});
+
+test("쿠키를 쓰지 않고, 브라우저 탭에 잠깐 두는 것은 고른 작은 사진의 주소뿐이라고 적는다", () => {
   render(<PrivacyPage />);
 
   expect(document.body.textContent).toContain("쿠키를 쓰지 않습니다");
+  expect(document.body.textContent).toContain("작은 사진의 주소를 브라우저 탭에 잠깐");
 });
 
 test("보호책임자는 posy 운영자이고 메일 링크로 연락할 수 있다", () => {
