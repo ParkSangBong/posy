@@ -11,6 +11,7 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use bouquet_core::input::BouquetInput;
+use bouquet_core::layout::layout;
 use bouquet_core::validate::validate;
 use serde::Serialize;
 use sqlx::PgPool;
@@ -20,6 +21,7 @@ use ts_rs::TS;
 
 use crate::error::ApiError;
 use crate::guard::CLIENT_IP_HEADER;
+use crate::jobs::{AfterFailure, ClaimedJob, english_names};
 use crate::preview::{new_preview_id, normalize};
 use crate::routes::{AppState, immutable_image, month_in_korea};
 use crate::sketches::{SketchesRequest, page};
@@ -193,6 +195,102 @@ pub async fn get_draft_photo(
     let content_type = photo_type(&photo)
         .ok_or_else(|| ApiError::Internal(format!("작은 사진 {id}/{position}의 형식을 모른다")))?;
     Ok(immutable_image(content_type, photo))
+}
+
+// ---- 워커 쪽. 작은 사진도 큰 사진과 같은 모양의 작업(`ClaimedJob`)으로 내준다 ----
+
+/// 작은 사진 작업의 `view`
+pub const DRAFT: &str = "draft";
+
+/// 웹은 2초마다 묻는다. 이 시간(초) 동안 묻지 않으면 화면을 떠난 것으로 보고 남은 사진을 만들지 않는다
+const LEFT_AFTER_SECONDS: f64 = 10.0;
+
+/// 기다리는 작은 사진 하나를 내준다. 보고 있는 사람이 없으면 None
+pub(crate) async fn claim_draft(state: &AppState) -> Result<Option<ClaimedJob>, sqlx::Error> {
+    // 사진 작업(`claim_job`)과 같은 패턴. 다시 시도하지 않으므로 오래된 running을 되찾지는 않는다
+    let row: Option<(String, i16, SqlJson<BouquetInput>, i64)> = sqlx::query_as(
+        "UPDATE drafts SET status = 'running'
+         WHERE (set_id, position) = (
+             SELECT set_id, position FROM drafts
+             WHERE status = 'queued' AND seen_at > now() - make_interval(secs => $1)
+             ORDER BY created_at, set_id, position
+             LIMIT 1
+             FOR UPDATE SKIP LOCKED
+         )
+         RETURNING set_id, position, input, seed",
+    )
+    .bind(LEFT_AFTER_SECONDS)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some((set_id, position, SqlJson(input), seed)) = row else {
+        return Ok(None);
+    };
+    let seed = u32::try_from(seed).expect("0 ~ 2^32-1 (CHECK)");
+    let (flowers, wrapping_en) = english_names(&state.pool, &input).await?;
+    // 큰 사진은 저장해 둔 장면을 쓴다. 같은 입력과 seed라 여기서 만든 장면도 같다
+    let scene = layout(&input, &state.catalog, u64::from(seed));
+    Ok(Some(ClaimedJob {
+        preview_id: format!("{set_id}-{position}"),
+        view: DRAFT.into(),
+        attempt: 1,
+        guide_url: String::new(),
+        scene: serde_json::to_value(scene).expect("장면은 JSON으로 바꿀 수 있다"),
+        input,
+        seed,
+        flowers,
+        wrapping_en,
+    }))
+}
+
+// 작업 이름 "묶음번호-자리"를 나눈다. 모양이 다르면 None
+fn split_name(name: &str) -> Option<(&str, i16)> {
+    let (set_id, position) = name.split_once('-')?;
+    Some((set_id, position.parse().ok()?))
+}
+
+/// 작은 사진을 받아 끝낸다. running인 작업이 아니면 false
+pub(crate) async fn complete_draft(
+    pool: &PgPool,
+    name: &str,
+    photo: &[u8],
+) -> Result<bool, sqlx::Error> {
+    let Some((set_id, position)) = split_name(name) else {
+        return Ok(false);
+    };
+    let result = sqlx::query(
+        "UPDATE drafts SET status = 'done', photo = $3
+         WHERE set_id = $1 AND position = $2 AND status = 'running'",
+    )
+    .bind(set_id)
+    .bind(position)
+    .bind(photo)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// 실패를 알린다. 이유는 로그에만 남기고 다시 만들지 않는다. running인 작업이 아니면 None
+pub(crate) async fn fail_draft(
+    pool: &PgPool,
+    name: &str,
+    error: &str,
+) -> Result<Option<AfterFailure>, sqlx::Error> {
+    let Some((set_id, position)) = split_name(name) else {
+        return Ok(None);
+    };
+    let result = sqlx::query(
+        "UPDATE drafts SET status = 'failed'
+         WHERE set_id = $1 AND position = $2 AND status = 'running'",
+    )
+    .bind(set_id)
+    .bind(position)
+    .execute(pool)
+    .await?;
+    if result.rows_affected() != 1 {
+        return Ok(None);
+    }
+    tracing::warn!(draft = name, error, "작은 사진을 만들지 못했다");
+    Ok(Some(AfterFailure::Failed))
 }
 
 #[cfg(test)]

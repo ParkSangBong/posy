@@ -18,6 +18,7 @@ pub const CLAIM_TIMEOUT_MINUTES: i32 = 10;
 pub struct ClaimedJob {
     pub preview_id: String,
     /// 어느 각도의 사진인가: "front"(밑그림으로 만든다) | "left" | "right"(정면 사진으로 만든다)
+    /// | "draft"(모양 고르는 화면의 작은 정면 사진. `drafts` 모듈)
     pub view: String,
     pub input: BouquetInput,
     pub seed: u32,
@@ -47,7 +48,7 @@ pub struct JobFlower {
 }
 
 // 입력의 꽃·색·포장지 slug를 시드의 영어 이름으로 바꾼다
-async fn english_names(
+pub(crate) async fn english_names(
     pool: &PgPool,
     input: &BouquetInput,
 ) -> Result<(Vec<JobFlower>, String), sqlx::Error> {

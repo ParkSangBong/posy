@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 
+use crate::drafts::{DRAFT, claim_draft, complete_draft, fail_draft};
 use crate::error::ApiError;
 use crate::jobs::{AfterFailure, ClaimedJob, claim_job, complete_job, complete_left_job, fail_job};
 use crate::photo::mirror_photo;
@@ -104,12 +105,14 @@ async fn pubsub_token(State(state): State<AppState>) -> Result<Response, ApiErro
     Ok(Json(issued).into_response())
 }
 
-/// `claim?angles=true`: 각도 사진도 만들 줄 아는 워커. 없으면 false(정면만 받는 예전 워커)
+/// `claim?angles=true&drafts=true`: 각도 사진과 작은 사진도 만들 줄 아는 워커. 없으면 false(정면만 받는 예전 워커)
 #[derive(Debug, Deserialize)]
 struct ClaimQuery {
     // #[serde(default)]: 주소에 이 값이 없으면 bool의 기본값(false)으로 채운다
     #[serde(default)]
     angles: bool,
+    #[serde(default)]
+    drafts: bool,
 }
 
 /// `complete?view=left`처럼 어느 각도의 작업인지. 없으면 정면(예전 워커)
@@ -133,6 +136,27 @@ pub(crate) fn view_of(query: Result<Query<ViewQuery>, QueryRejection>) -> Result
     }
 }
 
+// 워커가 결과를 알리는 작업의 종류: 각도 사진이거나 작은 사진(draft)
+fn job_view_of(query: Result<Query<ViewQuery>, QueryRejection>) -> Result<String, ApiError> {
+    match query {
+        Ok(Query(query)) if query.view == DRAFT => Ok(query.view),
+        other => view_of(other),
+    }
+}
+
+// 다음 작업 하나. 이미 모양을 고른 사람의 큰 사진 → 고르는 사람의 작은 사진 → 각도 사진 순서다
+async fn next_job(state: &AppState, query: &ClaimQuery) -> Result<Option<ClaimedJob>, sqlx::Error> {
+    if query.drafts {
+        if let Some(front) = claim_job(&state.pool, false).await? {
+            return Ok(Some(front));
+        }
+        if let Some(draft) = claim_draft(state).await? {
+            return Ok(Some(draft));
+        }
+    }
+    claim_job(&state.pool, query.angles).await
+}
+
 /// 워커에게 보내는 작업: 작업 내용에 사진 AI가 쓸 자리 표를 더한 것
 #[derive(Debug, Serialize)]
 struct JobWithAreas {
@@ -149,7 +173,7 @@ async fn claim(
     query: Result<Query<ClaimQuery>, QueryRejection>,
 ) -> Result<Response, ApiError> {
     let Query(query) = query.map_err(|rejection| ApiError::BadRequest(rejection.body_text()))?;
-    let Some(mut job) = claim_job(&state.pool, query.angles).await? else {
+    let Some(mut job) = next_job(&state, &query).await? else {
         return Ok(StatusCode::NO_CONTENT.into_response());
     };
     // take(): 값을 꺼내 가져오고 그 자리에는 기본값(null)을 남긴다. 큰 JSON을 복사하지 않는다
@@ -169,7 +193,7 @@ async fn complete(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
-    let view = view_of(view)?;
+    let view = job_view_of(view)?;
     let version = headers
         .get("x-workflow-version")
         .and_then(|value| value.to_str().ok())
@@ -190,6 +214,8 @@ async fn complete(
         let mirrored = mirror_photo(&body)
             .map_err(|e| ApiError::BadRequest(format!("사진을 읽을 수 없다: {e}")))?;
         complete_left_job(&state.pool, &id, &body, &mirrored, version, seed).await?
+    } else if view == DRAFT {
+        complete_draft(&state.pool, &id, &body).await?
     } else {
         complete_job(&state.pool, &id, &view, &body, version, seed).await?
     };
@@ -212,12 +238,17 @@ async fn fail(
     view: Result<Query<ViewQuery>, QueryRejection>,
     body: Result<Json<FailRequest>, JsonRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    let view = view_of(view)?;
+    let view = job_view_of(view)?;
     let Json(request) = body.map_err(|rejection| ApiError::BadRequest(rejection.body_text()))?;
     if request.error.trim().is_empty() {
         return Err(ApiError::BadRequest("실패 이유가 비어 있다".into()));
     }
-    let status = match fail_job(&state.pool, &id, &view, &request.error).await? {
+    let after = if view == DRAFT {
+        fail_draft(&state.pool, &id, &request.error).await?
+    } else {
+        fail_job(&state.pool, &id, &view, &request.error).await?
+    };
+    let status = match after {
         Some(AfterFailure::Queued) => "queued",
         Some(AfterFailure::Failed) => "failed",
         None => return Err(ApiError::Conflict("running인 작업이 아니다".into())),
@@ -228,6 +259,7 @@ async fn fail(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::photo_type;
+    use crate::routes::tests::{get, json_of, post_at};
     use crate::routes::{AppState, router};
     use crate::test_support::{WORKER_TOKEN, red_blue_png, test_state};
     use crate::wake::SubscriberTokens;
@@ -752,5 +784,183 @@ pub(crate) mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    // 작은 사진도 만들 줄 아는 워커로 작업을 가져간다
+    async fn claim_any(state: &AppState) -> (StatusCode, Value) {
+        let uri = "/api/worker/jobs/claim?angles=true&drafts=true";
+        worker_post(state, uri, Some(WORKER_TOKEN), &[], vec![]).await
+    }
+
+    fn ten_roses() -> Value {
+        json!({
+            "shape": "round", "size": "m", "wrapping": "kraft",
+            "items": [{ "flower": "rose", "color": "red", "stems": 10 }]
+        })
+    }
+
+    // 웹처럼 모양 고르는 화면의 묶음을 하나 만든다(작은 사진 작업 네 개)
+    async fn new_drafts(state: &AppState) -> String {
+        let body = json!({ "input": ten_roses(), "start": 7, "skip": 0 });
+        let (status, body) = post_at(state, "/api/drafts", body.to_string()).await;
+        assert_eq!(status, StatusCode::CREATED);
+        body["id"].as_str().unwrap().to_string()
+    }
+
+    // 사진(또는 다른 본문)을 올린다
+    async fn hand_in(state: &AppState, id: &str, view: &str, body: &[u8]) -> StatusCode {
+        let uri = format!("/api/worker/jobs/{id}/complete?view={view}");
+        let headers = [
+            ("x-workflow-version", "flux3/draft-1"),
+            ("x-photo-seed", "7"),
+        ];
+        let (status, _) =
+            worker_post(state, &uri, Some(WORKER_TOKEN), &headers, body.to_vec()).await;
+        status
+    }
+
+    // 이 화면의 핵심: 작은 사진을 고르면 나오는 큰 사진과 같은 꽃다발이어야 한다
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_draft_job_is_the_same_bouquet_as_the_big_photo(pool: PgPool) {
+        let state = test_state(pool).await;
+        let body = json!({ "input": ten_roses(), "start": 7, "skip": 0 });
+        let (_, drawn) = post_at(&state, "/api/sketches", body.to_string()).await;
+        let id = new_drafts(&state).await;
+        for (i, sketch) in drawn["sketches"].as_array().unwrap().iter().enumerate() {
+            let (status, draft) = claim_any(&state).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(draft["view"], "draft");
+            assert_eq!(draft["preview_id"], format!("{id}-{i}"));
+            assert_eq!(draft["attempt"], 1);
+
+            // 이 그림을 골라 큰 사진을 만든다
+            let mut input = ten_roses();
+            input["shape"] = sketch["shape"].clone();
+            let chosen = json!({ "input": input, "seed": sketch["seed"] });
+            post_at(&state, "/api/previews", chosen.to_string()).await;
+            let (_, big) = claim_any(&state).await;
+            assert_eq!(big["view"], "front");
+            for same in ["input", "seed", "flowers", "wrapping_en", "areas"] {
+                assert_eq!(draft[same], big[same], "{same}");
+            }
+            assert!(draft["areas"].is_object());
+        }
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn big_photos_come_first_then_drafts_then_side_views(pool: PgPool) {
+        let state = test_state(pool).await;
+        // 정면이 끝난 미리보기(왼쪽 작업이 기다린다), 그 뒤에 묶음, 맨 나중에 새 미리보기
+        let first = new_preview(&state, 1).await;
+        claim_any(&state).await;
+        assert_eq!(hand_in(&state, &first, "front", JPEG).await, StatusCode::OK);
+        let drafts = new_drafts(&state).await;
+        let second = new_preview(&state, 2).await;
+
+        let mut order = vec![];
+        while let (StatusCode::OK, job) = claim_any(&state).await {
+            order.push(format!(
+                "{} {}",
+                job["view"].as_str().unwrap(),
+                job["preview_id"].as_str().unwrap()
+            ));
+        }
+        assert_eq!(
+            order,
+            [
+                format!("front {second}"),
+                format!("draft {drafts}-0"),
+                format!("draft {drafts}-1"),
+                format!("draft {drafts}-2"),
+                format!("draft {drafts}-3"),
+                format!("left {first}"),
+            ]
+        );
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_screen_nobody_looks_at_gets_no_photos(pool: PgPool) {
+        let state = test_state(pool.clone()).await;
+        let id = new_drafts(&state).await;
+        sqlx::query("UPDATE drafts SET seen_at = now() - interval '11 seconds'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(claim_any(&state).await.0, StatusCode::NO_CONTENT);
+        // 다시 묻기 시작하면(잠깐 끊겼던 휴대폰) 이어서 만든다
+        get(&state, &format!("/api/drafts/{id}")).await;
+        assert_eq!(claim_any(&state).await.0, StatusCode::OK);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_worker_that_does_not_know_drafts_never_gets_one(pool: PgPool) {
+        let state = test_state(pool).await;
+        new_drafts(&state).await;
+        assert_eq!(claim(&state).await.0, StatusCode::NO_CONTENT);
+        let uri = "/api/worker/jobs/claim?angles=true";
+        let (status, _) = worker_post(&state, uri, Some(WORKER_TOKEN), &[], vec![]).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_draft_is_handed_in_once_and_then_shown(pool: PgPool) {
+        let state = test_state(pool).await;
+        let id = new_drafts(&state).await;
+        let job = format!("{id}-0");
+        // 아직 가져가지 않은 작업, 사진이 아닌 본문
+        assert_eq!(
+            hand_in(&state, &job, "draft", JPEG).await,
+            StatusCode::CONFLICT
+        );
+        claim_any(&state).await;
+        assert_eq!(
+            hand_in(&state, &job, "draft", b"no").await,
+            StatusCode::BAD_REQUEST
+        );
+
+        assert_eq!(hand_in(&state, &job, "draft", JPEG).await, StatusCode::OK);
+        assert_eq!(
+            hand_in(&state, &job, "draft", JPEG).await,
+            StatusCode::CONFLICT
+        );
+        let body = json_of(get(&state, &format!("/api/drafts/{id}")).await).await;
+        assert_eq!(body["drafts"][0]["status"], "done");
+        assert_eq!(body["drafts"][1]["status"], "queued");
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn a_failed_draft_is_not_tried_again(pool: PgPool) {
+        // 없어도 그림이 보인다. 다시 만드느라 다음 사진을 늦추지 않는다
+        let state = test_state(pool).await;
+        let id = new_drafts(&state).await;
+        claim_any(&state).await;
+        let uri = format!("/api/worker/jobs/{id}-0/fail?view=draft");
+        let body = br#"{"error":"ComfyUI"}"#.to_vec();
+        let headers = [("content-type", "application/json")];
+        let (status, answer) =
+            worker_post(&state, &uri, Some(WORKER_TOKEN), &headers, body.clone()).await;
+        assert_eq!(
+            (status, &answer["status"]),
+            (StatusCode::OK, &json!("failed"))
+        );
+        let (status, _) = worker_post(&state, &uri, Some(WORKER_TOKEN), &headers, body).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(claim_any(&state).await.1["preview_id"], format!("{id}-1"));
+    }
+
+    #[sqlx::test(migrations = "../db/migrations")]
+    async fn strange_draft_names_are_not_jobs(pool: PgPool) {
+        let state = test_state(pool).await;
+        let id = new_drafts(&state).await;
+        claim_any(&state).await;
+        for name in [
+            id.clone(),
+            format!("{id}-"),
+            format!("{id}-x"),
+            format!("{id}--1"),
+        ] {
+            let status = hand_in(&state, &name, "draft", JPEG).await;
+            assert_eq!(status, StatusCode::CONFLICT, "{name}");
+        }
     }
 }
