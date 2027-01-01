@@ -12,6 +12,11 @@ use serde_json::Value;
 use crate::job::{Job, JobFlower};
 use crate::prompt::{join_and, plural};
 
+/// 첫 문장에 적는 필름. 실제 필름 이름을 적으면 그림자와 종이 주름이 살아난다. "밝고 화사하게, 맑고 또렷한 색으로"라고 적던 때는
+/// 빛이 너무 고르고 꽃잎이 매끈해서 그림처럼 보였다. 필름 이름만 적으면 방이 어두워져서 환한 낮이라고 함께 적는다(ADR-0027)
+const FILM: &str =
+    "shot in bright daylight on Kodak Portra 400 film with natural grain and warm organic colors";
+
 /// 정면 사진에 줄 글 전체. `seed`는 꽃마다 조금씩 다른 모습(핀 정도, 보는 쪽)을 고르는 데 쓴다
 pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
     let mut rng = Rng::new(u64::from(seed));
@@ -316,20 +321,21 @@ fn sunlit(seed: u32) -> bool {
     Rng::new(u64::from(seed) + (1 << 32)).next_f64() < 0.5
 }
 
-// 빛을 말하는 문장. 햇빛이면 그림자가 지는 곳까지 적는다: 누운 꽃다발은 바닥, 선 꽃다발은 벽
+// 빛을 말하는 문장. 빛이 닿는 곳도 적는다: 누운 꽃다발은 바닥, 선 꽃다발은 벽
 fn light_text(form: Form, sunlit: bool) -> String {
-    if !sunlit {
-        return "The picture is bright and airy, exposed for the petals, with fresh clear natural colors."
-            .to_string();
-    }
     let place = match form {
         Form::Cone | Form::Diagonal | Form::FromAbove | Form::Envelope | Form::Wings => "surface",
         _ => "wall",
     };
-    format!(
-        "Low warm sunlight comes in through a window and throws soft blurred shadows of the window frame across the \
-         {place}, and the petals glow at their edges, with fresh clear natural colors."
-    )
+    let light = if sunlit {
+        format!(
+            "Bright morning sunlight comes in through a window and throws soft blurred shadows of the window frame \
+             across the pale {place}, and the whole room is light"
+        )
+    } else {
+        format!("Bright soft daylight fills the whole room and the {place} stays light and creamy")
+    };
+    format!("{light}, with the soft warm colors of film.")
 }
 
 // "ivory satin ribbon" → "an ivory satin ribbon"
@@ -452,76 +458,72 @@ fn scene_text(
     };
     let scene = match form {
         Form::Skirt => format!(
-            "Full-color indoor photograph, a hand-tied gift bouquet standing upright against a pale cream wall, \
-             soft window light from the left, camera at chest height and slightly above. Two matte layers of {paper} \
-             <paper_1> wrap it: the inner sheet opens like a wide cup around the flowers, and the outer sheet is \
-             gathered at the waist and flares out below like a long skirt. {flowers} {gathered} {a_ribbon} \
-             <ribbon_1> is tied around the waist, one tail longer than the other."
+            "Indoor photograph {FILM}, a hand-tied gift bouquet standing upright against a pale cream wall, soft window light from the left, camera at chest height and slightly above. Two matte \
+             layers of {paper} <paper_1> wrap it: the inner sheet opens like a wide cup around the flowers, and the \
+             outer sheet is gathered at the waist and flares out below like a long skirt. {flowers} {gathered} \
+             {a_ribbon} <ribbon_1> is tied around the waist, one tail longer than the other."
         ),
         Form::Collar => format!(
-            "Full-color indoor photograph, a round florist bouquet seen from the front against a warm ivory wall, \
-             soft light from the upper left. Wide sheets of {paper} <paper_1> fold outward all around the flowers \
-             like a loose collar with rounded, curling edges. {flowers} {gathered} {a_ribbon} <ribbon_1> is tied \
-             under the collar, its tails hanging to the right."
+            "Indoor photograph {FILM}, a round florist bouquet seen from the front against a warm ivory wall, soft light from the upper left. Wide sheets of {paper} <paper_1> fold \
+             outward all around the flowers like a loose collar with rounded, curling edges. {flowers} {gathered} \
+             {a_ribbon} <ribbon_1> is tied under the collar, its tails hanging to the right."
         ),
         Form::Standing => format!(
-            "Full-color indoor photograph, a bouquet standing on a white painted table, seen from table height, \
+            "Indoor photograph {FILM}, a bouquet standing on a white painted table, seen from table height, \
              window light from the right, the room behind it blurred into pale shapes. Stiff sheets of {paper} \
              <paper_1> rise around the flowers and end in several pointed corners at different heights. {flowers} \
              {gathered} {a_ribbon} <ribbon_1> is tied into a large bow at the base, its ends lying on the table."
         ),
         Form::Cone => format!(
-            "Full-color indoor photograph taken straight from above, a long slim bouquet lying flat on a white \
+            "Indoor photograph {FILM}, taken straight from above, a long slim bouquet lying flat on a white \
              surface, bright warm daylight, a soft shadow along its right side. One sheet of {paper} <paper_1> is \
              rolled into a narrow cone with a smooth folded front, and a crumpled edge of white tissue shows at its \
              opening. {flowers} {gathered} A narrow {ribbon} <ribbon_1> is tied around the waist, and the paper \
              below it is twisted and creased."
         ),
         Form::Funnel => format!(
-            "Full-color indoor photograph, a slim tall bouquet standing upright against a pale gray wall, soft \
-             morning light. Crisp, slightly translucent {paper} <paper_1> forms a narrow funnel with straight folded \
-             edges, and the green stems show faintly through it. {flowers} {gathered} {a_ribbon} <ribbon_1> is tied \
-             into a loose bow, its long tails falling down the front."
+            "Indoor photograph {FILM}, a slim tall bouquet standing upright against a pale gray wall, soft morning light. Crisp, slightly translucent {paper} <paper_1> forms a narrow funnel \
+             with straight folded edges, and the green stems show faintly through it. {flowers} {gathered} {a_ribbon} \
+             <ribbon_1> is tied into a loose bow, its long tails falling down the front."
         ),
         Form::Diagonal => format!(
-            "Full-color indoor photograph taken from above, a bouquet lying diagonally on a warm beige surface, the \
+            "Indoor photograph {FILM}, taken from above, a bouquet lying diagonally on a warm beige surface, the \
              flowers at the upper right and the stems at the lower left, bright daylight from the window. A sheet of \
              {paper} <paper_1> is folded across it in flat overlapping folds that leave the right side open. \
              {flowers} {gathered} {a_ribbon} <ribbon_1> is wound around the stems, and the cut stem ends stick out \
              below it."
         ),
         Form::TallBack => format!(
-            "Full-color indoor photograph, a hand-tied bouquet standing against a plain off-white wall, soft daylight \
-             from the left. One large sheet of {paper} <paper_1> rises behind the flowers to a tall point, and its \
-             two sides fold loosely across the front and narrow down to the waist, with natural creases. {flowers} \
-             {gathered} {a_ribbon} <ribbon_1> is tied around the waist, its tails uneven."
+            "Indoor photograph {FILM}, a hand-tied bouquet standing against a plain off-white wall, soft daylight from the left. One large sheet of {paper} <paper_1> rises behind the \
+             flowers to a tall point, and its two sides fold loosely across the front and narrow down to the waist, \
+             with natural creases. {flowers} {gathered} {a_ribbon} <ribbon_1> is tied around the waist, its tails \
+             uneven."
         ),
         Form::FromAbove => format!(
-            "Full-color photograph taken from above, looking down into a loose bouquet on a pale stone floor in open \
+            "Photograph {FILM}, taken from above, looking down into a loose bouquet on a pale stone floor in open \
              shade. Wide, softly crumpled sheets of {paper} <paper_1> fill most of the frame. {flowers} {gathered}"
         ),
         Form::Leaning => format!(
-            "Full-color indoor photograph, a rustic bouquet leaning to one side in front of a pale cream wall, bright \
-             soft light from the left. {start_paper} <paper_1> is wrapped loosely around it: one corner stands up \
-             high behind the flowers, and the front is crumpled and folded down. {flowers} {gathered} Thin natural \
-             twine <ribbon_1> is wound several times around the stems."
+            "Indoor photograph {FILM}, a rustic bouquet leaning to one side in front of a pale cream wall, bright soft light from the left. {start_paper} <paper_1> is wrapped loosely around \
+             it: one corner stands up high behind the flowers, and the front is crumpled and folded down. {flowers} \
+             {gathered} Thin natural twine <ribbon_1> is wound several times around the stems."
         ),
         Form::Envelope => format!(
-            "Full-color indoor photograph taken from above, a bouquet lying on a wrinkled pale linen cloth in bright \
+            "Indoor photograph {FILM}, taken from above, a bouquet lying on a wrinkled pale linen cloth in bright \
              daylight. Several sheets of {paper} <paper_1> open wide around the flowers like an open envelope, one \
              long fold along each side and a little white tissue inside. {flowers} {gathered} {a_ribbon} <ribbon_1> is \
              tied in a soft bow where the paper narrows."
         ),
         Form::Wings => format!(
-            "Full-color indoor photograph taken from above, a single-stem flower gift lying on a light gray table, \
+            "Indoor photograph {FILM}, taken from above, a single-stem flower gift lying on a light gray table, \
              soft daylight. White tissue opens like two wings around the stem inside a small cone of {paper} \
              <paper_1>. {flowers} Thin natural twine <ribbon_1> is wound around the narrow end, and a loose piece of \
              twine lies beside it."
         ),
         Form::Sleeve => format!(
-            "Full-color indoor photograph, a single-stem flower gift standing upright against a plain pale wall, soft \
-             window light. A slim sleeve of {paper} <paper_1> wraps the long stem and opens just below the bloom. \
-             {flowers} A narrow {ribbon} <ribbon_1> is tied around the middle of the sleeve with two long tails."
+            "Indoor photograph {FILM}, a single-stem flower gift standing upright against a plain pale wall, soft window light. A slim sleeve of {paper} <paper_1> wraps the long stem and opens just \
+             below the bloom. {flowers} A narrow {ribbon} <ribbon_1> is tied around the middle of the sleeve with two \
+             long tails."
         ),
     };
     let liner = if liner {
@@ -655,18 +657,18 @@ mod tests {
         let (text, table) = split(&prompt);
         assert_eq!(
             text,
-            "Full-color indoor photograph, a hand-tied bouquet standing against a plain off-white wall, soft daylight \
-             from the left. One large sheet of brown kraft paper <paper_1> rises behind the flowers to a tall point, \
-             and its two sides fold loosely across the front and narrow down to the waist, with natural creases. \
-             Exactly three red roses <rose_1> <rose_2> <rose_3>, with two sprigs of white baby's breath \
-             <gypsophila_1> <gypsophila_2> fill the opening of the paper, and they are the only flowers. The blooms \
-             are gathered low in the middle, touching each other at different heights, with a wide area of bare paper \
-             above and beside them and a few green stems showing below. A cream satin ribbon <ribbon_1> is tied \
-             around the waist, its tails uneven. Inside the brown kraft paper a second layer of thin white tissue paper peeks out around the \
-             flowers with a soft ruffled edge. The picture is bright and airy, exposed for the petals, with fresh \
-             clear natural colors. The paper and the ribbon are plain and unprinted, and the bouquet is alone in the \
-             frame. No two blooms are quite alike: some are more open than others and some petal edges curl. The open \
-             place <bare_1> shows only bare paper."
+            "Indoor photograph shot in bright daylight on Kodak Portra 400 film with natural grain and warm organic \
+             colors, a hand-tied bouquet standing against a plain off-white wall, soft daylight from the left. One large sheet of brown kraft paper <paper_1> rises behind the \
+             flowers to a tall point, and its two sides fold loosely across the front and narrow down to the waist, \
+             with natural creases. Exactly three red roses <rose_1> <rose_2> <rose_3>, with two sprigs of white baby's \
+             breath <gypsophila_1> <gypsophila_2> fill the opening of the paper, and they are the only flowers. The \
+             blooms are gathered low in the middle, touching each other at different heights, with a wide area of bare \
+             paper above and beside them and a few green stems showing below. A cream satin ribbon <ribbon_1> is tied \
+             around the waist, its tails uneven. Inside the brown kraft paper a second layer of thin white tissue \
+             paper peeks out around the flowers with a soft ruffled edge. Bright soft daylight fills the whole room \
+             and the wall stays light and creamy, with the soft warm colors of film. The paper and the ribbon are \
+             plain and unprinted, and the bouquet is alone in the frame. No two blooms are quite alike: some are more \
+             open than others and some petal edges curl. The open place <bare_1> shows only bare paper."
         );
         assert_eq!(table[0]["id"], "paper_1");
         assert_eq!(table[0]["bbox"], serde_json::json!([50, 100, 950, 900]));
@@ -690,6 +692,28 @@ mod tests {
             table[7]["desc"],
             "only soft bare paper and tissue, no flower here"
         );
+    }
+
+    #[test]
+    fn every_photo_is_shot_on_film() {
+        // 필름 사진이라고 적자 그림자와 종이 주름이 살아났다. "밝고 화사하게", "맑고 또렷한 색"은 빛을 고르게 만들어 그림처럼 보였다
+        for form in all_forms() {
+            let start = match form {
+                Form::FromAbove => "Photograph",
+                _ => "Indoor photograph",
+            };
+            let film = "shot in bright daylight on Kodak Portra 400 film with natural grain and warm organic colors";
+            for sunlit in [true, false] {
+                let text = scene(form, sunlit);
+                assert!(
+                    text.starts_with(&format!("{start} {film}, ")),
+                    "{form:?} {text}"
+                );
+                for word in ["Full-color", "fresh clear", "airy", "glow"] {
+                    assert!(!text.contains(word), "{form:?}: {word}");
+                }
+            }
+        }
     }
 
     // 이 모양과 포장지로 만든 글에 우리가 넣는 속지 문장이 몇 번 나오는지
@@ -778,35 +802,43 @@ mod tests {
         }
     }
 
+    // 빛이 닿는 곳: 선 꽃다발은 벽, 누운 꽃다발은 바닥
+    fn place(form: Form) -> &'static str {
+        match form {
+            Form::Cone | Form::Diagonal | Form::FromAbove | Form::Envelope | Form::Wings => {
+                "surface"
+            }
+            _ => "wall",
+        }
+    }
+
     #[test]
     fn sunlight_falls_on_the_wall_or_on_the_surface_the_bouquet_lies_on() {
         for form in all_forms() {
-            let place = match form {
-                Form::Cone | Form::Diagonal | Form::FromAbove | Form::Envelope | Form::Wings => {
-                    "surface"
-                }
-                _ => "wall",
-            };
+            let place = place(form);
             let light = format!(
-                " Low warm sunlight comes in through a window and throws soft blurred shadows of the window frame \
-                 across the {place}, and the petals glow at their edges, with fresh clear natural colors. The paper \
-                 and the ribbon are plain"
+                " Bright morning sunlight comes in through a window and throws soft blurred shadows of the window \
+                 frame across the pale {place}, and the whole room is light, with the soft warm colors of film. The \
+                 paper and the ribbon are plain"
             );
             let text = scene(form, true);
             assert!(text.contains(&light), "{form:?} {text}");
             // 고른 빛과 햇빛을 함께 말하면 어느 쪽도 아니게 된다
-            assert!(!text.contains("bright and airy"), "{form:?}");
+            assert!(!text.contains("Bright soft daylight"), "{form:?}");
         }
     }
 
     #[test]
     fn the_other_photos_keep_the_bright_even_light() {
+        // 필름이라고만 적으면 방이 어두워졌다. 벽이나 바닥이 환하다고 함께 적는다
         for form in all_forms() {
             let text = scene(form, false);
-            assert!(
-                text.contains(" The picture is bright and airy, "),
-                "{form:?}"
+            let light = format!(
+                " Bright soft daylight fills the whole room and the {} stays light and creamy, with the soft warm \
+                 colors of film. The paper",
+                place(form)
             );
+            assert!(text.contains(&light), "{form:?} {text}");
             assert!(!text.contains("window frame"), "{form:?}");
         }
     }
