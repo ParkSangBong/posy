@@ -17,7 +17,7 @@ use crate::prompt::{join_and, plural};
 const FILM: &str =
     "shot in bright daylight on Kodak Portra 400 film with natural grain and warm organic colors";
 
-/// 정면 사진에 줄 글 전체. `seed`는 꽃마다 조금씩 다른 모습(핀 정도, 보는 쪽)을 고르는 데 쓴다
+/// 정면 사진에 줄 글 전체. `seed`는 빛과, 가운데 꽃들이 보는 쪽을 고르는 데 쓴다
 pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
     let mut rng = Rng::new(u64::from(seed));
     let (paper, ribbon) =
@@ -51,13 +51,20 @@ pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
             (line, f.flower.as_str(), f.area)
         })
         .collect();
-    let middles: Vec<f64> = named
+    let large: Vec<(&JobFlower, &str, Area)> = named
         .iter()
+        .copied()
         .filter(|(line, ..)| line.role == "main")
-        .map(|(.., area)| middle(*area))
         .collect();
-    let has_mains = !middles.is_empty();
-    let mains = middles.len();
+    let has_mains = !large.is_empty();
+    let mains = large.len();
+    // 큰 꽃이 한 송이면 언제나 앞을 본다. 뒤나 옆을 보면 선물할 꽃의 얼굴이 보이지 않는다
+    let first = if mains == 1 {
+        0
+    } else {
+        (rng.next_f64() * 3.0) as usize
+    };
+    let mut next_bloom = blooms(&large, first).into_iter();
 
     // 같은 꽃·색끼리 묶어 문장에 적는다. 번호는 꽃 종류마다 이어서 센다(색이 달라도)
     let mut groups: Vec<Group> = vec![];
@@ -66,15 +73,15 @@ pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
         let count = counts.entry(slug).or_default();
         *count += 1;
         let id = format!("{slug}_{count}");
-        let desc = if line.role == "main" {
-            bloom(slug, line, side(middle(area), &middles), &mut rng)
+        let (desc, area) = if line.role == "main" {
+            next_bloom.next().expect("큰 꽃마다 하나씩 만들었다")
         } else {
             let behind = match mains {
                 0 => "",
                 1 => ", partly behind the large flower",
                 _ => ", partly behind the larger flowers",
             };
-            sprig_or_name(slug, line).1 + behind
+            (sprig_or_name(slug, line).1 + behind, area)
         };
         table.push(entry(&id, area, &desc));
         match groups.iter_mut().find(|g| std::ptr::eq(g.line, line)) {
@@ -214,14 +221,149 @@ fn side(x: f64, middles: &[f64]) -> f64 {
     (x - mean) / ((hi - lo) / 2.0).max(1.0)
 }
 
-fn pick<'a>(options: &[&'a str], rng: &mut Rng) -> &'a str {
-    options[(rng.next_f64() * options.len() as f64) as usize]
+/// 핀 모습 네 가지마다 자리의 크기에 곱할 배율. 반쯤 핀 꽃과 봉오리는 작다.
+/// 키우지는 않는다. 자리는 이웃한 꽃과 합쳐 보이지 않을 만큼만 벌려 둔 것이라, 1.05배만 키워도 그 선을 넘는 짝이 크게 늘었다
+const SIZES: [f64; 4] = [1.0, 0.94, 1.0, 0.80];
+
+/// 꽃 종류마다 핀 모습 네 가지. 같은 꽃이 모두 똑같이 피면 한 송이를 복사해 붙인 그림처럼 보인다.
+/// 넷째만 봉오리라서 세 송이까지는 봉오리가 나오지 않는다. 핀 채로 파는 꽃(거베라, 해바라기, 수국)은 넷째도 핀 모습이다.
+/// 꽃대에 여러 송이가 달리는 꽃과 카라는 `bloom`에 글이 따로 있고, 모르는 꽃이면 None
+fn looks(slug: &str) -> Option<[&'static str; 4]> {
+    Some(match slug {
+        // 가장자리가 말리는 것이 장미의 특징이다. 그 말 없이 "반쯤 피었고 가운데가 높다"고 적은 자리는 라넌큘러스로 그렸다
+        "rose" => [
+            "wide open, its loose outer petals curling back and lightly creased",
+            "half open, the rims of its outer petals just curling back",
+            "open, the rims of its outer petals slightly curled",
+            "still a pointed rose bud with green sepals, only beginning to open",
+        ],
+        "ranunculus" => [
+            "wide open, its many paper-thin petals loosening at the edge",
+            "half open, a tight round ball of thin petals",
+            "open, its thin round layers slightly uneven",
+            "still a small round ranunculus bud, green at the center",
+        ],
+        "lisianthus" => [
+            "wide open, many thin ruffled petals spreading in layers around a small yellow center",
+            "half open, its thin ruffled petals still wrapped in a spiral",
+            "open, its thin ruffled layers uneven at the rims",
+            "still a slim twisted lisianthus bud",
+        ],
+        "peony" => [
+            "wide open and ruffled, its large outer petals falling loosely back",
+            "half open, a round cup of large petals around a ruffled center",
+            "open, its large petals uneven and softly creased",
+            "still a tight round peony bud",
+        ],
+        "carnation" => [
+            "wide open, its ruffled petals with finely toothed edges spreading loosely",
+            "half open, its toothed petals still bunched together",
+            "open, its ruffled petals uneven",
+            "still a small carnation bud, a tuft of toothed petals showing at its tip",
+        ],
+        "tulip" => [
+            "loosely open, its petals parted",
+            "closed in a smooth egg shape",
+            "half open, the petals just parting at the tips",
+            "still a slim closed tulip bud",
+        ],
+        "lily" => [
+            "wide open, its long petals curling back, the stamens showing",
+            "open like a trumpet, just beginning to spread",
+            "fully open, its petals slightly wavy",
+            "still a long closed lily bud, greenish at the tip",
+        ],
+        "gerbera" => [
+            "open flat, a few petals slightly bent",
+            "open, its petals cupped a little forward",
+            "open, its petals a little uneven in length",
+            "open, its petals drooping a little",
+        ],
+        "sunflower" => [
+            "wide open, its petals curling at the tips",
+            "half open, its petals still leaning over the dark center",
+            "open, a few petals twisted and uneven",
+            "open, its petals drooping a little",
+        ],
+        "hydrangea" => [
+            "a full round head of many small florets",
+            "a round head with small gaps between its florets",
+            "a full head a little flattened on one side",
+            "a round head with a few curled florets at its edge",
+        ],
+        _ => return None,
+    })
 }
 
-/// 주인공 꽃 한 송이의 생김새. 양옆의 꽃은 바깥을 보고, 나머지는 저마다 다르게 핀다
-fn bloom(slug: &str, line: &JobFlower, side: f64, rng: &mut Rng) -> String {
-    let color = &line.color_en;
+/// 비슷한 겹꽃끼리 섞었을 때 그 꽃임을 알아보게 하는 특징. 적지 않으면 장미가 라넌큘러스나 리시안셔스로 바뀌어 나왔다
+fn mark(slug: &str) -> &'static str {
     match slug {
+        "rose" => " with a pointed spiral center and curled petal rims",
+        "ranunculus" => " with many paper-thin round layers around a green center",
+        "lisianthus" => " with a soft ruffled cup and a small yellow center",
+        "peony" => " with a large bloom full of ruffled petals",
+        "carnation" => " with finely toothed, crowded petals",
+        _ => "",
+    }
+}
+
+/// 꽃 무리의 가운데에서 이만큼까지는 가운데 꽃으로 본다(양 끝이 1)
+const INNER: f64 = 0.4;
+
+/// 큰 꽃마다의 (생김새, 자리). 받은 순서 그대로 돌려준다. 핀 모습은 같은 꽃끼리, 보는 쪽은 가운데 꽃끼리
+/// 위에서부터(같은 높이면 왼쪽부터) 차례로 돌려 쓴다. 이웃한 꽃이 서로 달라진다. `first`는 가운데 꽃의 보는 쪽을 몇째부터 쓸지(0이면 앞)
+fn blooms(flowers: &[(&JobFlower, &str, Area)], first: usize) -> Vec<(String, Area)> {
+    let middles: Vec<f64> = flowers.iter().map(|(.., area)| middle(*area)).collect();
+    let mut order: Vec<usize> = (0..flowers.len()).collect();
+    order.sort_by_key(|&i| (flowers[i].2[0], flowers[i].2[1]));
+
+    let mut blooms = vec![(String::new(), Area::default()); flowers.len()];
+    let mut opened: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut facing = first;
+    for i in order {
+        let (line, slug, area) = flowers[i];
+        let nth = opened.entry(slug).or_default();
+        let side = side(middles[i], &middles);
+        let (desc, size) = bloom(slug, line, *nth, turned(side, facing));
+        *nth += 1;
+        if side.abs() <= INNER {
+            facing += 1;
+        }
+        blooms[i] = (desc, resized(area, size));
+    }
+    blooms
+}
+
+/// 꽃이 보는 쪽. 양옆의 꽃은 바깥을 보고, 가운데 꽃들은 `nth`에 따라 저마다 다른 쪽을 본다
+fn turned(side: f64, nth: usize) -> &'static str {
+    const MIDDLE: [&str; 3] = ["facing the viewer", "tilted upward", "turned slightly away"];
+    match side {
+        s if s < -0.7 => "seen from the side, leaning out to the left",
+        s if s > 0.7 => "seen from the side, leaning out to the right",
+        s if s < -INNER => "turned to the left",
+        s if s > INNER => "turned to the right",
+        _ => MIDDLE[nth % MIDDLE.len()],
+    }
+}
+
+// 자리를 가운데는 두고 `size`배로 줄인다
+fn resized([top, left, bottom, right]: Area, size: f64) -> Area {
+    let scaled = |from: u16, to: u16| {
+        let (from, to) = (f64::from(from), f64::from(to));
+        let (middle, half) = ((from + to) / 2.0, (to - from) / 2.0 * size);
+        (
+            (middle - half).round() as u16,
+            (middle + half).round() as u16,
+        )
+    };
+    let ((top, bottom), (left, right)) = (scaled(top, bottom), scaled(left, right));
+    [top, left, bottom, right]
+}
+
+/// 큰 꽃 한 송이의 (생김새, 자리의 크기에 곱할 배율). `nth`는 같은 꽃 가운데 몇째인지
+fn bloom(slug: &str, line: &JobFlower, nth: usize, turned: &str) -> (String, f64) {
+    let color = &line.color_en;
+    let own_text = match slug {
         "delphinium" => format!(
             "one separate tall spike of {color} delphinium with its own thin pointed tip of small buds, many small open florets below it"
         ),
@@ -235,24 +377,17 @@ fn bloom(slug: &str, line: &JobFlower, side: f64, rng: &mut Rng) -> String {
             "one {color} calla lily, a single smooth trumpet-shaped petal around a yellow center"
         ),
         _ => {
-            let turned = if side < -0.45 {
-                "turned to the left"
-            } else if side > 0.45 {
-                "turned to the right"
-            } else {
-                pick(&["facing the viewer", "tilted slightly upward"], rng)
-            };
-            let opened = pick(
-                &[
-                    "in full bloom",
-                    "fully open with soft outer petals",
-                    "half open",
-                ],
-                rng,
+            let (nth, any) = (nth % 4, ["open, its petals a little uneven"; 4]);
+            let (look, name) = (looks(slug).unwrap_or(any)[nth], &line.flower_en);
+            // 봉오리에서는 아직 그 특징이 보이지 않는다. 봉오리의 글에는 꽃 이름이 들어 있다
+            let mark = if look.contains("bud") { "" } else { mark(slug) };
+            return (
+                format!("one real {color} {name}{mark}, {look}, {turned}"),
+                SIZES[nth],
             );
-            format!("one fresh {color} {}, {opened}, {turned}", line.flower_en)
         }
-    }
+    };
+    (own_text, 1.0)
 }
 
 /// 잔꽃과 잎: (문장에 적을 이름, 한 줄기의 생김새). 모르는 꽃이면 None
@@ -674,16 +809,15 @@ mod tests {
         assert_eq!(table[0]["id"], "paper_1");
         assert_eq!(table[0]["bbox"], serde_json::json!([50, 100, 950, 900]));
         assert_eq!(table[1]["desc"], "a cream satin ribbon, tied by hand");
-        let left = table[2]["desc"].as_str().unwrap();
-        assert!(
-            left.starts_with("one fresh red rose, ") && left.ends_with(", turned to the left"),
-            "{left}"
+        assert_eq!(
+            table[2]["desc"],
+            "one real red rose with a pointed spiral center and curled petal rims, wide open, its loose outer petals \
+             curling back and lightly creased, seen from the side, leaning out to the left"
         );
-        assert!(
-            table[4]["desc"]
-                .as_str()
-                .unwrap()
-                .ends_with(", turned to the right")
+        assert_eq!(
+            table[4]["desc"],
+            "one real red rose with a pointed spiral center and curled petal rims, open, the rims of its outer petals \
+             slightly curled, seen from the side, leaning out to the right"
         );
         assert_eq!(
             table[5]["desc"],
@@ -731,6 +865,148 @@ mod tests {
             "thin brown kraft paper, crumpled by hand, with many small wrinkles, finger dents and sharp fold lines, \
              daylight shining through it in places, edges cut unevenly"
         );
+    }
+
+    // 큰 꽃 `n`송이를 왼쪽에서 오른쪽으로 놓은 꽃다발에서 꽃마다의 (생김새, 자리)
+    fn blooms_of(slug: &'static str, n: u16) -> Vec<(String, Vec<u64>)> {
+        let lines = [(slug, slug, "white", "white", "main", n)];
+        let areas = row(Form::Skirt, &lines, 0);
+        let prompt = front_prompt(&job(Form::Skirt, KRAFT, &lines), &areas, 1);
+        let (_, table) = split(&prompt);
+        let flowers = table
+            .iter()
+            .filter(|r| r["id"].as_str().unwrap().starts_with(slug));
+        flowers
+            .map(|r| {
+                let area = r["bbox"].as_array().unwrap().iter();
+                (
+                    r["desc"].as_str().unwrap().to_string(),
+                    area.map(|v| v.as_u64().unwrap()).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn flowers_of_one_kind_open_in_four_different_ways() {
+        // 여덟 송이가 모두 똑같이 피면 한 송이를 복사해 붙인 그림처럼 보였다
+        let blooms = blooms_of("rose", 8);
+        for (look, times) in [
+            ("wide open, its loose outer petals curling back", 2),
+            (
+                "half open, the rims of its outer petals just curling back",
+                2,
+            ),
+            ("open, the rims of its outer petals slightly curled", 2),
+            ("still a pointed rose bud with green sepals", 2),
+        ] {
+            let found = blooms
+                .iter()
+                .filter(|(desc, _)| desc.contains(&format!(", {look}")));
+            assert_eq!(found.count(), times, "{look}: {blooms:?}");
+        }
+    }
+
+    #[test]
+    fn similar_flowers_are_told_apart_by_their_own_marks() {
+        // 장미, 라넌큘러스, 리시안셔스를 섞으면 서로 바뀌어 나왔다. 흰 꽃 일곱 송이가 모두 라넌큘러스가 되기도 했다
+        for (slug, mark) in [
+            ("rose", "a pointed spiral center and curled petal rims"),
+            (
+                "ranunculus",
+                "many paper-thin round layers around a green center",
+            ),
+            ("lisianthus", "a soft ruffled cup and a small yellow center"),
+            ("peony", "a large bloom full of ruffled petals"),
+            ("carnation", "finely toothed, crowded petals"),
+        ] {
+            let blooms = blooms_of(slug, 4);
+            let start = format!("one real white {slug} with {mark}, ");
+            for (desc, _) in &blooms[..3] {
+                assert!(desc.starts_with(&start), "{desc}");
+            }
+            // 봉오리에서는 아직 보이지 않는 특징이라, 대신 무슨 꽃의 봉오리인지 적는다
+            assert!(!blooms[3].0.contains(mark), "{}", blooms[3].0);
+            let bud = format!("{slug} bud");
+            assert!(blooms[3].0.contains(&bud), "{}", blooms[3].0);
+        }
+        // 모양이 뚜렷한 꽃은 이름이면 된다
+        assert!(
+            blooms_of("tulip", 1)[0]
+                .0
+                .starts_with("one real white tulip, ")
+        );
+    }
+
+    #[test]
+    fn up_to_three_flowers_of_a_kind_have_no_bud() {
+        // 장미 세 송이를 골랐는데 하나가 봉오리면 덜 받은 것 같다
+        for slug in ["rose", "ranunculus", "tulip", "lily"] {
+            for n in 1..=4 {
+                let buds = blooms_of(slug, n)
+                    .iter()
+                    .filter(|(desc, _)| desc.contains("bud"))
+                    .count();
+                assert_eq!(buds, usize::from(n == 4), "{slug} {n}");
+            }
+        }
+    }
+
+    #[test]
+    fn flowers_without_buds_in_a_shop_get_none() {
+        // 거베라, 해바라기, 수국은 핀 채로 파는 꽃이다
+        for slug in ["hydrangea", "gerbera", "sunflower"] {
+            for (desc, _) in blooms_of(slug, 8) {
+                assert!(!desc.contains("bud"), "{desc}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_bud_gets_a_smaller_place_and_no_flower_a_larger_one() {
+        // row()의 자리는 폭 80, 높이 100이다
+        let size = |(_, area): &(String, Vec<u64>)| (area[3] - area[1], area[2] - area[0]);
+        let blooms = blooms_of("rose", 4);
+        assert_eq!(size(&blooms[0]), (80, 100));
+        assert_eq!(size(&blooms[3]), (64, 80));
+        // 봉오리의 가운데는 그대로다. 넷째의 자리는 가로 145~225, 세로 300~400이었다
+        assert_eq!(blooms[3].1, [310, 153, 390, 217]);
+        // 꽃끼리 합쳐 보이지 않을 만큼만 벌려 둔 자리라서 활짝 핀 꽃도 키우지 않는다
+        for bloom in blooms_of("tulip", 8) {
+            let (width, height) = size(&bloom);
+            assert!(width <= 80 && height <= 100, "{bloom:?}");
+        }
+    }
+
+    #[test]
+    fn outer_flowers_look_outward() {
+        let sides = [-1.0, -0.5, 0.5, 1.0].map(|side| turned(side, 0));
+        assert_eq!(
+            sides,
+            [
+                "seen from the side, leaning out to the left",
+                "turned to the left",
+                "turned to the right",
+                "seen from the side, leaning out to the right"
+            ]
+        );
+        // 가운데 꽃들은 차례로 다른 쪽을 본다
+        let middle: BTreeSet<&str> = (0..3).map(|nth| turned(0.0, nth)).collect();
+        assert_eq!(middle.len(), 3);
+        assert_eq!(turned(0.0, 0), turned(0.0, 3));
+    }
+
+    #[test]
+    fn a_flower_alone_faces_the_viewer() {
+        // 보는 쪽을 돌려 쓰자 거베라 한 송이가 뒷모습으로 나왔다
+        for slug in ["gerbera", "rose", "sunflower"] {
+            let lines = [(slug, slug, "white", "white", "main", 1)];
+            let areas = row(Form::Wings, &lines, 0);
+            for seed in 0..10 {
+                let prompt = front_prompt(&job(Form::Wings, KRAFT, &lines), &areas, seed);
+                assert!(prompt.contains(", facing the viewer\""), "{seed} {prompt}");
+            }
+        }
     }
 
     // 이 모양과 포장지로 만든 글에 우리가 넣는 속지 문장이 몇 번 나오는지
@@ -1156,6 +1432,16 @@ mod tests {
         }
         for wrapping in seed_rows("wrappings.csv") {
             assert!(wrap(&wrapping[0]).is_some(), "{}", wrapping[0]);
+        }
+    }
+
+    #[test]
+    fn every_large_flower_in_the_seed_has_its_own_looks() {
+        // 새 꽃을 넣으면 핀 모습도 적는다. 장미의 글을 수국에 쓰자 작약과 섞인 듯한 꽃이 나왔다
+        for flower in seed_rows("flowers.csv").iter().filter(|r| r[3] == "main") {
+            let slug = flower[0].as_str();
+            let own_text = matches!(slug, "delphinium" | "stock" | "freesia" | "calla");
+            assert_eq!(looks(slug).is_some(), !own_text, "{slug}");
         }
     }
 
