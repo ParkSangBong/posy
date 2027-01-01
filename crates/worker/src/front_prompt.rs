@@ -164,7 +164,8 @@ fn flower_text(groups: &[Group], has_mains: bool) -> String {
                 plural(&g.line.flower_en)
             };
             let count = number(g.ids.len());
-            format!("{count} {} {name} {}", g.line.color_en, labels(&g.ids))
+            let color = color(g.slug, g.line);
+            format!("{count} {color} {name} {}", labels(&g.ids))
         })
         .collect();
     let sprigs: Vec<String> = others
@@ -307,6 +308,15 @@ fn mark(slug: &str) -> &'static str {
     }
 }
 
+/// 글에 적을 색 이름. 스토크와 프리지아에 lavender라고 적으면 색이 아니라 라벤더꽃으로 읽어 라벤더 같은 가지를 그렸다.
+/// 돌려주는 글이 `line`에서 빌린 것일 수 있어서, 같은 라이프타임 `'a`로 `line`보다 오래 쓰지 못하게 한다
+fn color<'a>(slug: &str, line: &'a JobFlower) -> &'a str {
+    match (slug, line.color_en.as_str()) {
+        ("stock" | "freesia", "lavender") => "light purple",
+        (_, color) => color,
+    }
+}
+
 /// 꽃 무리의 가운데에서 이만큼까지는 가운데 꽃으로 본다(양 끝이 1)
 const INNER: f64 = 0.4;
 
@@ -362,7 +372,7 @@ fn resized([top, left, bottom, right]: Area, size: f64) -> Area {
 
 /// 큰 꽃 한 송이의 (생김새, 자리의 크기에 곱할 배율). `nth`는 같은 꽃 가운데 몇째인지
 fn bloom(slug: &str, line: &JobFlower, nth: usize, turned: &str) -> (String, f64) {
-    let color = &line.color_en;
+    let color = color(slug, line);
     let own_text = match slug {
         "delphinium" => format!(
             "one separate tall spike of {color} delphinium with its own thin pointed tip of small buds, many small open florets below it"
@@ -371,7 +381,7 @@ fn bloom(slug: &str, line: &JobFlower, nth: usize, turned: &str) -> (String, f64
             "one separate upright spike of {color} stock (Matthiola) with its own pointed green tip of closed buds, double ruffled florets close together below it"
         ),
         "freesia" => format!(
-            "one separate stem of {color} freesia, several funnel-shaped blossoms in a row along its own curved tip"
+            "one separate stem of {color} freesia, a row of large smooth funnel-shaped blossoms standing up along its own arching tip, plump closed buds at the very end"
         ),
         "calla" => format!(
             "one {color} calla lily, a single smooth trumpet-shaped petal around a yellow center"
@@ -1398,13 +1408,53 @@ mod tests {
         let (_, table) = split(&prompt);
         assert_eq!(
             table[2]["desc"],
-            "one separate upright spike of lavender stock (Matthiola) with its own pointed green tip of closed buds, \
-             double ruffled florets close together below it"
+            "one separate upright spike of light purple stock (Matthiola) with its own pointed green tip of closed \
+             buds, double ruffled florets close together below it"
         );
+    }
+
+    #[test]
+    fn a_freesia_has_large_smooth_blossoms() {
+        // "깔때기 모양 꽃이 줄지어 달렸다"고만 적으면 꽃이 잘고 가장자리가 너덜너덜해 스타티스처럼 보였다
+        let freesias = ("freesia", "freesia", "white", "white", "main", 2);
+        let (job, areas) = (
+            job(Form::Skirt, KRAFT, &[freesias]),
+            row(Form::Skirt, &[freesias], 0),
+        );
+        let (_, table) = split(&front_prompt(&job, &areas, 1));
+        assert_eq!(
+            table[2]["desc"],
+            "one separate stem of white freesia, a row of large smooth funnel-shaped blossoms standing up along its \
+             own arching tip, plump closed buds at the very end"
+        );
+    }
+
+    #[test]
+    fn lavender_stocks_and_freesias_are_called_light_purple() {
+        // lavender stock이라고 적으면 색이 아니라 라벤더꽃으로 읽었다. 스토크 10대가 라벤더 12대로 나왔다.
+        // 프리지아는 라벤더나 스타티스의 가지 같았다
+        let text = |line: Line| {
+            let (job, areas) = (
+                job(Form::Skirt, KRAFT, &[line]),
+                row(Form::Skirt, &[line], 0),
+            );
+            front_prompt(&job, &areas, 1)
+        };
+        let stocks = text(STOCKS);
         assert!(
-            prompt.contains("Exactly two lavender stock flowers"),
-            "{prompt}"
+            stocks.contains("Exactly two light purple stock flowers"),
+            "{stocks}"
         );
+        assert!(!stocks.contains("lavender"), "{stocks}");
+        let freesias = text(("freesia", "freesia", "lavender", "lavender", "main", 2));
+        assert!(freesias.contains("two light purple freesias"), "{freesias}");
+        assert!(!freesias.contains("lavender"), "{freesias}");
+        // 스토크의 다른 색과, 꽃송이가 둥근 꽃의 lavender는 그대로 적는다. 그 말로도 제 꽃이 나왔다
+        let white = text(("stock", "stock flower", "white", "white", "main", 2));
+        assert!(white.contains("two white stock flowers"), "{white}");
+        let round = ("hydrangea", "hydrangea", "lavender", "lavender", "main", 2);
+        let round = text(round);
+        assert!(round.contains("two lavender hydrangeas"), "{round}");
     }
 
     #[test]
