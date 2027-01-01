@@ -26,7 +26,8 @@ pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
         "paper_1",
         areas.paper,
         &format!(
-            "{paper}, wrapped and folded by hand, with soft creases and slightly uneven edges"
+            "thin {paper}, crumpled by hand, with many small wrinkles, finger dents and sharp fold lines, daylight \
+             shining through it in places, edges cut unevenly"
         ),
     )];
     if let Some(area) = areas.ribbon {
@@ -714,6 +715,22 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_paper_is_thin_and_crumpled_by_hand() {
+        // "부드러운 주름"이라고만 적으면 플라스틱처럼 매끈한 종이가 나왔다
+        let prompt = front_prompt(
+            &job(Form::Skirt, KRAFT, &[ROSES]),
+            &row(Form::Skirt, &[ROSES], 1),
+            1,
+        );
+        let (_, table) = split(&prompt);
+        assert_eq!(
+            table[0]["desc"],
+            "thin brown kraft paper, crumpled by hand, with many small wrinkles, finger dents and sharp fold lines, \
+             daylight shining through it in places, edges cut unevenly"
+        );
     }
 
     // 이 모양과 포장지로 만든 글에 우리가 넣는 속지 문장이 몇 번 나오는지
