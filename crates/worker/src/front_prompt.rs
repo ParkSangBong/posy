@@ -594,13 +594,15 @@ fn scene_text(
     };
     let scene = match form {
         Form::Skirt => format!(
-            "Indoor photograph {FILM}, a hand-tied gift bouquet standing upright against a pale cream wall, soft window light from the left, camera at chest height and slightly above. Two matte \
+            "Indoor photograph {FILM}, a hand-tied gift bouquet standing upright on a white painted table in front of \
+             a pale cream wall, soft window light from the left, camera at chest height and slightly above. Two matte \
              layers of {paper} <paper_1> wrap it: the inner sheet opens like a wide cup around the flowers, and the \
              outer sheet is gathered at the waist and flares out below like a long skirt. {flowers} {gathered} \
              {a_ribbon} <ribbon_1> is tied around the waist, one tail longer than the other."
         ),
         Form::Collar => format!(
-            "Indoor photograph {FILM}, a round florist bouquet seen from the front against a warm ivory wall, soft light from the upper left. Wide sheets of {paper} <paper_1> fold \
+            "Indoor photograph {FILM}, a round florist bouquet standing on a white painted table, seen from the front, \
+             a warm ivory wall behind it, soft light from the upper left. Wide sheets of {paper} <paper_1> fold \
              outward all around the flowers like a loose collar with rounded, curling edges. {flowers} {gathered} \
              {a_ribbon} <ribbon_1> is tied under the collar, its tails hanging to the right."
         ),
@@ -618,7 +620,8 @@ fn scene_text(
              below it is twisted and creased."
         ),
         Form::Funnel => format!(
-            "Indoor photograph {FILM}, a slim tall bouquet standing upright against a pale gray wall, soft morning light. Crisp, slightly translucent {paper} <paper_1> forms a narrow funnel \
+            "Indoor photograph {FILM}, a slim tall bouquet standing upright on a white painted shelf in front of a \
+             pale gray wall, soft morning light. Crisp, slightly translucent {paper} <paper_1> forms a narrow funnel \
              with straight folded edges, and the green stems show faintly through it. {flowers} {gathered} {a_ribbon} \
              <ribbon_1> is tied into a loose bow, its long tails falling down the front."
         ),
@@ -630,7 +633,8 @@ fn scene_text(
              below it."
         ),
         Form::TallBack => format!(
-            "Indoor photograph {FILM}, a hand-tied bouquet standing against a plain off-white wall, soft daylight from the left. One large sheet of {paper} <paper_1> rises behind the \
+            "Indoor photograph {FILM}, a hand-tied bouquet standing on a table with a pale linen cloth in front of a \
+             plain off-white wall, soft daylight from the left. One large sheet of {paper} <paper_1> rises behind the \
              flowers to a tall point, and its two sides fold loosely across the front and narrow down to the waist, \
              with natural creases. {flowers} {gathered} {a_ribbon} <ribbon_1> is tied around the waist, its tails \
              uneven."
@@ -640,7 +644,8 @@ fn scene_text(
              shade. Wide, softly crumpled sheets of {paper} <paper_1> fill most of the frame. {flowers} {gathered}"
         ),
         Form::Leaning => format!(
-            "Indoor photograph {FILM}, a rustic bouquet leaning to one side in front of a pale cream wall, bright soft light from the left. {start_paper} <paper_1> is wrapped loosely around \
+            "Indoor photograph {FILM}, a rustic bouquet propped up against a pale cream wall on a white wooden bench, \
+             leaning to one side, bright soft light from the left. {start_paper} <paper_1> is wrapped loosely around \
              it: one corner stands up high behind the flowers, and the front is crumpled and folded down. {flowers} \
              {gathered} Thin natural twine <ribbon_1> is wound several times around the stems."
         ),
@@ -657,7 +662,8 @@ fn scene_text(
              twine lies beside it."
         ),
         Form::Sleeve => format!(
-            "Indoor photograph {FILM}, a single-stem flower gift standing upright against a plain pale wall, soft window light. A slim sleeve of {paper} <paper_1> wraps the long stem and opens just \
+            "Indoor photograph {FILM}, a single-stem flower gift propped up against a plain pale wall on a white \
+             wooden shelf, soft window light. A slim sleeve of {paper} <paper_1> wraps the long stem and opens just \
              below the bloom. {flowers} A narrow {ribbon} <ribbon_1> is tied around the middle of the sleeve with two \
              long tails."
         ),
@@ -794,7 +800,8 @@ mod tests {
         assert_eq!(
             text,
             "Indoor photograph shot in bright daylight on Kodak Portra 400 film with natural grain and warm organic \
-             colors, a hand-tied bouquet standing against a plain off-white wall, soft daylight from the left. One large sheet of brown kraft paper <paper_1> rises behind the \
+             colors, a hand-tied bouquet standing on a table with a pale linen cloth in front of a plain off-white \
+             wall, soft daylight from the left. One large sheet of brown kraft paper <paper_1> rises behind the \
              flowers to a tall point, and its two sides fold loosely across the front and narrow down to the waist, \
              with natural creases. Exactly three red roses <rose_1> <rose_2> <rose_3>, with two sprigs of white baby's \
              breath <gypsophila_1> <gypsophila_2> fill the opening of the paper, and they are the only flowers. The \
@@ -848,6 +855,22 @@ mod tests {
                     assert!(!text.contains(word), "{form:?}: {word}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_standing_bouquet_stands_on_something() {
+        // "벽 앞에 서 있다"고만 적으면 바닥이 보이지 않아 벽에 떠 있는 꽃다발이 나왔다
+        for (form, on) in [
+            (Form::Skirt, "on a white painted table"),
+            (Form::Collar, "on a white painted table"),
+            (Form::Funnel, "on a white painted shelf"),
+            (Form::TallBack, "on a table with a pale linen cloth"),
+            (Form::Leaning, "on a white wooden bench"),
+            (Form::Sleeve, "on a white wooden shelf"),
+        ] {
+            let text = scene(form, true);
+            assert!(text.contains(on), "{form:?} {text}");
         }
     }
 
