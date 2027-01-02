@@ -16,6 +16,8 @@ const LYING: &[Form] = &[Form::Cone, Form::Diagonal, Form::FromAbove, Form::Enve
 /// 꽃다발의 그쪽 꽃이 카메라에 가장 가깝다고 적는다.
 /// Phase 46(angle-6): 왼쪽 사진 14장 중 6장이 오른쪽에서 본 모습이었다. 포장지의 어느 쪽이 넓게 보이는지까지 적고,
 /// AI가 알아듣는 대로 반대쪽 이름을 쓰니 13장이 맞았다
+/// Phase 47(angle-7): 위에서 내려다본 꽃다발은 정면에서 줄기가 보이지 않는다. 꽃을 가까이 당겨 찍고 옆에 꽃다발을 하나 더 그린 사진이
+/// 있어서, 뒤로 뻗은 줄기까지 꽃다발 전체의 모습을 적는다
 pub fn angle_prompt(job: &Job) -> String {
     let side = job.view.as_str();
     let far = if job.view == View::Right {
@@ -23,17 +25,24 @@ pub fn angle_prompt(job: &Job) -> String {
     } else {
         "right"
     };
-    let lies = job
-        .areas
-        .as_ref()
-        .is_some_and(|areas| LYING.contains(&areas.form));
-    let camera = if lies {
+    let form = job.areas.as_ref().map(|areas| areas.form);
+    let camera = if form.is_some_and(|form| LYING.contains(&form)) {
+        let seen = if form == Some(Form::FromAbove) {
+            format!(
+                "the whole bouquet is in the picture, lying on its side: the open paper with the flowers faces the \
+                 camera at an angle, and the wrapped stems, tied with the ribbon, reach away behind it to the {far}."
+            )
+        } else {
+            format!(
+                "the flowers on the {side} edge are close to the camera, large and in front, the {far} side of the \
+                 bouquet is far away and smaller, the paper cone looks shorter because it is seen at an angle, and \
+                 its side is visible."
+            )
+        };
         format!(
             "Show the exact same bouquet photographed again after walking around the table to its {side} side. The \
              bouquet still lies on the same surface. It is now seen from the {side} in perspective, from about the \
-             height of a seated person: the flowers on the {side} edge are close to the camera, large and in front, \
-             the {far} side of the bouquet is far away and smaller, the paper cone looks shorter because it is seen \
-             at an angle, and its side is visible."
+             height of a seated person: {seen}"
         )
     } else {
         // AI는 "오른쪽으로 돌아가 찍었다"고 적으면 꽃다발의 왼쪽 옆이 보이게 그린다. 그래서 반대쪽(far)을 적는다
@@ -205,7 +214,7 @@ mod tests {
     fn a_lying_bouquet_is_photographed_from_a_seat_beside_the_table() {
         // 세워 둔 꽃다발의 문장으로는 누운 다발이 정면과 똑같이 나왔다
         assert_eq!(
-            angle_prompt(&left_of(Form::FromAbove)),
+            angle_prompt(&left_of(Form::Cone)),
             "Show the exact same bouquet photographed again after walking around the table to its left side. The \
              bouquet still lies on the same surface. It is now seen from the left in perspective, from about the \
              height of a seated person: the flowers on the left edge are close to the camera, large and in front, \
@@ -215,6 +224,25 @@ mod tests {
              flowers. Keep the same brown kraft paper and ribbon, the same light and the same background, realistic \
              photo."
         );
+    }
+
+    #[test]
+    fn a_bouquet_seen_from_above_shows_its_stems_from_the_side() {
+        // 정면에서 보이지 않던 줄기를 적지 않으니, 꽃을 가까이 당겨 찍고 옆에 작은 꽃다발을 하나 더 그린 사진이 있었다
+        let prompt = angle_prompt(&left_of(Form::FromAbove));
+        assert!(
+            prompt.contains(
+                "from about the height of a seated person: the whole bouquet is in the picture, lying on its side: \
+                 the open paper with the flowers faces the camera at an angle, and the wrapped stems, tied with the \
+                 ribbon, reach away behind it to the right. It must not look like the same photo as before."
+            ),
+            "{prompt}"
+        );
+        // 다른 누운 모양은 정면에서도 줄기와 리본이 보인다
+        for form in [Form::Cone, Form::Diagonal, Form::Envelope] {
+            let prompt = angle_prompt(&left_of(form));
+            assert!(!prompt.contains("the wrapped stems"), "{form:?}: {prompt}");
+        }
     }
 
     #[test]

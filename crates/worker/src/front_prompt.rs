@@ -12,7 +12,12 @@ use serde_json::Value;
 use crate::job::{Job, JobFlower};
 use crate::prompt::{join_and, plural};
 
-/// 정면 사진에 줄 글 전체. `seed`는 꽃마다 조금씩 다른 모습(핀 정도, 보는 쪽)을 고르는 데 쓴다
+/// 첫 문장에 적는 필름. 실제 필름 이름을 적으면 그림자와 종이 주름이 살아난다. "밝고 화사하게, 맑고 또렷한 색으로"라고 적던 때는
+/// 빛이 너무 고르고 꽃잎이 매끈해서 그림처럼 보였다. 필름 이름만 적으면 방이 어두워져서 환한 낮이라고 함께 적는다(ADR-0027)
+const FILM: &str =
+    "shot in bright daylight on Kodak Portra 400 film with natural grain and warm organic colors";
+
+/// 정면 사진에 줄 글 전체. `seed`는 빛과, 가운데 꽃들이 보는 쪽을 고르는 데 쓴다
 pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
     let mut rng = Rng::new(u64::from(seed));
     let (paper, ribbon) =
@@ -21,7 +26,8 @@ pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
         "paper_1",
         areas.paper,
         &format!(
-            "{paper}, wrapped and folded by hand, with soft creases and slightly uneven edges"
+            "thin {paper}, crumpled by hand, with many small wrinkles, finger dents and sharp fold lines, daylight \
+             shining through it in places, edges cut unevenly"
         ),
     )];
     if let Some(area) = areas.ribbon {
@@ -45,13 +51,20 @@ pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
             (line, f.flower.as_str(), f.area)
         })
         .collect();
-    let middles: Vec<f64> = named
+    let large: Vec<(&JobFlower, &str, Area)> = named
         .iter()
+        .copied()
         .filter(|(line, ..)| line.role == "main")
-        .map(|(.., area)| middle(*area))
         .collect();
-    let has_mains = !middles.is_empty();
-    let mains = middles.len();
+    let has_mains = !large.is_empty();
+    let mains = large.len();
+    // 큰 꽃이 한 송이면 언제나 앞을 본다. 뒤나 옆을 보면 선물할 꽃의 얼굴이 보이지 않는다
+    let first = if mains == 1 {
+        0
+    } else {
+        (rng.next_f64() * 3.0) as usize
+    };
+    let mut next_bloom = blooms(&large, first).into_iter();
 
     // 같은 꽃·색끼리 묶어 문장에 적는다. 번호는 꽃 종류마다 이어서 센다(색이 달라도)
     let mut groups: Vec<Group> = vec![];
@@ -60,15 +73,15 @@ pub fn front_prompt(job: &Job, areas: &Areas, seed: u32) -> String {
         let count = counts.entry(slug).or_default();
         *count += 1;
         let id = format!("{slug}_{count}");
-        let desc = if line.role == "main" {
-            bloom(slug, line, side(middle(area), &middles), &mut rng)
+        let (desc, area) = if line.role == "main" {
+            next_bloom.next().expect("큰 꽃마다 하나씩 만들었다")
         } else {
             let behind = match mains {
                 0 => "",
                 1 => ", partly behind the large flower",
                 _ => ", partly behind the larger flowers",
             };
-            sprig_or_name(slug, line).1 + behind
+            (sprig_or_name(slug, line).1 + behind, area)
         };
         table.push(entry(&id, area, &desc));
         match groups.iter_mut().find(|g| std::ptr::eq(g.line, line)) {
@@ -151,7 +164,8 @@ fn flower_text(groups: &[Group], has_mains: bool) -> String {
                 plural(&g.line.flower_en)
             };
             let count = number(g.ids.len());
-            format!("{count} {} {name} {}", g.line.color_en, labels(&g.ids))
+            let color = color(g.slug, g.line);
+            format!("{count} {color} {name} {}", labels(&g.ids))
         })
         .collect();
     let sprigs: Vec<String> = others
@@ -208,14 +222,158 @@ fn side(x: f64, middles: &[f64]) -> f64 {
     (x - mean) / ((hi - lo) / 2.0).max(1.0)
 }
 
-fn pick<'a>(options: &[&'a str], rng: &mut Rng) -> &'a str {
-    options[(rng.next_f64() * options.len() as f64) as usize]
+/// 핀 모습 네 가지마다 자리의 크기에 곱할 배율. 반쯤 핀 꽃과 봉오리는 작다.
+/// 키우지는 않는다. 자리는 이웃한 꽃과 합쳐 보이지 않을 만큼만 벌려 둔 것이라, 1.05배만 키워도 그 선을 넘는 짝이 크게 늘었다
+const SIZES: [f64; 4] = [1.0, 0.94, 1.0, 0.80];
+
+/// 꽃 종류마다 핀 모습 네 가지. 같은 꽃이 모두 똑같이 피면 한 송이를 복사해 붙인 그림처럼 보인다.
+/// 넷째만 봉오리라서 세 송이까지는 봉오리가 나오지 않는다. 핀 채로 파는 꽃(거베라, 해바라기, 수국)은 넷째도 핀 모습이다.
+/// 꽃대에 여러 송이가 달리는 꽃과 카라는 `bloom`에 글이 따로 있고, 모르는 꽃이면 None
+fn looks(slug: &str) -> Option<[&'static str; 4]> {
+    Some(match slug {
+        // 가장자리가 말리는 것이 장미의 특징이다. 그 말 없이 "반쯤 피었고 가운데가 높다"고 적은 자리는 라넌큘러스로 그렸다
+        "rose" => [
+            "wide open, its loose outer petals curling back and lightly creased",
+            "half open, the rims of its outer petals just curling back",
+            "open, the rims of its outer petals slightly curled",
+            "still a pointed rose bud with green sepals, only beginning to open",
+        ],
+        "ranunculus" => [
+            "wide open, its many paper-thin petals loosening at the edge",
+            "half open, a tight round ball of thin petals",
+            "open, its thin round layers slightly uneven",
+            "still a small round ranunculus bud, green at the center",
+        ],
+        "lisianthus" => [
+            "wide open, many thin ruffled petals spreading in layers around a small yellow center",
+            "half open, its thin ruffled petals still wrapped in a spiral",
+            "open, its thin ruffled layers uneven at the rims",
+            "still a slim twisted lisianthus bud",
+        ],
+        "peony" => [
+            "wide open and ruffled, its large outer petals falling loosely back",
+            "half open, a round cup of large petals around a ruffled center",
+            "open, its large petals uneven and softly creased",
+            "still a tight round peony bud",
+        ],
+        "carnation" => [
+            "wide open, its ruffled petals with finely toothed edges spreading loosely",
+            "half open, its toothed petals still bunched together",
+            "open, its ruffled petals uneven",
+            "still a small carnation bud, a tuft of toothed petals showing at its tip",
+        ],
+        "tulip" => [
+            "loosely open, its petals parted",
+            "closed in a smooth egg shape",
+            "half open, the petals just parting at the tips",
+            "still a slim closed tulip bud",
+        ],
+        "lily" => [
+            "wide open, its long petals curling back, the stamens showing",
+            "open like a trumpet, just beginning to spread",
+            "fully open, its petals slightly wavy",
+            "still a long closed lily bud, greenish at the tip",
+        ],
+        "gerbera" => [
+            "open flat, a few petals slightly bent",
+            "open, its petals cupped a little forward",
+            "open, its petals a little uneven in length",
+            "open, its petals drooping a little",
+        ],
+        "sunflower" => [
+            "wide open, its petals curling at the tips",
+            "half open, its petals still leaning over the dark center",
+            "open, a few petals twisted and uneven",
+            "open, its petals drooping a little",
+        ],
+        "hydrangea" => [
+            "a full round head of many small florets",
+            "a round head with small gaps between its florets",
+            "a full head a little flattened on one side",
+            "a round head with a few curled florets at its edge",
+        ],
+        _ => return None,
+    })
 }
 
-/// 주인공 꽃 한 송이의 생김새. 양옆의 꽃은 바깥을 보고, 나머지는 저마다 다르게 핀다
-fn bloom(slug: &str, line: &JobFlower, side: f64, rng: &mut Rng) -> String {
-    let color = &line.color_en;
+/// 비슷한 겹꽃끼리 섞었을 때 그 꽃임을 알아보게 하는 특징. 적지 않으면 장미가 라넌큘러스나 리시안셔스로 바뀌어 나왔다
+fn mark(slug: &str) -> &'static str {
     match slug {
+        "rose" => " with a pointed spiral center and curled petal rims",
+        "ranunculus" => " with many paper-thin round layers around a green center",
+        "lisianthus" => " with a soft ruffled cup and a small yellow center",
+        "peony" => " with a large bloom full of ruffled petals",
+        "carnation" => " with finely toothed, crowded petals",
+        _ => "",
+    }
+}
+
+/// 글에 적을 색 이름. 스토크와 프리지아에 lavender라고 적으면 색이 아니라 라벤더꽃으로 읽어 라벤더 같은 가지를 그렸다.
+/// 돌려주는 글이 `line`에서 빌린 것일 수 있어서, 같은 라이프타임 `'a`로 `line`보다 오래 쓰지 못하게 한다
+fn color<'a>(slug: &str, line: &'a JobFlower) -> &'a str {
+    match (slug, line.color_en.as_str()) {
+        ("stock" | "freesia", "lavender") => "light purple",
+        (_, color) => color,
+    }
+}
+
+/// 꽃 무리의 가운데에서 이만큼까지는 가운데 꽃으로 본다(양 끝이 1)
+const INNER: f64 = 0.4;
+
+/// 큰 꽃마다의 (생김새, 자리). 받은 순서 그대로 돌려준다. 핀 모습은 같은 꽃끼리, 보는 쪽은 가운데 꽃끼리
+/// 위에서부터(같은 높이면 왼쪽부터) 차례로 돌려 쓴다. 이웃한 꽃이 서로 달라진다. `first`는 가운데 꽃의 보는 쪽을 몇째부터 쓸지(0이면 앞)
+fn blooms(flowers: &[(&JobFlower, &str, Area)], first: usize) -> Vec<(String, Area)> {
+    let middles: Vec<f64> = flowers.iter().map(|(.., area)| middle(*area)).collect();
+    let mut order: Vec<usize> = (0..flowers.len()).collect();
+    order.sort_by_key(|&i| (flowers[i].2[0], flowers[i].2[1]));
+
+    let mut blooms = vec![(String::new(), Area::default()); flowers.len()];
+    let mut opened: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut facing = first;
+    for i in order {
+        let (line, slug, area) = flowers[i];
+        let nth = opened.entry(slug).or_default();
+        let side = side(middles[i], &middles);
+        let (desc, size) = bloom(slug, line, *nth, turned(side, facing));
+        *nth += 1;
+        if side.abs() <= INNER {
+            facing += 1;
+        }
+        blooms[i] = (desc, resized(area, size));
+    }
+    blooms
+}
+
+/// 꽃이 보는 쪽. 양옆의 꽃은 바깥을 보고, 가운데 꽃들은 `nth`에 따라 저마다 다른 쪽을 본다
+fn turned(side: f64, nth: usize) -> &'static str {
+    const MIDDLE: [&str; 3] = ["facing the viewer", "tilted upward", "turned slightly away"];
+    match side {
+        s if s < -0.7 => "seen from the side, leaning out to the left",
+        s if s > 0.7 => "seen from the side, leaning out to the right",
+        s if s < -INNER => "turned to the left",
+        s if s > INNER => "turned to the right",
+        _ => MIDDLE[nth % MIDDLE.len()],
+    }
+}
+
+// 자리를 가운데는 두고 `size`배로 줄인다
+fn resized([top, left, bottom, right]: Area, size: f64) -> Area {
+    let scaled = |from: u16, to: u16| {
+        let (from, to) = (f64::from(from), f64::from(to));
+        let (middle, half) = ((from + to) / 2.0, (to - from) / 2.0 * size);
+        (
+            (middle - half).round() as u16,
+            (middle + half).round() as u16,
+        )
+    };
+    let ((top, bottom), (left, right)) = (scaled(top, bottom), scaled(left, right));
+    [top, left, bottom, right]
+}
+
+/// 큰 꽃 한 송이의 (생김새, 자리의 크기에 곱할 배율). `nth`는 같은 꽃 가운데 몇째인지
+fn bloom(slug: &str, line: &JobFlower, nth: usize, turned: &str) -> (String, f64) {
+    let color = color(slug, line);
+    let own_text = match slug {
         "delphinium" => format!(
             "one separate tall spike of {color} delphinium with its own thin pointed tip of small buds, many small open florets below it"
         ),
@@ -223,30 +381,23 @@ fn bloom(slug: &str, line: &JobFlower, side: f64, rng: &mut Rng) -> String {
             "one separate upright spike of {color} stock (Matthiola) with its own pointed green tip of closed buds, double ruffled florets close together below it"
         ),
         "freesia" => format!(
-            "one separate stem of {color} freesia, several funnel-shaped blossoms in a row along its own curved tip"
+            "one separate stem of {color} freesia, a row of large smooth funnel-shaped blossoms standing up along its own arching tip, plump closed buds at the very end"
         ),
         "calla" => format!(
             "one {color} calla lily, a single smooth trumpet-shaped petal around a yellow center"
         ),
         _ => {
-            let turned = if side < -0.45 {
-                "turned to the left"
-            } else if side > 0.45 {
-                "turned to the right"
-            } else {
-                pick(&["facing the viewer", "tilted slightly upward"], rng)
-            };
-            let opened = pick(
-                &[
-                    "in full bloom",
-                    "fully open with soft outer petals",
-                    "half open",
-                ],
-                rng,
+            let (nth, any) = (nth % 4, ["open, its petals a little uneven"; 4]);
+            let (look, name) = (looks(slug).unwrap_or(any)[nth], &line.flower_en);
+            // 봉오리에서는 아직 그 특징이 보이지 않는다. 봉오리의 글에는 꽃 이름이 들어 있다
+            let mark = if look.contains("bud") { "" } else { mark(slug) };
+            return (
+                format!("one real {color} {name}{mark}, {look}, {turned}"),
+                SIZES[nth],
             );
-            format!("one fresh {color} {}, {opened}, {turned}", line.flower_en)
         }
-    }
+    };
+    (own_text, 1.0)
 }
 
 /// 잔꽃과 잎: (문장에 적을 이름, 한 줄기의 생김새). 모르는 꽃이면 None
@@ -316,20 +467,21 @@ fn sunlit(seed: u32) -> bool {
     Rng::new(u64::from(seed) + (1 << 32)).next_f64() < 0.5
 }
 
-// 빛을 말하는 문장. 햇빛이면 그림자가 지는 곳까지 적는다: 누운 꽃다발은 바닥, 선 꽃다발은 벽
+// 빛을 말하는 문장. 빛이 닿는 곳도 적는다: 누운 꽃다발은 바닥, 선 꽃다발은 벽
 fn light_text(form: Form, sunlit: bool) -> String {
-    if !sunlit {
-        return "The picture is bright and airy, exposed for the petals, with fresh clear natural colors."
-            .to_string();
-    }
     let place = match form {
         Form::Cone | Form::Diagonal | Form::FromAbove | Form::Envelope | Form::Wings => "surface",
         _ => "wall",
     };
-    format!(
-        "Low warm sunlight comes in through a window and throws soft blurred shadows of the window frame across the \
-         {place}, and the petals glow at their edges, with fresh clear natural colors."
-    )
+    let light = if sunlit {
+        format!(
+            "Bright morning sunlight comes in through a window and throws soft blurred shadows of the window frame \
+             across the pale {place}, and the whole room is light"
+        )
+    } else {
+        format!("Bright soft daylight fills the whole room and the {place} stays light and creamy")
+    };
+    format!("{light}, with the soft warm colors of film.")
 }
 
 // "ivory satin ribbon" → "an ivory satin ribbon"
@@ -452,76 +604,78 @@ fn scene_text(
     };
     let scene = match form {
         Form::Skirt => format!(
-            "Full-color indoor photograph, a hand-tied gift bouquet standing upright against a pale cream wall, \
-             soft window light from the left, camera at chest height and slightly above. Two matte layers of {paper} \
-             <paper_1> wrap it: the inner sheet opens like a wide cup around the flowers, and the outer sheet is \
-             gathered at the waist and flares out below like a long skirt. {flowers} {gathered} {a_ribbon} \
-             <ribbon_1> is tied around the waist, one tail longer than the other."
+            "Indoor photograph {FILM}, a hand-tied gift bouquet standing upright on a white painted table in front of \
+             a pale cream wall, soft window light from the left, camera at chest height and slightly above. Two matte \
+             layers of {paper} <paper_1> wrap it: the inner sheet opens like a wide cup around the flowers, and the \
+             outer sheet is gathered at the waist and flares out below like a long skirt. {flowers} {gathered} \
+             {a_ribbon} <ribbon_1> is tied around the waist, one tail longer than the other."
         ),
         Form::Collar => format!(
-            "Full-color indoor photograph, a round florist bouquet seen from the front against a warm ivory wall, \
-             soft light from the upper left. Wide sheets of {paper} <paper_1> fold outward all around the flowers \
-             like a loose collar with rounded, curling edges. {flowers} {gathered} {a_ribbon} <ribbon_1> is tied \
-             under the collar, its tails hanging to the right."
+            "Indoor photograph {FILM}, a round florist bouquet standing on a white painted table, seen from the front, \
+             a warm ivory wall behind it, soft light from the upper left. Wide sheets of {paper} <paper_1> fold \
+             outward all around the flowers like a loose collar with rounded, curling edges. {flowers} {gathered} \
+             {a_ribbon} <ribbon_1> is tied under the collar, its tails hanging to the right."
         ),
         Form::Standing => format!(
-            "Full-color indoor photograph, a bouquet standing on a white painted table, seen from table height, \
+            "Indoor photograph {FILM}, a bouquet standing on a white painted table, seen from table height, \
              window light from the right, the room behind it blurred into pale shapes. Stiff sheets of {paper} \
              <paper_1> rise around the flowers and end in several pointed corners at different heights. {flowers} \
              {gathered} {a_ribbon} <ribbon_1> is tied into a large bow at the base, its ends lying on the table."
         ),
         Form::Cone => format!(
-            "Full-color indoor photograph taken straight from above, a long slim bouquet lying flat on a white \
+            "Indoor photograph {FILM}, taken straight from above, a long slim bouquet lying flat on a white \
              surface, bright warm daylight, a soft shadow along its right side. One sheet of {paper} <paper_1> is \
              rolled into a narrow cone with a smooth folded front, and a crumpled edge of white tissue shows at its \
              opening. {flowers} {gathered} A narrow {ribbon} <ribbon_1> is tied around the waist, and the paper \
              below it is twisted and creased."
         ),
         Form::Funnel => format!(
-            "Full-color indoor photograph, a slim tall bouquet standing upright against a pale gray wall, soft \
-             morning light. Crisp, slightly translucent {paper} <paper_1> forms a narrow funnel with straight folded \
-             edges, and the green stems show faintly through it. {flowers} {gathered} {a_ribbon} <ribbon_1> is tied \
-             into a loose bow, its long tails falling down the front."
+            "Indoor photograph {FILM}, a slim tall bouquet standing upright on a white painted shelf in front of a \
+             pale gray wall, soft morning light. Crisp, slightly translucent {paper} <paper_1> forms a narrow funnel \
+             with straight folded edges, and the green stems show faintly through it. {flowers} {gathered} {a_ribbon} \
+             <ribbon_1> is tied into a loose bow, its long tails falling down the front."
         ),
         Form::Diagonal => format!(
-            "Full-color indoor photograph taken from above, a bouquet lying diagonally on a warm beige surface, the \
+            "Indoor photograph {FILM}, taken from above, a bouquet lying diagonally on a warm beige surface, the \
              flowers at the upper right and the stems at the lower left, bright daylight from the window. A sheet of \
              {paper} <paper_1> is folded across it in flat overlapping folds that leave the right side open. \
              {flowers} {gathered} {a_ribbon} <ribbon_1> is wound around the stems, and the cut stem ends stick out \
              below it."
         ),
         Form::TallBack => format!(
-            "Full-color indoor photograph, a hand-tied bouquet standing against a plain off-white wall, soft daylight \
-             from the left. One large sheet of {paper} <paper_1> rises behind the flowers to a tall point, and its \
-             two sides fold loosely across the front and narrow down to the waist, with natural creases. {flowers} \
-             {gathered} {a_ribbon} <ribbon_1> is tied around the waist, its tails uneven."
+            "Indoor photograph {FILM}, a hand-tied bouquet standing on a table with a pale linen cloth in front of a \
+             plain off-white wall, soft daylight from the left. One large sheet of {paper} <paper_1> rises behind the \
+             flowers to a tall point, and its two sides fold loosely across the front and narrow down to the waist, \
+             with natural creases. {flowers} {gathered} {a_ribbon} <ribbon_1> is tied around the waist, its tails \
+             uneven."
         ),
         Form::FromAbove => format!(
-            "Full-color photograph taken from above, looking down into a loose bouquet on a pale stone floor in open \
+            "Photograph {FILM}, taken from above, looking down into a loose bouquet on a pale stone floor in open \
              shade. Wide, softly crumpled sheets of {paper} <paper_1> fill most of the frame. {flowers} {gathered}"
         ),
         Form::Leaning => format!(
-            "Full-color indoor photograph, a rustic bouquet leaning to one side in front of a pale cream wall, bright \
-             soft light from the left. {start_paper} <paper_1> is wrapped loosely around it: one corner stands up \
-             high behind the flowers, and the front is crumpled and folded down. {flowers} {gathered} Thin natural \
-             twine <ribbon_1> is wound several times around the stems."
+            "Indoor photograph {FILM}, a rustic bouquet propped up against a pale cream wall on a white wooden bench, \
+             leaning to one side, bright soft light from the left. {start_paper} <paper_1> is wrapped loosely around \
+             it: one corner stands up high behind the flowers, and the front is crumpled and folded down. {flowers} \
+             {gathered} Thin natural twine <ribbon_1> is wound several times around the stems."
         ),
         Form::Envelope => format!(
-            "Full-color indoor photograph taken from above, a bouquet lying on a wrinkled pale linen cloth in bright \
+            "Indoor photograph {FILM}, taken from above, a bouquet lying on a wrinkled pale linen cloth in bright \
              daylight. Several sheets of {paper} <paper_1> open wide around the flowers like an open envelope, one \
              long fold along each side and a little white tissue inside. {flowers} {gathered} {a_ribbon} <ribbon_1> is \
              tied in a soft bow where the paper narrows."
         ),
         Form::Wings => format!(
-            "Full-color indoor photograph taken from above, a single-stem flower gift lying on a light gray table, \
+            "Indoor photograph {FILM}, taken from above, a single-stem flower gift lying on a light gray table, \
              soft daylight. White tissue opens like two wings around the stem inside a small cone of {paper} \
              <paper_1>. {flowers} Thin natural twine <ribbon_1> is wound around the narrow end, and a loose piece of \
              twine lies beside it."
         ),
         Form::Sleeve => format!(
-            "Full-color indoor photograph, a single-stem flower gift standing upright against a plain pale wall, soft \
-             window light. A slim sleeve of {paper} <paper_1> wraps the long stem and opens just below the bloom. \
-             {flowers} A narrow {ribbon} <ribbon_1> is tied around the middle of the sleeve with two long tails."
+            "Indoor photograph {FILM}, a single-stem flower gift propped up against a plain pale wall on a white \
+             wooden shelf, soft window light. A slim sleeve of {paper} <paper_1> wraps the long stem and opens just \
+             below the bloom. {flowers} A narrow {ribbon} <ribbon_1> is tied around the middle of the sleeve with two \
+             long tails."
         ),
     };
     let liner = if liner {
@@ -655,32 +809,32 @@ mod tests {
         let (text, table) = split(&prompt);
         assert_eq!(
             text,
-            "Full-color indoor photograph, a hand-tied bouquet standing against a plain off-white wall, soft daylight \
-             from the left. One large sheet of brown kraft paper <paper_1> rises behind the flowers to a tall point, \
-             and its two sides fold loosely across the front and narrow down to the waist, with natural creases. \
-             Exactly three red roses <rose_1> <rose_2> <rose_3>, with two sprigs of white baby's breath \
-             <gypsophila_1> <gypsophila_2> fill the opening of the paper, and they are the only flowers. The blooms \
-             are gathered low in the middle, touching each other at different heights, with a wide area of bare paper \
-             above and beside them and a few green stems showing below. A cream satin ribbon <ribbon_1> is tied \
-             around the waist, its tails uneven. Inside the brown kraft paper a second layer of thin white tissue paper peeks out around the \
-             flowers with a soft ruffled edge. The picture is bright and airy, exposed for the petals, with fresh \
-             clear natural colors. The paper and the ribbon are plain and unprinted, and the bouquet is alone in the \
-             frame. No two blooms are quite alike: some are more open than others and some petal edges curl. The open \
-             place <bare_1> shows only bare paper."
+            "Indoor photograph shot in bright daylight on Kodak Portra 400 film with natural grain and warm organic \
+             colors, a hand-tied bouquet standing on a table with a pale linen cloth in front of a plain off-white \
+             wall, soft daylight from the left. One large sheet of brown kraft paper <paper_1> rises behind the \
+             flowers to a tall point, and its two sides fold loosely across the front and narrow down to the waist, \
+             with natural creases. Exactly three red roses <rose_1> <rose_2> <rose_3>, with two sprigs of white baby's \
+             breath <gypsophila_1> <gypsophila_2> fill the opening of the paper, and they are the only flowers. The \
+             blooms are gathered low in the middle, touching each other at different heights, with a wide area of bare \
+             paper above and beside them and a few green stems showing below. A cream satin ribbon <ribbon_1> is tied \
+             around the waist, its tails uneven. Inside the brown kraft paper a second layer of thin white tissue \
+             paper peeks out around the flowers with a soft ruffled edge. Bright soft daylight fills the whole room \
+             and the wall stays light and creamy, with the soft warm colors of film. The paper and the ribbon are \
+             plain and unprinted, and the bouquet is alone in the frame. No two blooms are quite alike: some are more \
+             open than others and some petal edges curl. The open place <bare_1> shows only bare paper."
         );
         assert_eq!(table[0]["id"], "paper_1");
         assert_eq!(table[0]["bbox"], serde_json::json!([50, 100, 950, 900]));
         assert_eq!(table[1]["desc"], "a cream satin ribbon, tied by hand");
-        let left = table[2]["desc"].as_str().unwrap();
-        assert!(
-            left.starts_with("one fresh red rose, ") && left.ends_with(", turned to the left"),
-            "{left}"
+        assert_eq!(
+            table[2]["desc"],
+            "one real red rose with a pointed spiral center and curled petal rims, wide open, its loose outer petals \
+             curling back and lightly creased, seen from the side, leaning out to the left"
         );
-        assert!(
-            table[4]["desc"]
-                .as_str()
-                .unwrap()
-                .ends_with(", turned to the right")
+        assert_eq!(
+            table[4]["desc"],
+            "one real red rose with a pointed spiral center and curled petal rims, open, the rims of its outer petals \
+             slightly curled, seen from the side, leaning out to the right"
         );
         assert_eq!(
             table[5]["desc"],
@@ -690,6 +844,202 @@ mod tests {
             table[7]["desc"],
             "only soft bare paper and tissue, no flower here"
         );
+    }
+
+    #[test]
+    fn every_photo_is_shot_on_film() {
+        // 필름 사진이라고 적자 그림자와 종이 주름이 살아났다. "밝고 화사하게", "맑고 또렷한 색"은 빛을 고르게 만들어 그림처럼 보였다
+        for form in all_forms() {
+            let start = match form {
+                Form::FromAbove => "Photograph",
+                _ => "Indoor photograph",
+            };
+            let film = "shot in bright daylight on Kodak Portra 400 film with natural grain and warm organic colors";
+            for sunlit in [true, false] {
+                let text = scene(form, sunlit);
+                assert!(
+                    text.starts_with(&format!("{start} {film}, ")),
+                    "{form:?} {text}"
+                );
+                for word in ["Full-color", "fresh clear", "airy", "glow"] {
+                    assert!(!text.contains(word), "{form:?}: {word}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_standing_bouquet_stands_on_something() {
+        // "벽 앞에 서 있다"고만 적으면 바닥이 보이지 않아 벽에 떠 있는 꽃다발이 나왔다
+        for (form, on) in [
+            (Form::Skirt, "on a white painted table"),
+            (Form::Collar, "on a white painted table"),
+            (Form::Funnel, "on a white painted shelf"),
+            (Form::TallBack, "on a table with a pale linen cloth"),
+            (Form::Leaning, "on a white wooden bench"),
+            (Form::Sleeve, "on a white wooden shelf"),
+        ] {
+            let text = scene(form, true);
+            assert!(text.contains(on), "{form:?} {text}");
+        }
+    }
+
+    #[test]
+    fn the_paper_is_thin_and_crumpled_by_hand() {
+        // "부드러운 주름"이라고만 적으면 플라스틱처럼 매끈한 종이가 나왔다
+        let prompt = front_prompt(
+            &job(Form::Skirt, KRAFT, &[ROSES]),
+            &row(Form::Skirt, &[ROSES], 1),
+            1,
+        );
+        let (_, table) = split(&prompt);
+        assert_eq!(
+            table[0]["desc"],
+            "thin brown kraft paper, crumpled by hand, with many small wrinkles, finger dents and sharp fold lines, \
+             daylight shining through it in places, edges cut unevenly"
+        );
+    }
+
+    // 큰 꽃 `n`송이를 왼쪽에서 오른쪽으로 놓은 꽃다발에서 꽃마다의 (생김새, 자리)
+    fn blooms_of(slug: &'static str, n: u16) -> Vec<(String, Vec<u64>)> {
+        let lines = [(slug, slug, "white", "white", "main", n)];
+        let areas = row(Form::Skirt, &lines, 0);
+        let prompt = front_prompt(&job(Form::Skirt, KRAFT, &lines), &areas, 1);
+        let (_, table) = split(&prompt);
+        let flowers = table
+            .iter()
+            .filter(|r| r["id"].as_str().unwrap().starts_with(slug));
+        flowers
+            .map(|r| {
+                let area = r["bbox"].as_array().unwrap().iter();
+                (
+                    r["desc"].as_str().unwrap().to_string(),
+                    area.map(|v| v.as_u64().unwrap()).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn flowers_of_one_kind_open_in_four_different_ways() {
+        // 여덟 송이가 모두 똑같이 피면 한 송이를 복사해 붙인 그림처럼 보였다
+        let blooms = blooms_of("rose", 8);
+        for (look, times) in [
+            ("wide open, its loose outer petals curling back", 2),
+            (
+                "half open, the rims of its outer petals just curling back",
+                2,
+            ),
+            ("open, the rims of its outer petals slightly curled", 2),
+            ("still a pointed rose bud with green sepals", 2),
+        ] {
+            let found = blooms
+                .iter()
+                .filter(|(desc, _)| desc.contains(&format!(", {look}")));
+            assert_eq!(found.count(), times, "{look}: {blooms:?}");
+        }
+    }
+
+    #[test]
+    fn similar_flowers_are_told_apart_by_their_own_marks() {
+        // 장미, 라넌큘러스, 리시안셔스를 섞으면 서로 바뀌어 나왔다. 흰 꽃 일곱 송이가 모두 라넌큘러스가 되기도 했다
+        for (slug, mark) in [
+            ("rose", "a pointed spiral center and curled petal rims"),
+            (
+                "ranunculus",
+                "many paper-thin round layers around a green center",
+            ),
+            ("lisianthus", "a soft ruffled cup and a small yellow center"),
+            ("peony", "a large bloom full of ruffled petals"),
+            ("carnation", "finely toothed, crowded petals"),
+        ] {
+            let blooms = blooms_of(slug, 4);
+            let start = format!("one real white {slug} with {mark}, ");
+            for (desc, _) in &blooms[..3] {
+                assert!(desc.starts_with(&start), "{desc}");
+            }
+            // 봉오리에서는 아직 보이지 않는 특징이라, 대신 무슨 꽃의 봉오리인지 적는다
+            assert!(!blooms[3].0.contains(mark), "{}", blooms[3].0);
+            let bud = format!("{slug} bud");
+            assert!(blooms[3].0.contains(&bud), "{}", blooms[3].0);
+        }
+        // 모양이 뚜렷한 꽃은 이름이면 된다
+        assert!(
+            blooms_of("tulip", 1)[0]
+                .0
+                .starts_with("one real white tulip, ")
+        );
+    }
+
+    #[test]
+    fn up_to_three_flowers_of_a_kind_have_no_bud() {
+        // 장미 세 송이를 골랐는데 하나가 봉오리면 덜 받은 것 같다
+        for slug in ["rose", "ranunculus", "tulip", "lily"] {
+            for n in 1..=4 {
+                let buds = blooms_of(slug, n)
+                    .iter()
+                    .filter(|(desc, _)| desc.contains("bud"))
+                    .count();
+                assert_eq!(buds, usize::from(n == 4), "{slug} {n}");
+            }
+        }
+    }
+
+    #[test]
+    fn flowers_without_buds_in_a_shop_get_none() {
+        // 거베라, 해바라기, 수국은 핀 채로 파는 꽃이다
+        for slug in ["hydrangea", "gerbera", "sunflower"] {
+            for (desc, _) in blooms_of(slug, 8) {
+                assert!(!desc.contains("bud"), "{desc}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_bud_gets_a_smaller_place_and_no_flower_a_larger_one() {
+        // row()의 자리는 폭 80, 높이 100이다
+        let size = |(_, area): &(String, Vec<u64>)| (area[3] - area[1], area[2] - area[0]);
+        let blooms = blooms_of("rose", 4);
+        assert_eq!(size(&blooms[0]), (80, 100));
+        assert_eq!(size(&blooms[3]), (64, 80));
+        // 봉오리의 가운데는 그대로다. 넷째의 자리는 가로 145~225, 세로 300~400이었다
+        assert_eq!(blooms[3].1, [310, 153, 390, 217]);
+        // 꽃끼리 합쳐 보이지 않을 만큼만 벌려 둔 자리라서 활짝 핀 꽃도 키우지 않는다
+        for bloom in blooms_of("tulip", 8) {
+            let (width, height) = size(&bloom);
+            assert!(width <= 80 && height <= 100, "{bloom:?}");
+        }
+    }
+
+    #[test]
+    fn outer_flowers_look_outward() {
+        let sides = [-1.0, -0.5, 0.5, 1.0].map(|side| turned(side, 0));
+        assert_eq!(
+            sides,
+            [
+                "seen from the side, leaning out to the left",
+                "turned to the left",
+                "turned to the right",
+                "seen from the side, leaning out to the right"
+            ]
+        );
+        // 가운데 꽃들은 차례로 다른 쪽을 본다
+        let middle: BTreeSet<&str> = (0..3).map(|nth| turned(0.0, nth)).collect();
+        assert_eq!(middle.len(), 3);
+        assert_eq!(turned(0.0, 0), turned(0.0, 3));
+    }
+
+    #[test]
+    fn a_flower_alone_faces_the_viewer() {
+        // 보는 쪽을 돌려 쓰자 거베라 한 송이가 뒷모습으로 나왔다
+        for slug in ["gerbera", "rose", "sunflower"] {
+            let lines = [(slug, slug, "white", "white", "main", 1)];
+            let areas = row(Form::Wings, &lines, 0);
+            for seed in 0..10 {
+                let prompt = front_prompt(&job(Form::Wings, KRAFT, &lines), &areas, seed);
+                assert!(prompt.contains(", facing the viewer\""), "{seed} {prompt}");
+            }
+        }
     }
 
     // 이 모양과 포장지로 만든 글에 우리가 넣는 속지 문장이 몇 번 나오는지
@@ -778,35 +1128,43 @@ mod tests {
         }
     }
 
+    // 빛이 닿는 곳: 선 꽃다발은 벽, 누운 꽃다발은 바닥
+    fn place(form: Form) -> &'static str {
+        match form {
+            Form::Cone | Form::Diagonal | Form::FromAbove | Form::Envelope | Form::Wings => {
+                "surface"
+            }
+            _ => "wall",
+        }
+    }
+
     #[test]
     fn sunlight_falls_on_the_wall_or_on_the_surface_the_bouquet_lies_on() {
         for form in all_forms() {
-            let place = match form {
-                Form::Cone | Form::Diagonal | Form::FromAbove | Form::Envelope | Form::Wings => {
-                    "surface"
-                }
-                _ => "wall",
-            };
+            let place = place(form);
             let light = format!(
-                " Low warm sunlight comes in through a window and throws soft blurred shadows of the window frame \
-                 across the {place}, and the petals glow at their edges, with fresh clear natural colors. The paper \
-                 and the ribbon are plain"
+                " Bright morning sunlight comes in through a window and throws soft blurred shadows of the window \
+                 frame across the pale {place}, and the whole room is light, with the soft warm colors of film. The \
+                 paper and the ribbon are plain"
             );
             let text = scene(form, true);
             assert!(text.contains(&light), "{form:?} {text}");
             // 고른 빛과 햇빛을 함께 말하면 어느 쪽도 아니게 된다
-            assert!(!text.contains("bright and airy"), "{form:?}");
+            assert!(!text.contains("Bright soft daylight"), "{form:?}");
         }
     }
 
     #[test]
     fn the_other_photos_keep_the_bright_even_light() {
+        // 필름이라고만 적으면 방이 어두워졌다. 벽이나 바닥이 환하다고 함께 적는다
         for form in all_forms() {
             let text = scene(form, false);
-            assert!(
-                text.contains(" The picture is bright and airy, "),
-                "{form:?}"
+            let light = format!(
+                " Bright soft daylight fills the whole room and the {} stays light and creamy, with the soft warm \
+                 colors of film. The paper",
+                place(form)
             );
+            assert!(text.contains(&light), "{form:?} {text}");
             assert!(!text.contains("window frame"), "{form:?}");
         }
     }
@@ -1050,13 +1408,53 @@ mod tests {
         let (_, table) = split(&prompt);
         assert_eq!(
             table[2]["desc"],
-            "one separate upright spike of lavender stock (Matthiola) with its own pointed green tip of closed buds, \
-             double ruffled florets close together below it"
+            "one separate upright spike of light purple stock (Matthiola) with its own pointed green tip of closed \
+             buds, double ruffled florets close together below it"
         );
+    }
+
+    #[test]
+    fn a_freesia_has_large_smooth_blossoms() {
+        // "깔때기 모양 꽃이 줄지어 달렸다"고만 적으면 꽃이 잘고 가장자리가 너덜너덜해 스타티스처럼 보였다
+        let freesias = ("freesia", "freesia", "white", "white", "main", 2);
+        let (job, areas) = (
+            job(Form::Skirt, KRAFT, &[freesias]),
+            row(Form::Skirt, &[freesias], 0),
+        );
+        let (_, table) = split(&front_prompt(&job, &areas, 1));
+        assert_eq!(
+            table[2]["desc"],
+            "one separate stem of white freesia, a row of large smooth funnel-shaped blossoms standing up along its \
+             own arching tip, plump closed buds at the very end"
+        );
+    }
+
+    #[test]
+    fn lavender_stocks_and_freesias_are_called_light_purple() {
+        // lavender stock이라고 적으면 색이 아니라 라벤더꽃으로 읽었다. 스토크 10대가 라벤더 12대로 나왔다.
+        // 프리지아는 라벤더나 스타티스의 가지 같았다
+        let text = |line: Line| {
+            let (job, areas) = (
+                job(Form::Skirt, KRAFT, &[line]),
+                row(Form::Skirt, &[line], 0),
+            );
+            front_prompt(&job, &areas, 1)
+        };
+        let stocks = text(STOCKS);
         assert!(
-            prompt.contains("Exactly two lavender stock flowers"),
-            "{prompt}"
+            stocks.contains("Exactly two light purple stock flowers"),
+            "{stocks}"
         );
+        assert!(!stocks.contains("lavender"), "{stocks}");
+        let freesias = text(("freesia", "freesia", "lavender", "lavender", "main", 2));
+        assert!(freesias.contains("two light purple freesias"), "{freesias}");
+        assert!(!freesias.contains("lavender"), "{freesias}");
+        // 스토크의 다른 색과, 꽃송이가 둥근 꽃의 lavender는 그대로 적는다. 그 말로도 제 꽃이 나왔다
+        let white = text(("stock", "stock flower", "white", "white", "main", 2));
+        assert!(white.contains("two white stock flowers"), "{white}");
+        let round = ("hydrangea", "hydrangea", "lavender", "lavender", "main", 2);
+        let round = text(round);
+        assert!(round.contains("two lavender hydrangeas"), "{round}");
     }
 
     #[test]
@@ -1107,6 +1505,16 @@ mod tests {
         }
         for wrapping in seed_rows("wrappings.csv") {
             assert!(wrap(&wrapping[0]).is_some(), "{}", wrapping[0]);
+        }
+    }
+
+    #[test]
+    fn every_large_flower_in_the_seed_has_its_own_looks() {
+        // 새 꽃을 넣으면 핀 모습도 적는다. 장미의 글을 수국에 쓰자 작약과 섞인 듯한 꽃이 나왔다
+        for flower in seed_rows("flowers.csv").iter().filter(|r| r[3] == "main") {
+            let slug = flower[0].as_str();
+            let own_text = matches!(slug, "delphinium" | "stock" | "freesia" | "calla");
+            assert_eq!(looks(slug).is_some(), !own_text, "{slug}");
         }
     }
 
